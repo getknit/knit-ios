@@ -59,6 +59,8 @@ final class KnitUITests: XCTestCase {
         try walkRequests()
     }
 
+    /// A group's thread, its encryption sheet, and Group info, where Set group photo picks a demo picture, the cropper
+    /// sets it, and the group's face opens it full screen (ADR 2026-11.ra3t).
     func testAGroupThreadLeadsToItsInfoAndItsEncryption() throws {
         try walkGroup()
     }
@@ -218,7 +220,7 @@ final class KnitUITests: XCTestCase {
     }
 
     private func walkGroup() throws {
-        let app = launch()
+        let app = launch("-demoPhoto")
         let group = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", AccessibilityID.chatRow("g-")))
         try app.reveal(group.firstMatch, "a group").tap()
         try audit(app, AccessibilityID.chatThread)
@@ -230,6 +232,7 @@ final class KnitUITests: XCTestCase {
 
         try app.appear(AccessibilityID.chatGroupInfo).tap()
         try audit(app, AccessibilityID.groupInfoScreen)
+        try setGroupPhoto(in: app)
         try app.reveal(AccessibilityID.groupRename).tap()
         settle(try app.textFields.firstMatch.appear("the rename sheet"))
         audit(app, screen: "the rename sheet")

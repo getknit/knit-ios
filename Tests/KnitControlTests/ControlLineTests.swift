@@ -50,6 +50,8 @@ import Testing
                 .group(.send("g-1", text: "", photo: OutgoingPhoto(bytes: [1, 2, 3], mime: "image/jpeg"), replyTo: nil))
             ),
             (#"{"cmd":"group-rename","conv":"g-1","name":"Pair"}"#, .group(.rename("g-1", name: "Pair"))),
+            (#"{"cmd":"group-photo","conv":"g-1","jpeg":"AQID"}"#, .group(.photo("g-1", source: .bytes([1, 2, 3])))),
+            (#"{"cmd":"group-photo","conv":"g-1","path":"/tmp/p.jpg"}"#, .group(.photo("g-1", source: .file("/tmp/p.jpg")))),
             (#"{"cmd":"group-leave","conv":"g-1"}"#, .group(.leave("g-1"))),
             (#"{"cmd":"groups"}"#, .group(.list)),
         ]
@@ -85,6 +87,10 @@ import Testing
             (#"{"cmd":"group-send","conv":"g-1"}"#, .missing("text")),
             (#"{"cmd":"group-send","text":"hi"}"#, .missing("conv")),
             (#"{"cmd":"group-rename","conv":"g-1"}"#, .missing("name")),
+            (#"{"cmd":"group-photo","jpeg":"AQID"}"#, .missing("conv")),
+            (#"{"cmd":"group-photo","conv":"g-1"}"#, .missing("jpeg")),
+            (#"{"cmd":"group-photo","conv":"g-1","jpeg":"*"}"#, .invalid("jpeg")),
+            (#"{"cmd":"group-photo","conv":"g-1","clear":true}"#, .invalid("clear")),
             (#"{"cmd":"group-leave"}"#, .missing("conv")),
         ]
         for (line, error) in cases {
@@ -105,7 +111,8 @@ import Testing
             .name(nil, status: nil, openToChat: nil),
             .denyLink(peer), .allowLink(peer), .block(peer), .unblock(peer), .digest, .custody, .messages("", limit: 1), .stop, .start,
             .quit,
-            .group(.create([])), .group(.send("", text: "", photo: nil, replyTo: nil)), .group(.rename("", name: "")), .group(.leave("")),
+            .group(.create([])), .group(.send("", text: "", photo: nil, replyTo: nil)), .group(.rename("", name: "")),
+            .group(.photo("", source: .clear)), .group(.leave("")),
             .group(.list),
         ]
         .map(\.name)
@@ -113,7 +120,8 @@ import Testing
             names == [
                 "status", "peers", "links", "room", "dm", "accept", "name", "deny-link", "allow-link", "block", "unblock", "digest",
                 "custody",
-                "messages", "stop", "start", "quit", "group-create", "group-send", "group-rename", "group-leave", "groups",
+                "messages", "stop", "start", "quit", "group-create", "group-send", "group-rename", "group-photo", "group-leave",
+                "groups",
             ])
     }
 

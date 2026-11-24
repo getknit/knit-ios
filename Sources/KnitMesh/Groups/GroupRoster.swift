@@ -17,8 +17,11 @@ internal struct GroupRoster {
         case ignored
         /// A roster that names us but fails the pin, the derivation or the sender rules: counted, and ignored.
         case refused
-        /// The group as it now stands, and the status lines the frame earns, in the order they were earned.
-        case accepted(GroupRecord, notices: [MessageRecord])
+        /// The group as it now stands, the status lines the frame earns, in the order they were earned, and the photo the
+        /// frame decided, when it moved the decided photo to a ``BlobHash``: at first sight too, where it earns no line.
+        /// `nil` when the decided photo stayed, or moved to a hash that is not one, which is never wanted or shown (ADR
+        /// 2026-11.ra3t, item 5). The work on the photo's bytes reads it once the unit commits.
+        case accepted(GroupRecord, notices: [MessageRecord], decidedPhoto: BlobHash?)
     }
 
     /// This node.
@@ -60,6 +63,8 @@ internal struct GroupRoster {
             nameUpdatedAt: takenName == nil ? keepClock : sentAt,
             photoHash: existing?.photoHash,
             photoUpdatedAt: existing?.photoUpdatedAt,
+            // The shown photo is ours alone: no frame carries it, so none, live or replayed, may move or wipe it here.
+            photoShownHash: existing?.photoShownHash,
             roster: Self.roster(members: members, departed: departed, existing: existing)
         )
         // The photo has its own clock (`groupPhotoDecision`, `InboundPipeline.kt:2343-2373`). The decided hash is taken at
@@ -69,21 +74,32 @@ internal struct GroupRoster {
         let heldPhotoClock = existing?.photoUpdatedAt ?? 0
         // Holding no photo, a tie swaps nothing back, so a replay takes one with no clock as a first verdict does.
         let photoNewer = !keepsTies || existing?.photoHash == nil || photoClock > heldPhotoClock
-        if photoNewer, Self.photoWins(info.photoHash, at: photoClock, over: existing?.photoHash, at: heldPhotoClock) {
+        let takePhoto =
+            photoNewer && Self.photoWins(info.photoHash, at: photoClock, over: existing?.photoHash, at: heldPhotoClock)
+        if takePhoto {
             record.photoHash = info.photoHash
             record.photoUpdatedAt = photoClock
         }
+        // `changedTo = incomingPhoto.takeIf { takePhoto }` (`groupPhotoDecision`, `InboundPipeline.kt:3868` at `f018bc8ce`).
+        let decidedPhoto = takePhoto ? info.photoHash.flatMap(BlobHash.init) : nil
         var notices: [MessageRecord] = []
         if existing == nil {
             notices.append(StatusNotices.groupCreated(info.id, by: creator(of: info, sender: sender), at: createdAt))
         } else if let takenName, ExactKey(takenName) != ExactKey(keepName) {
             notices.append(StatusNotices.groupRenamed(info.id, by: sender, to: takenName, at: sentAt))
         }
+        // Any change to a held row's decided photo, none to a photo included, and never at first sight
+        // (`InboundPipeline.kt:3627-3640`). Never for our own frame, where Kotlin would write one: a line credited to us makes
+        // the thread read as ours and accepts it (`conversations(authoredBy:)`, knit-next #107). Its clock is the frame's,
+        // never the photo's own, which only orders photos (ADR 2026-11.ra3t, item 6).
+        if existing != nil, let decidedPhoto, sender != me {
+            notices.append(StatusNotices.groupPhotoChanged(info.id, by: sender, to: decidedPhoto, at: sentAt))
+        }
         if rejoining {
             Self.rejoin(sender.string, at: sentAt, in: &record)
             notices.append(StatusNotices.memberRejoined(info.id, member: sender, at: sentAt))
         }
-        return .accepted(record, notices: notices)
+        return .accepted(record, notices: notices, decidedPhoto: decidedPhoto)
     }
 
     /// Whether `incoming` at `clock` replaces the decided photo `held` at `heldClock` (`photoWins`,
@@ -135,15 +151,15 @@ internal struct GroupRoster {
     }
 
     /// Whether a row in the group's thread shows `leaver` acting after their leave stamped `leftAt`: a message of theirs,
-    /// or a status line only their own frame writes (a rename, a rejoin), newer than the leave on their own clock, bounded
+    /// or a status line only their own frame writes (a rename, a photo, a rejoin; ``MessageKind/showsMemberActing``, the
+    /// list retention keeps by), newer than the leave on their own clock, bounded
     /// by ``maxClock`` as the leave is. The durable half of ``outlives(_:leftAt:in:by:)``, which custody's quotas can empty
     /// first (ADR 2026-10.5sk9, phase P7a). A row the user deleted is gone, and only custody's copy then speaks for it; a
     /// rejoin carried by a `groupupdate` that changed nothing leaves no row at all.
     func actedAfter(_ leaver: NodeId, leftAt: Int64, among rows: [MessageRecord]) -> Bool {
         let author = ExactKey(leaver.string)
         return rows.contains { row in
-            (row.kind == .message || row.kind == .groupRenamed || row.kind == .memberRejoined)
-                && ExactKey(row.senderId.string) == author && min(row.sentAt, maxClock) > leftAt
+            row.kind.showsMemberActing && ExactKey(row.senderId.string) == author && min(row.sentAt, maxClock) > leftAt
         }
     }
 

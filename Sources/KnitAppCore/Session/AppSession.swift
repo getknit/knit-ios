@@ -232,6 +232,15 @@ public final class AppSession {
         return group
     }
 
+    /// Sets a group's photo, a JPEG, and tells its members (ADR 2026-11.ra3t). Answers the group, or `nil` when the engine
+    /// refused it: a group we left or that is still a request, or bytes that are no JPEG or over 1 MiB.
+    @discardableResult
+    public func setGroupPhoto(_ groupId: String, jpeg: [UInt8]) async -> GroupRecord? {
+        let group = await mesh.setGroupPhoto(groupId, jpeg: jpeg)
+        revision += 1
+        return group
+    }
+
     /// Leaves a group: its members hear of it, and its thread and notifications go. Answers whether we were in it.
     @discardableResult
     public func leaveGroup(_ groupId: String) async -> Bool {

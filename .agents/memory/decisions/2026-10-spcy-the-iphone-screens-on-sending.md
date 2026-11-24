@@ -51,3 +51,6 @@ refused on an iPhone and went out from Android (ADR 2026-10.8e2u).
   (in the room), `PhotoScreeningTests.aPrivateThreadTakesAPhotoUnchecked`,
   `anExplicitProfilePhotoIsRefusedAndTheOldOneStays`, and `KnitUITests.walkContentFilter`. That walk takes a DM's
   photo with no question and audits the profile's refusal note.
+
+**Amended 2026-11-23, by ADR 2026-11.ra3t:** the iPhone now sets group photos, and screens one as it screens our
+profile photo: whatever the toggle says, refusing an explicit pick before anything is stored or sent.

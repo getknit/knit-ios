@@ -33,6 +33,8 @@ public protocol ControlActions: Sendable {
     ) async -> MessageRecord?
     /// Renames a group and floods the change.
     func renameGroup(_ groupId: String, to name: String) async -> GroupRecord?
+    /// Sets an accepted group's photo, a JPEG of at most 1 MiB, and floods the change (ADR 2026-11.ra3t).
+    func setGroupPhoto(_ groupId: String, jpeg: [UInt8]) async -> GroupRecord?
     /// Leaves a group, telling its members.
     func leaveGroup(_ groupId: String) async -> Bool
     /// Deletes one message here, sending nothing (ADR 2026-10.u7cq).
@@ -82,7 +84,10 @@ public actor MeshControl {
     private let clock: any MeshClock
     private let details: [String: JSONValue]
     private let sample: (@Sendable () -> [String: JSONValue])?
-    private let keepAvatar: (@Sendable ([UInt8]?) -> Void)?
+    let keepAvatar: (@Sendable ([UInt8]?) -> Void)?
+    /// Whether a photo command may name a file to read. The app's bridge may not: a path there would let any bridge
+    /// client send any file in the app's sandbox to every neighbour as a photo.
+    let readsFiles: Bool
     /// Where `advert` keeps the blinded advert's switch and reads the host's radio (`nil` answers none), and how long it waits.
     let advert: (host: (any AdvertHost)?, wait: AdvertWait)
     private var linked: [Neighbor] = []
@@ -91,7 +96,8 @@ public actor MeshControl {
     /// when there are none. `details` join the `ready` event and the `status` reply, to say what kind of node answers.
     /// `sample`, read at each `status`, joins it too, for what only the host can measure, such as its memory.
     /// `keepAvatar` hears each photo an `avatar` command sets, so a host whose blobs live in memory can keep its own
-    /// across a restart. `advert` answers through `advertHost`, waiting for the air as `advertWait` says.
+    /// across a restart. `readsFiles` lets a photo command name a file, which only a host on its own machine should
+    /// allow. `advert` answers through `advertHost`, waiting for the air as `advertWait` says.
     @preconcurrency
     public init(
         bundle: PublicKeyBundle,
@@ -102,6 +108,7 @@ public actor MeshControl {
         details: [String: JSONValue] = [:],
         sample: (@Sendable () -> [String: JSONValue])? = nil,
         keepAvatar: (@Sendable ([UInt8]?) -> Void)? = nil,
+        readsFiles: Bool = true,
         advertHost: (any AdvertHost)? = nil,
         advertWait: AdvertWait = AdvertWait()
     ) {
@@ -114,6 +121,7 @@ public actor MeshControl {
         self.details = details
         self.sample = sample
         self.keepAvatar = keepAvatar
+        self.readsFiles = readsFiles
         advert = (advertHost, advertWait)
     }
 
@@ -281,6 +289,8 @@ public actor MeshControl {
                 return .failure(.refused("a blank name, or a group we are not in, is not renamed"))
             }
             return .success(ControlLines.fields(of: group))
+        case .photo(let conversation, let source):
+            return await setGroupPhoto(conversation, from: source)
         case .leave(let conversation):
             guard await actions.leaveGroup(conversation) else {
                 return .failure(.refused("not in that group"))
@@ -369,25 +379,6 @@ extension MeshControl {
         let profile = (name: name ?? own.name, status: status ?? own.status, openToChat: openToChat ?? own.openToChat)
         await actions.updateProfile(name: profile.name, status: profile.status, openToChat: profile.openToChat)
         return ["name": .string(profile.name), "status": .string(profile.status), "openToChat": .bool(profile.openToChat)]
-    }
-
-    /// Sets our photo from where the command says, and answers its hash, or `null` once cleared.
-    private func setAvatar(from source: AvatarSource) async -> Result<[String: JSONValue], ControlError> {
-        let jpeg: [UInt8]?
-        switch source {
-        case .bytes(let bytes):
-            jpeg = bytes
-        case .file(let path):
-            guard let data = FileManager.default.contents(atPath: path) else {
-                return .failure(.refused("cannot read \(path)"))
-            }
-            jpeg = [UInt8](data)
-        case .clear:
-            jpeg = nil
-        }
-        await actions.setAvatar(jpeg)
-        keepAvatar?(jpeg)
-        return .success(["avatarHash": .text(stores.ownProfile.load().avatarHash?.string)])
     }
 
     /// The live custody ids and their fingerprint, to compare with another node's.

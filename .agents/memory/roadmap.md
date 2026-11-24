@@ -314,7 +314,8 @@ explicit direction.** Update this file in the change that ships an item.
       now keeping the phone's photos.
     - Out of reach here: the bubbles on the iPhone's own screen, which only a device UI test can open. The Simulator
       walks draw them, and the bridge's `photos` decodes them on the phone.
-  - **Phase 4:** group photos shown but never set, and carried frames' photos pulled within Android's 128 MiB. A carrier's
+  - **Phase 4:** group photos shown but never set (since 2026-11-23 shown and set, on `feat/group-photos`, ADR
+    2026-11.ra3t), and carried frames' photos pulled within Android's 128 MiB. A carrier's
     pull follows knit-next ADR 2026-10.g24x's `CarrierPullPolicy`: a DM's picture waits up to 10 min while its recipient
     is linked, and, since its 2026-10-07 amendment, a group's picture waits while the group's author is linked unless the
     carrier is a member (`GroupInfo.members`). Before that pull, a carried frame's key-less picture is copied from our own
@@ -350,7 +351,8 @@ explicit direction.** Update this file in the change that ships an item.
     - ADR 2026-10.xwjc's device check: knit-peer on dongle A with `--radio-profile android` against a Pixel, a photo
       near 1 MiB each way, `--feed window` against `--feed pace`.
 
-  Out of scope: files, voice notes, link previews, direct transfer, screening, and setting a group photo.
+  Out of scope: files, voice notes, link previews, direct transfer, and screening. (Setting a group photo came into
+  scope on 2026-11-23, ADR 2026-11.ra3t.)
   Capabilities stay `0xB`. One companion change goes with it:
   - **A7 (shared blob vectors):** a paired change that iOS leads. knit-next's `keyed-v1.json` gains:
     - the FILE_HEADER bytes for an AVATAR, and a whole FILE trio (an ATTACHMENT's header, with its size, came with

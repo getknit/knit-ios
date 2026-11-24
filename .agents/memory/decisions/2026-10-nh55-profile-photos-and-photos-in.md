@@ -90,3 +90,6 @@ unchanged (knit-ios #22).
 **Amended 2026-10-30, by ADR 2026-10.r88m (knit-ios #22):** peers' photos now have a ceiling of 1 MiB, pushed or
 fetched. A fetch made only for a profile photo keeps a holder's copy to it, a holder past it is passed over for that hash
 for the session, and the photo's author's copy over it refuses the hash. A held photo over it is never shown as a face.
+
+**Amended 2026-11-23, by ADR 2026-11.ra3t:** item 3 is now "shown and set". The iPhone fetches and draws a group's
+photo for an accepted group, and any member may set one from Group info, as on Android.

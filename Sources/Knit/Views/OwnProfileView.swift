@@ -55,7 +55,7 @@
             // presentation that starts while another is going.
             .navigationDestination(isPresented: $model.isCropping) {
                 if let source = model.cropSource as? DeviceImage {
-                    AvatarCropView(source: source, cancel: model.cancelCrop) { framing in
+                    AvatarCropView(source: source, confirm: Copy.Photo.cropChoose, cancel: model.cancelCrop) { framing in
                         Task { await model.cropPhoto(framing) }
                     }
                     .toolbar(.hidden, for: .navigationBar)

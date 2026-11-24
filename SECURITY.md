@@ -51,8 +51,8 @@ reports:
   acts on, and from end-to-end encryption on direct and group messages.
 - **Direct messages flood the mesh.** Only the recipient can open one, but relaying phones can see who is
   writing to whom, and how often.
-- **Group messages travel with their group's name and member list in the clear,** so relaying phones can see
-  who is in a group, what it is called and how often each member writes.
+- **Group messages travel with their group's name, photo and member list in the clear,** so relaying phones can
+  see who is in a group, what it is called, what its photo shows and how often each member writes.
 - **Leaving a group takes effect as word of it spreads.** Each member's phone stops sealing messages to you
   once your signed leave reaches it. Phones carry the leave for up to a day, so a member who stays out of
   reach for longer keeps sealing their messages to you.

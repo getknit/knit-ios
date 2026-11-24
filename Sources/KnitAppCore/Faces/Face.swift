@@ -128,9 +128,17 @@ extension Directory {
         return .person(id, name: labels.label(for: id).name, photo: photo)
     }
 
-    /// The face of `group`, from our side: its other current members, or the glyph on its own tint. This port does not
-    /// fetch group photos yet (ADR 2026-10.nh55), so no group shows one.
+    /// The face of `group`, from our side: the photo it shows, which the engine sets only once the bytes are here and
+    /// the group is accepted (ADR 2026-11.ra3t), else its other current members, or the glyph on its own tint. A renderer
+    /// reads the shown photo, never the decided one (knit-next ADR 2026-09.nxcq).
     public func face(of group: GroupRecord) -> Face {
+        .group(group.id, photo: group.photoShownHash, members: FaceCluster.pick(group.members, me: me.string).map(face(forMember:)))
+    }
+
+    /// The face of a group waiting in Requests: its members, never its photo, which a stranger may have chosen (ADR
+    /// 2026-11.ra3t). The engine already shows no photo for a group that is still a request; this holds whatever the
+    /// rows say.
+    public func face(ofRequest group: GroupRecord) -> Face {
         .group(group.id, photo: nil, members: FaceCluster.pick(group.members, me: me.string).map(face(forMember:)))
     }
 }

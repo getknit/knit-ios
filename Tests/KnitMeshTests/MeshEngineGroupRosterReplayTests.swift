@@ -150,6 +150,34 @@ import Testing
         #expect(again.engine.drainEvents().allSatisfy { $0 != .groupChanged(group.id) })
     }
 
+    /// A photo whose first verdict a failed unit lost is decided at the next start, with exactly one line, and a start
+    /// after that writes none: the replay's tie keeps the row, and the line's id is the hash's (ADR 2026-11.ra3t).
+    @Test(arguments: StoreKind.allCases)
+    func aPhotoLostToAFailedUnitAppliesOnceAtTheNextStart(kind: StoreKind) throws {
+        let directory = scratchDirectory("photo-lost")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (stores, refusing) = try kind.storesRefusingRows(blobs: directory, failures: ReportedFailures().record)
+        let (fixture, group) = try member(of: stores, ratchet: false)
+        let hash = String(repeating: "d", count: BlobHash.length)
+        var info = roster([me, alice, carol], createdBy: alice)
+        info.photoHash = hash
+        info.photoUpdatedAt = now + 1
+        refusing.refusesSaves = true
+        fixture.deliver(try carol.groupUpdate(info, id: frameIdOf("photo"), sentAt: now + 1), from: carol)
+        refusing.refusesSaves = false
+        #expect(stores.groups.group(group.id)?.photoHash == nil && fixture.engine.dropped[.storeRefused] == 1)
+        func lines() -> [MessageRecord] { stores.messages.messages(in: group.id).filter { $0.kind == .groupPhoto } }
+        #expect(lines().isEmpty)
+        let restarted = relaunched(stores, ratchet: false, wall: now + 60_000)
+        #expect(stores.groups.group(group.id)?.photoHash == hash && stores.groups.group(group.id)?.photoShownHash == nil)
+        #expect(lines().map(\.senderId) == [carol.nodeId] && lines().first?.sentAt == now + 1)
+        #expect(restarted.engine.drainEvents().contains(.groupChanged(group.id)))
+        let settled = try #require(stores.groups.group(group.id))
+        let again = relaunched(stores, ratchet: false, wall: now + 120_000)
+        #expect(stores.groups.group(group.id) == settled && lines().count == 1, "applied once")
+        #expect(again.engine.drainEvents().allSatisfy { $0 != .groupChanged(group.id) })
+    }
+
     /// Two renames stamped in the same millisecond, each taken at its first verdict, the second winning the tie as on
     /// Android: replayed at every start, neither may trade places with the other or write a notice (phase P7a).
     @Test func twoRenamesOnOneClockChangeNothingAtLaterStarts() throws {

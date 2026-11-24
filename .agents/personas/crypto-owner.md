@@ -158,7 +158,7 @@ Before you edit, write down for yourself, for each behaviour the change adds or 
 - **What travels in the clear.** A change that moves anything between the seal and the clear changes a security
   claim, which `SECURITY.md` and `.agents/rules/copy.md` state: forward secrecy and sealed reactions and ticks
   between phones that run the ratchet, v1 with neither toward older phones and groups that include one, and a
-  group's name and member list never encrypted. A change that moves one of those moves the claim in the same change.
+  group's name, photo and member list never encrypted. A change that moves one of those moves the claim in the same change.
 
 Then shape the code the way this plane already does. Put the decision in pure code (`MessageCrypto`, `GroupRoster`,
 `GroupId`, `IdentityKeys`, and the ratchet's engines, which take `now` and a key-pair source) with injected time and

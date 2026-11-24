@@ -108,7 +108,8 @@ extension MeshEngine {
             let rows = stores.peers.allPeers()
             let theirs = Set(rows.filter { blocked.contains($0.nodeId) }.compactMap(\.advertisedAvatarHash))
             let others = Set(rows.filter { !blocked.contains($0.nodeId) }.compactMap(\.advertisedAvatarHash))
-            return theirs.subtracting(others).filter { hash in
+            // An accepted group's photo is the re-arm's to want (ADR 2026-11.ra3t), or it would be withdrawn and asked again.
+            return theirs.subtracting(others).subtracting(groupPhotosFetched()).filter { hash in
                 blobExchange.wants[hash].map { $0.origin == .own && $0.photoOnly && $0.pullers.isEmpty } ?? false
             }.sorted()
         }

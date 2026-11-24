@@ -128,3 +128,4 @@ the same number. Cite an ADR by its id, exactly as its heading spells it.
 | [2026-11.3jry](decisions/2026-11-3jry-custody-serves-a-peer-s.md) | custody serves a peer's mail first, in rounds as the link drains, and evicts the most widely carried at the cap | custody, convergence, mesh, security |
 | [2026-11.58yk](decisions/2026-11-58yk-a-name-clash-fades-a.md) | A name clash fades a week after the look-alike was last heard | interop, text |
 | [2026-11.kkd4](decisions/2026-11-kkd4-a-received-mention-lights-only.md) | A received mention lights only under the reader's label | mentions, names |
+| [2026-11.ra3t](decisions/2026-11-ra3t-the-iphone-shows-and-sets.md) | The iPhone shows and sets a group's photo as Android does | groups, blobs, app |

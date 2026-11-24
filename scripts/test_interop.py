@@ -5,9 +5,12 @@ without Pillow."""
 
 from __future__ import annotations
 
+import argparse
 import ast
+import base64
 import collections
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -1239,6 +1242,350 @@ class BlindingAdvertsTest(unittest.TestCase):
     def test_the_run_holds_its_own_iphone_switch(self) -> None:
         self.assertIn("iphone-blind-reads", interop.BLINDING_RUNS)
         self.assertNotIn("iphone-blind-reads", interop.IPHONE_LEGACY_RUNS)
+
+
+class GroupPhotoRegisteredTest(unittest.TestCase):
+    """`iphone-group-photo` is a command: parsed, dispatched without knit-peer, and held clear as every id-judging run."""
+
+    def test_it_dispatches_without_a_peer_and_holds_the_iphone_clear(self) -> None:
+        self.assertIn("iphone-group-photo", interop.IPHONE_LEGACY_RUNS)
+        self.assertNotIn("iphone-group-photo", interop.BLINDING_RUNS)
+        self.assertIn("scripts/interop.py iphone-group-photo", interop.__doc__ or "")
+        with mock.patch.object(interop, "iphone_group_photo", return_value=3) as scenario, mock.patch.object(interop, "PEER", Path("/nowhere/knit-peer")):
+            self.assertEqual(interop.dispatch(argparse.Namespace(command="iphone-group-photo")), 3)
+        scenario.assert_called_once()
+
+    def test_its_defaults(self) -> None:
+        arguments = interop.parse_arguments(["iphone-group-photo", "--device", "p9"])
+        self.assertEqual(
+            (arguments.command, arguments.device, arguments.set_wait, arguments.skip_phone_photo, arguments.relaunch, arguments.udid),
+            ("iphone-group-photo", "p9", 900, False, False, None),
+        )
+        self.assertFalse(arguments.keep_blind)
+        self.assertEqual([phone.serial for phone in interop.driven_phones(arguments)], ["p9"])
+
+    def test_its_flags(self) -> None:
+        arguments = interop.parse_arguments(
+            ["--keep-blind", "iphone-group-photo", "--device", "p9", "--relaunch", "--set-wait", "120", "--udid", "u1", "--host", ""]
+        )
+        self.assertEqual((arguments.relaunch, arguments.set_wait, arguments.udid, arguments.host, arguments.keep_blind), (True, 120, "u1", "", True))
+        skipped = interop.parse_arguments(["iphone-group-photo", "--device", "p9", "--skip-phone-photo"])
+        self.assertEqual((skipped.skip_phone_photo, skipped.relaunch), (True, False))
+
+    def test_a_relaunch_needs_the_phones_half_and_a_run_needs_a_phone(self) -> None:
+        for argv, says in (
+            (["iphone-group-photo", "--device", "p9", "--relaunch", "--skip-phone-photo"], "--relaunch needs the phone's half"),
+            (["iphone-group-photo"], "--device"),
+        ):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit):
+                interop.parse_arguments(argv)
+            self.assertIn(says, errors.getvalue())
+
+
+OLD_PHOTO = "0" * 64
+OURS = "a1" * 32
+THEIRS = "b2" * 32
+
+
+def photo_line(photo: str, sender: str, **fields: object) -> dict:
+    """A group photo's status line as a thread lists it."""
+    return {"id": f"gphoto:{GROUP}:{photo}", "from": sender, "body": "", **fields}
+
+
+class GroupPhotoJudgementTest(unittest.TestCase):
+    """What `iphone-group-photo` makes of the `groups`, `group-photo` and `messages` replies and Android's STATE."""
+
+    def group(self, decided: str | None, shown: str | None) -> dict:
+        return {"id": GROUP, "members": [IPHONE, PHONE], "departed": [], "photoHash": decided, "photoShownHash": shown}
+
+    def test_a_photo_settles_once_decided_and_shown(self) -> None:
+        self.assertEqual(interop._group_photo_settled(self.group(OURS, OURS), OURS), {"photoHash": OURS})
+        for decided, shown in ((OURS, None), (OURS, OLD_PHOTO), (None, None), (THEIRS, THEIRS)):
+            with self.subTest(decided=decided, shown=shown):
+                self.assertIsNone(interop._group_photo_settled(self.group(decided, shown), OURS))
+                with self.assertRaisesRegex(RuntimeError, "decides"):
+                    interop._group_photo_shows(self.group(decided, shown), OURS)
+
+    def test_the_setters_reply_decides_and_shows_at_once(self) -> None:
+        self.assertEqual(interop._group_photo_set({"ok": True, **self.group(OURS, OURS)}, GROUP, OURS), {"photoHash": OURS})
+        with self.assertRaisesRegex(RuntimeError, "refused the photo: a group we left"):
+            interop._group_photo_set({"ok": False, "error": "a group we left ... is not set"}, GROUP, OURS)
+        with self.assertRaisesRegex(RuntimeError, "not g-"):
+            interop._group_photo_set({"ok": True, **self.group(OURS, OURS), "id": "g-other"}, GROUP, OURS)
+        with self.assertRaisesRegex(RuntimeError, "shows None"):
+            interop._group_photo_set({"ok": True, **self.group(OURS, None)}, GROUP, OURS)
+
+    def test_one_new_line_credited_to_the_setter_passes_on_either_platform(self) -> None:
+        before = {f"gphoto:{GROUP}:{OLD_PHOTO}"}
+        older = photo_line(OLD_PHOTO, PHONE)
+        for line in (photo_line(OURS, IPHONE), photo_line(OURS, IPHONE, kind=5), photo_line(OURS, IPHONE, kind="group_photo")):
+            with self.subTest(line=line):
+                rows = [{"id": "m1", "from": PHONE, "body": "hi", "kind": 0}, older, line, photo_line(THEIRS, PHONE) | {"id": f"gphoto:g-other:{THEIRS}"}]
+                self.assertEqual(interop._one_photo_line(rows, GROUP, OURS, IPHONE, before), {"line": f"gphoto:{GROUP}:{OURS}", "from": IPHONE})
+
+    def test_any_other_new_lines_fail(self) -> None:
+        before: set[str] = set()
+        cases = (
+            ([], "0 new photo lines"),
+            ([photo_line(OURS, IPHONE), photo_line(THEIRS, IPHONE)], "2 new photo lines"),
+            ([photo_line(THEIRS, IPHONE)], "not the photo's"),
+            ([photo_line(OURS, PHONE)], f"credited to {PHONE}"),
+            ([photo_line(OURS, IPHONE, kind=4)], "of kind 4"),
+            ([photo_line(OURS, IPHONE, body="Interop")], "has a body"),
+        )
+        for rows, says in cases:
+            with self.subTest(says=says), self.assertRaisesRegex(RuntimeError, says):
+                interop._one_photo_line(rows, GROUP, OURS, IPHONE, before)
+        # A line the thread held before the set is not this one's.
+        with self.assertRaisesRegex(RuntimeError, "0 new photo lines"):
+            interop._one_photo_line([photo_line(OURS, IPHONE)], GROUP, OURS, IPHONE, {f"gphoto:{GROUP}:{OURS}"})
+
+    def test_the_setter_writes_no_line(self) -> None:
+        before = {f"gphoto:{GROUP}:{OLD_PHOTO}"}
+        self.assertEqual(interop._no_photo_line([photo_line(OLD_PHOTO, PHONE), {"id": "m1", "body": "hi"}], GROUP, before), {})
+        with self.assertRaisesRegex(RuntimeError, "the setter wrote"):
+            interop._no_photo_line([photo_line(OLD_PHOTO, PHONE), photo_line(OURS, IPHONE)], GROUP, before)
+
+    def test_the_line_is_found_by_its_photo(self) -> None:
+        rows = [photo_line(OLD_PHOTO, PHONE), photo_line(OURS, IPHONE)]
+        self.assertEqual(interop._photo_line(rows, GROUP, OURS), {"line": f"gphoto:{GROUP}:{OURS}", "from": IPHONE})
+        self.assertIsNone(interop._photo_line(rows, GROUP, THEIRS))
+        self.assertEqual(interop._photo_line_ids(rows + [{"id": "m1"}, {"body": "no id"}], GROUP), {f"gphoto:{GROUP}:{OLD_PHOTO}", f"gphoto:{GROUP}:{OURS}"})
+
+    def test_a_new_decision_is_one_the_run_did_not_make(self) -> None:
+        old = {OURS}
+        self.assertIsNone(interop._new_decided_photo(self.group(OURS, OURS), old))
+        self.assertIsNone(interop._new_decided_photo(self.group(None, None), old))
+        self.assertEqual(interop._new_decided_photo(self.group(THEIRS, OURS), old), {"photoHash": THEIRS, "shownAtSight": False})
+        self.assertEqual(interop._new_decided_photo(self.group(THEIRS, THEIRS), old), {"photoHash": THEIRS, "shownAtSight": True})
+
+    def test_a_relaunch_keeps_the_decision_and_says_whether_it_beat_the_bytes(self) -> None:
+        reading = interop._relaunch_reading(self.group(THEIRS, OURS), THEIRS, shown_before=False)
+        self.assertEqual(reading, {"shownBeforeRelaunch": False, "shownAtRestart": False})
+        self.assertEqual(interop._relaunch_beat_the_bytes(reading), {"decidedNotShown": True})
+        landed = interop._relaunch_reading(self.group(THEIRS, THEIRS), THEIRS, shown_before=True)
+        with self.assertRaises(interop.Inconclusive):
+            interop._relaunch_beat_the_bytes(landed)
+        with self.assertRaisesRegex(RuntimeError, "decides"):
+            interop._relaunch_reading(self.group(OURS, OURS), THEIRS, shown_before=False)
+        with self.assertRaisesRegex(RuntimeError, "though it showed"):
+            interop._relaunch_reading(self.group(THEIRS, OURS), THEIRS, shown_before=True)
+
+    def test_a_post_waiting_for_a_key_is_not_sent(self) -> None:
+        self.assertEqual(interop._posted({"ok": True, "id": "m9", "pendingKey": False}), {"id": "m9"})
+        with self.assertRaisesRegex(RuntimeError, "waiting for a key"):
+            interop._posted({"ok": True, "id": "m9", "pendingKey": True})
+        with self.assertRaisesRegex(RuntimeError, "not in that group"):
+            interop._posted({"ok": False, "error": "not in that group"})
+
+
+@unittest.skipUnless(importlib.util.find_spec("PIL"), "the noise picture needs Pillow")
+class GroupPhotoPictureTest(unittest.TestCase):
+    def test_it_is_a_256_pixel_jpeg_under_the_ceiling_and_fresh_each_seed(self) -> None:
+        from PIL import Image  # noqa: PLC0415 - only this test needs it
+
+        picture = interop._group_photo_jpeg("test-group-photo")
+        self.assertEqual(picture[:2], b"\xff\xd8")
+        self.assertLessEqual(len(picture), interop.FACE_CEILING)
+        self.assertEqual(Image.open(io.BytesIO(picture)).size, (256, 256))
+        self.assertEqual(picture, interop._group_photo_jpeg("test-group-photo"))
+        self.assertNotEqual(picture, interop._group_photo_jpeg("test-group-photo-2"))
+
+
+class FakeGroupPhotoIPhone:
+    """The iPhone's bridge as `iphone-group-photo` drives it: one group of two, its decided and shown photos, and its
+    thread. A `group-photo` decides and shows its JPEG's hash at once, and tells each of `on_set`."""
+
+    def __init__(self, decided: str | None = OLD_PHOTO) -> None:
+        self.node_id = IPHONE
+        self.decided = decided
+        self.shown = decided
+        self.rows: list[dict] = [{"id": "m1", "from": PHONE, "body": "hi", "kind": 0}]
+        self.on_set: list = []
+
+    def fields(self) -> dict:
+        return {"id": GROUP, "members": [IPHONE, PHONE], "departed": [], "left": False, "photoHash": self.decided, "photoShownHash": self.shown}
+
+    def command(self, timeout: float = 10, **command: str) -> dict:
+        if command["cmd"] == "group-photo":
+            self.decided = self.shown = hashlib.sha256(base64.b64decode(command["jpeg"])).hexdigest()
+            for hear in self.on_set:
+                hear(self.decided)
+            return {"reply": "group-photo", "ok": True, **self.fields()}
+        if command["cmd"] == "groups":
+            return {"reply": "groups", "ok": True, "groups": [self.fields()]}
+        if command["cmd"] == "messages":
+            return {"reply": "messages", "ok": True, "messages": list(self.rows)}
+        raise AssertionError(command)
+
+
+class FakeGroupPhotoPhone:
+    """The phone's STATE for the group, which names no kind, and its Bluetooth log, which holds a whole receive line for
+    each photo in `pulled`."""
+
+    def __init__(self) -> None:
+        self.serial = "fake"
+        self.rows: list[dict] = [{"id": "m2", "from": IPHONE, "body": "hi"}, photo_line(OLD_PHOTO, IPHONE)]
+        self.pulled: list[str] = []
+
+    def state(self, conversation: str | None = None, limit: int = 20) -> dict:
+        return {"self": {"nodeId": PHONE}, "conversation": conversation, "messages": list(self.rows)}
+
+    def shell(self, command: str, timeout: float = 30) -> str:
+        tag = command.split("-s ", 1)[1].split(":", 1)[0]
+        return "".join(f"10-25 14:03:07.123  4321  4400 D {tag}: rx AVATAR/{photo} 41000B in 900ms ← {IPHONE}\n" for photo in self.pulled)
+
+    def decides_from_iphone(self, photo: str) -> None:
+        """The iPhone's `groupupdate` lands: a line credited to it, then the bytes pulled whole."""
+        self.rows.append(photo_line(photo, IPHONE))
+        self.pulled.append(photo)
+
+
+class GroupPhotoHalvesTest(unittest.TestCase):
+    """Each half of `iphone-group-photo` against fakes: which steps it runs, and how each comes out."""
+
+    def setUp(self) -> None:
+        for patch in (mock.patch.object(interop.time, "sleep"), contextlib.redirect_stdout(io.StringIO())):
+            patch.__enter__()
+            self.addCleanup(patch.__exit__, None, None, None)
+        self.ios = FakeGroupPhotoIPhone()
+        self.phone = FakeGroupPhotoPhone()
+        self.run = interop.Run()
+
+    def verdicts(self) -> dict[str, bool | None]:
+        return {result["step"]: result["ok"] for result in self.run.results}
+
+    def iphone_sets(self) -> str:
+        with mock.patch.object(interop, "_group_photo_jpeg", return_value=b"\xff\xd8 a photo"):
+            return interop._iphone_sets_group_photo(self.run, self.ios, self.phone, GROUP, "n0")
+
+    def test_the_iphone_sets_and_the_phone_decides_it(self) -> None:
+        self.ios.on_set.append(self.phone.decides_from_iphone)
+        photo = self.iphone_sets()
+        self.assertEqual(photo, hashlib.sha256(b"\xff\xd8 a photo").hexdigest())
+        self.assertEqual(
+            self.verdicts(),
+            {
+                "iphone-sets-photo": True,
+                "iphone-shows-its-photo": True,
+                "iphone-photo-decided-on-phone": True,
+                "iphone-photo-bytes-on-phone": True,
+                "iphone-photo-one-line-on-phone": True,
+                "iphone-writes-no-line": True,
+            },
+        )
+
+    def test_a_setter_that_writes_its_own_line_fails_that_step_alone(self) -> None:
+        self.ios.on_set += [self.phone.decides_from_iphone, lambda photo: self.ios.rows.append(photo_line(photo, IPHONE, kind=5))]
+        self.iphone_sets()
+        self.assertEqual(self.run.failed, 1)
+        self.assertIs(self.verdicts()["iphone-writes-no-line"], False)
+
+    def test_a_phone_that_never_decides_fails_and_the_rest_still_runs(self) -> None:
+        with mock.patch.object(interop, "poll", side_effect=TimeoutError("timed out")):
+            self.iphone_sets()
+        verdicts = self.verdicts()
+        self.assertEqual((verdicts["iphone-photo-decided-on-phone"], verdicts["iphone-photo-one-line-on-phone"]), (False, False))
+        self.assertIs(verdicts["iphone-writes-no-line"], True)
+
+    def phone_sets(self, *, relaunch: bool, set_wait: float = 60, person=None, restart=None, relinked=None) -> int:
+        """Runs the second half and answers how often Knit was relaunched. `person` runs as the phone's group opens,
+        standing for whoever sets its photo there, `restart` as Knit restarts, and `relinked` as the iPhone relinks."""
+        arguments = argparse.Namespace(relaunch=relaunch, set_wait=set_wait)
+
+        def then(hook, answer: dict):
+            def run(*_: object) -> dict:
+                if hook:
+                    hook()
+                return answer
+
+            return run
+
+        with (
+            mock.patch.object(interop, "_open_group_on_phone", side_effect=then(person, {})),
+            mock.patch.object(interop, "_iphone_relaunch", side_effect=then(restart, {"seconds": 4.2})) as relaunched,
+            mock.patch.object(interop, "_ios_linked", side_effect=then(relinked, {"seconds": 9.0})),
+        ):
+            interop._phone_sets_group_photo(self.run, self.ios, self.phone, PHONE, GROUP, OURS, arguments)
+        return relaunched.call_count
+
+    def phone_decides(self, shown: bool) -> None:
+        """Someone sets THEIRS on the phone: its frame reaches the iPhone, which decides it and writes the line, and the
+        bytes come with it when `shown`."""
+        self.ios.decided = THEIRS
+        if shown:
+            self.ios.shown = THEIRS
+        self.ios.rows.append(photo_line(THEIRS, PHONE, kind=5))
+
+    def bytes_land(self) -> None:
+        self.ios.shown = THEIRS
+
+    def test_the_phone_sets_and_the_iphone_shows_it(self) -> None:
+        self.assertEqual(self.phone_sets(relaunch=False, person=lambda: self.phone_decides(shown=True)), 0)
+        self.assertEqual(
+            self.verdicts(),
+            {
+                "phone-opens-the-group": True,
+                "phone-photo-decided-on-iphone": True,
+                "phone-photo-shown-on-iphone": True,
+                "phone-photo-one-line-on-iphone": True,
+                "phone-writes-no-line": True,
+            },
+        )
+
+    def test_a_photo_decided_and_never_shown_fails(self) -> None:
+        with mock.patch.object(interop, "GROUP_PHOTO_WAIT", 0):
+            self.phone_sets(relaunch=False, person=lambda: self.phone_decides(shown=False))
+        self.assertEqual(self.run.failed, 1)
+        self.assertIs(self.verdicts()["phone-photo-shown-on-iphone"], False)
+
+    def test_a_relaunch_before_the_bytes_passes_once_they_land_after_it(self) -> None:
+        relaunches = self.phone_sets(relaunch=True, person=lambda: self.phone_decides(shown=False), relinked=self.bytes_land)
+        self.assertEqual((relaunches, self.run.failed, self.run.inconclusive), (1, 0, 0))
+        self.assertEqual(
+            list(self.verdicts()),
+            [
+                "phone-opens-the-group",
+                "phone-photo-decided-on-iphone",
+                "iphone-relaunched",
+                "relaunch-before-the-bytes",
+                "iphone-relinked",
+                "phone-photo-shown-on-iphone",
+                "phone-photo-one-line-on-iphone",
+                "phone-writes-no-line",
+            ],
+        )
+        relaunched = next(result for result in self.run.results if result["step"] == "iphone-relaunched")
+        self.assertEqual((relaunched["shownBeforeRelaunch"], relaunched["shownAtRestart"], relaunched["hash"]), (False, False, THEIRS))
+
+    def test_bytes_that_beat_the_relaunch_leave_it_inconclusive(self) -> None:
+        self.phone_sets(relaunch=True, person=lambda: self.phone_decides(shown=True))
+        self.assertEqual((self.run.failed, self.run.inconclusive), (0, 1))
+        self.assertIsNone(self.verdicts()["relaunch-before-the-bytes"])
+
+    def test_a_restart_that_forgets_the_decision_fails(self) -> None:
+        def forgets() -> None:
+            self.ios.decided = OLD_PHOTO
+
+        with mock.patch.object(interop, "GROUP_PHOTO_WAIT", 0):
+            self.phone_sets(relaunch=True, person=lambda: self.phone_decides(shown=False), restart=forgets, relinked=self.bytes_land)
+        verdicts = self.verdicts()
+        self.assertIs(verdicts["iphone-relaunched"], False)
+        self.assertNotIn("relaunch-before-the-bytes", verdicts)
+
+    def test_nobody_setting_a_photo_fails_the_wait_and_ends_the_half(self) -> None:
+        self.assertEqual(self.phone_sets(relaunch=True, set_wait=0), 0)
+        self.assertEqual(self.verdicts(), {"phone-opens-the-group": True, "phone-photo-decided-on-iphone": False})
+        self.assertIn("decided no new photo", self.run.results[-1]["error"])
+
+    def test_a_phone_that_writes_a_line_for_its_own_photo_fails(self) -> None:
+        def sets_and_writes() -> None:
+            self.phone_decides(shown=True)
+            self.phone.rows.append(photo_line(THEIRS, PHONE))
+
+        self.phone_sets(relaunch=False, person=sets_and_writes)
+        self.assertEqual(self.run.failed, 1)
+        self.assertIs(self.verdicts()["phone-writes-no-line"], False)
 
 
 class TopLevelNamesTest(unittest.TestCase):

@@ -29,6 +29,14 @@ public enum StatusNotices {
         notice(id: "grename:\(groupId):\(sentAt)", subject: renamer, in: groupId, at: sentAt, kind: .groupRenamed, body: name)
     }
 
+    /// `changer` changed `groupId`'s photo to `hash` by a frame stamped `sentAt` (`groupPhotoChanged`,
+    /// `StatusNotices.kt:184-196` at knit-next `f018bc8ce`). Keyed on the hash, not the clock, so the same photo
+    /// re-asserted by a straggler writes no second line. Written when the change is decided, not when the bytes land, and
+    /// its body is empty: the words are the catalog's (ADR 2026-11.ra3t).
+    public static func groupPhotoChanged(_ groupId: String, by changer: NodeId, to hash: BlobHash, at sentAt: Int64) -> MessageRecord {
+        notice(id: "gphoto:\(groupId):\(hash)", subject: changer, in: groupId, at: sentAt, kind: .groupPhoto)
+    }
+
     private static func notice(
         id: String,
         subject: NodeId,

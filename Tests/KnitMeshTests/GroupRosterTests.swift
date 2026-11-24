@@ -31,7 +31,7 @@ import Testing
     }
 
     private func accepted(_ verdict: Verdict) throws -> (GroupRecord, [MessageRecord]) {
-        guard case .accepted(let group, let notices) = verdict else {
+        guard case .accepted(let group, let notices, _) = verdict else {
             Issue.record("expected an accepted roster, got \(verdict)")
             throw GroupRosterTestError.notAccepted
         }

@@ -122,7 +122,10 @@ Kotlin wins.
       - `f46770a9` (knit-next ADR 2026-09.nxcq): a group photo's decided hash is stored and advertised at once, and
         the shown hash waits for the bytes (database v18). A tie goes to the incoming photo only when nothing is
         held (`photoWins`). This port already stored the decided hash at once, and now mirrors the tie
-        (`GroupRoster`).
+        (`GroupRoster`). Since 2026-11-24 (ADR 2026-11.ra3t, read at the pin `f018bc8ce`, #282 `905aa6370` included)
+        it keeps the shown hash too (schema v28), fetches, shows and sets a group's photo, and writes the
+        `gphoto:` line: `groupPhotoDecision`, `settleGroupPhotoBlobs`, `settleArrivedGroupPhoto`, `groupPhotosToFetch`
+        and `confirmGroupPhoto`, with the differences that ADR lists.
     - **The file pace follows the link's PHY** (`00357abd`, #114). `FramedLink` reads a `PaceConfig` before each
       chunk (`CodedPhyPolicy`, `TransferPacePolicy`):
       - 28 KiB/s in 16 KiB chunks on 1M and 2M;

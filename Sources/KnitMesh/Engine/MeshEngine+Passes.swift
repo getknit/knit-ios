@@ -97,8 +97,10 @@ extension MeshEngine {
     /// Wants every blob the stores name and the blob store lacks (`rewantMissingBlobs`, knit-next ADR 2026-09.ptv8): the
     /// photos peers' profiles advertise, each with its owner as the author, and the photos messages carry, each with the
     /// sender of the earliest message naming it. The wants are a memo of the stores and never their source, so this runs
-    /// at start, at link-up, at each 60 s re-offer, and when a thread is accepted. At link-up a linked peer's own photo is
-    /// left to its push (`sparing`), and wanted at the next re-offer if it never came; Android leaves a lost push lost.
+    /// at start, at link-up, at each 60 s re-offer, and when a thread is accepted. Then each accepted group's decided photo
+    /// (``rearmGroupPhotos(besides:)``, ADR 2026-11.ra3t): shown when held, wanted as a photo when not. At link-up a linked
+    /// peer's own photo is left to its push (`sparing`), and wanted at the next re-offer if it never came; Android leaves a
+    /// lost push lost.
     ///
     /// A message's photo is wanted only for a row in a thread we fetch for, and a stranger's room photo only inside the
     /// room's bound (``rowsTaken(_:fetching:)``, knit-ios #21), read once for the pass. The rows are filtered before the
@@ -137,6 +139,8 @@ extension MeshEngine {
         for (hash, named) in rows.sorted(by: { $0.key < $1.key }) where missing.contains(hash) {
             wanted.append(BlobExchange.OwnWant(hash: hash, author: named.first?.senderId, reach: PullThroughGate.reach(named)))
         }
+        // The groups' photos after the rows' (ADR 2026-11.ra3t), in the same step so their queries share one frame.
+        wanted += rearmGroupPhotos(besides: Set(wanted.map(\.hash)))
         wantBlobs(wanted)
     }
 
@@ -159,11 +163,12 @@ extension MeshEngine {
     /// Every blob the rows name: our photo, each peer's photo, shown or advertised, unless it is refused as a photo this
     /// session or its held bytes are over the photo's ceiling (``peerPhotoNamesBlob(_:)``, ADR 2026-10.r88m), every photo a
     /// message in an accepted thread carries, a stranger's room photo only inside the room's bound
-    /// (``rowsTaken(_:fetching:)``, knit-ios #21), and a deleted message's photo while our custody carries its frame (ADR
-    /// 2026-10.u7cq). A message request's photo is named by none of them, so bytes an echo brought for it count toward the
-    /// echo budget and go on the sweep. Nor is a blocked person's photo by their row (knit-ios #37): bytes held for it count
-    /// toward the echo budget and go by the sweep unless something else names them, and a file of it is not taken in
-    /// unwanted.
+    /// (``rowsTaken(_:fetching:)``, knit-ios #21), a deleted message's photo while our custody carries its frame (ADR
+    /// 2026-10.u7cq), and an accepted group's decided and shown photos under a peer's photo's rule
+    /// (``groupPhotosTheRowsName()``, ADR 2026-11.ra3t). A message request's photo is named by none of them, so bytes an
+    /// echo brought for it count toward the echo budget and go on the sweep. Nor is a blocked person's photo by their row
+    /// (knit-ios #37): bytes held for it count toward the echo budget and go by the sweep unless something else names them,
+    /// and a file of it is not taken in unwanted.
     ///
     /// Every read here is the caller's, made anew on each call: the sweep, ``releaseBlob(_:)``, the echo budget's measure
     /// and a deleted message's release read it inside their store unit, where a failed read, the block list's included,
@@ -183,7 +188,7 @@ extension MeshEngine {
                 named.insert(photo)
             }
         }
-        return named
+        return named.union(groupPhotosTheRowsName())
     }
 
     /// The hash each live `chat` frame in our custody names in the clear, whoever sent it: a room post's photo, or a sealed

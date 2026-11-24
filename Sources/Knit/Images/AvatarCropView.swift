@@ -3,17 +3,23 @@
     import SwiftUI
 
     /// The cropper, full screen (`AvatarCropDialog.kt` in knit-next): the picked photo pans and zooms under a fixed,
-    /// centered circle, and Choose keeps the square the circle covers for the profile's Save. VoiceOver zooms it by
-    /// swiping up and down.
+    /// centered circle, and Choose keeps the square the circle covers for the profile's Save. A group's photo goes out
+    /// as its button is pressed, so there the button says so (ADR 2026-11.ra3t). VoiceOver zooms it by swiping up and
+    /// down.
     internal struct AvatarCropView: View {
         let source: DeviceImage
+        let confirm: String
         let cancel: () -> Void
         let choose: (AvatarFraming) -> Void
         @State private var framing: AvatarFraming
         @Environment(\.dynamicTypeSize) private var typeSize
 
-        init(source: DeviceImage, cancel: @escaping () -> Void, choose: @escaping (AvatarFraming) -> Void) {
+        init(
+            source: DeviceImage, confirm: String, cancel: @escaping () -> Void,
+            choose: @escaping (AvatarFraming) -> Void
+        ) {
             self.source = source
+            self.confirm = confirm
             self.cancel = cancel
             self.choose = choose
             _framing = State(initialValue: AvatarFraming(sourceWidth: source.pixelWidth, sourceHeight: source.pixelHeight))
@@ -39,7 +45,7 @@
                     if !typeSize.isAccessibilitySize {
                         Spacer()
                     }
-                    Button(Copy.Photo.cropChoose) { choose(framing) }
+                    Button(confirm) { choose(framing) }
                         .bold()
                         .disabled(framing.diameter <= 0)
                         .accessibilityIdentifier(AccessibilityID.photoCropChoose)

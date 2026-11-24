@@ -136,6 +136,20 @@ import Testing
         #expect(!capped.contains("other-message") && !capped.contains("renamed"))
     }
 
+    /// A photo line is an act of its sender's, as a rename is (ADR 2026-11.ra3t, item 6), and retention keeps by the one
+    /// list a replayed leave reads (``MessageKind/showsMemberActing``).
+    @Test func aGroupRequestKeepsASendersNewestPhotoLineAsAnAct() {
+        let group = "g-1"
+        var pending = [
+            row("photo", in: group, from: known, at: now - 800, kind: .groupPhoto),
+            row("older", in: group, from: known, at: now - 900),
+        ]
+        pending += (0..<50).map { row("s-\($0)", in: group, from: stranger, at: now - 100 + Int64($0)) }
+        #expect(trimmed(pending: pending) == ["older"])
+        let acts = [MessageKind.message, .groupRenamed, .groupPhoto, .memberRejoined]
+        #expect((0...12).map { MessageKind(rawValue: $0) }.filter(\.showsMemberActing) == acts)
+    }
+
     @Test func aGroupRequestAWeekQuietGoesWholeItsAnchorsIncluded() {
         let quiet = now - MessageRetention.pendingThreadMaxAgeMilliseconds - 1
         let pending = [row("a", in: "g-1", from: stranger, at: quiet), row("b", in: "g-1", from: other, at: quiet - 1)]

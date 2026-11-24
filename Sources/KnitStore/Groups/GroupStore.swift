@@ -42,10 +42,16 @@ public struct GroupRecord: Sendable, Equatable {
     public var nameUpdatedAt: Int64
     /// We left it. The row stays, so a frame from it can never bring it back.
     public var hasLeft: Bool
-    /// The photo's content hash, kept so our frames repeat it, though this port never fetches the photo.
+    /// The photo the group decided on, by its content hash: taken at once, bytes or not, and the one our frames repeat
+    /// (``info``, knit-next ADR 2026-09.nxcq). It is kept as the roster carried it, so a hash that is not a ``BlobHash`` is
+    /// still repeated, but such a hash is never wanted, shown or given a status line (ADR 2026-11.ra3t, item 5).
     public var photoHash: String?
     /// The photo's own last-writer-wins clock.
     public var photoUpdatedAt: Int64?
+    /// The photo that is drawn (`GroupEntity.photoShownHash`): it follows ``photoHash`` once the bytes are here, so a
+    /// member still pulling a new photo keeps drawing the old one. Only a renderer reads it, and no frame ever carries it.
+    /// Typed as a ``BlobHash``, so nothing that is not one is ever stored here (ADR 2026-11.ra3t).
+    public var photoShownHash: BlobHash?
     /// The founding members in roster order, those who left included.
     public var roster: [GroupMember]
 
@@ -59,6 +65,7 @@ public struct GroupRecord: Sendable, Equatable {
         hasLeft: Bool = false,
         photoHash: String? = nil,
         photoUpdatedAt: Int64? = nil,
+        photoShownHash: BlobHash? = nil,
         roster: [GroupMember]
     ) {
         self.id = id
@@ -69,6 +76,7 @@ public struct GroupRecord: Sendable, Equatable {
         self.hasLeft = hasLeft
         self.photoHash = photoHash
         self.photoUpdatedAt = photoUpdatedAt
+        self.photoShownHash = photoShownHash
         self.roster = roster
     }
 
@@ -79,7 +87,8 @@ public struct GroupRecord: Sendable, Equatable {
     public var departed: [String] { roster.filter(\.departed).map(\.nodeId) }
 
     /// The roster as our frames carry it (`GroupEntity.toGroupInfo`, `GroupEntity.kt:63-73`): the name only when
-    /// set, the photo's clock only when past zero, and the members who left only when there are any.
+    /// set, the decided photo and never the shown one, the photo's clock only when past zero, and the members who left
+    /// only when there are any.
     public var info: GroupInfo {
         let gone = departed
         return GroupInfo(

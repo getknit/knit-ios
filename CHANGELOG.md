@@ -19,6 +19,12 @@ document:
 
 ## Unreleased
 
+### Added
+
+- Groups can now have a photo. Anyone in a group can set one from Group info, and everyone in it sees it, on
+  iPhone and Android alike. Like the group's name, the photo travels unencrypted, so phones that carry the
+  group's messages can see it.
+
 ### Changed
 
 - Your iPhone now sends far less repeat traffic, which saves airtime and battery on every phone nearby.

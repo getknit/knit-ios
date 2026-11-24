@@ -37,6 +37,22 @@ extension KnitUITests {
         app.terminate()
     }
 
+    /// From Group info, under `-demoPhoto`: Set group photo picks a demo picture, the cropper's Set photo sets it at once,
+    /// and the group's face, now that photo, opens it full screen (ADR 2026-11.ra3t).
+    func setGroupPhoto(in app: XCUIApplication) throws {
+        try app.reveal(AccessibilityID.groupSetPhoto).tap()
+        settle(try app.appear(AccessibilityID.photoCropScreen))
+        audit(app, screen: "the group photo's cropper")
+        try app.appear(AccessibilityID.photoCropChoose).tap()
+        XCTAssert(
+            app.element(AccessibilityID.photoCropScreen).waitForNonExistence(timeout: Walking.appears), "Set photo left the cropper up")
+        try app.reveal(AccessibilityID.groupPhoto).tap()
+        settle(try app.appear(AccessibilityID.photoViewerScreen))
+        audit(app, screen: "the group's photo")
+        app.buttons["Done"].tap()
+        XCTAssert(app.element(AccessibilityID.photoViewerScreen).waitForNonExistence(timeout: Walking.appears), "Done left the photo up")
+    }
+
     /// Photos in a thread, on the marketing scene, whose post by the fire carries one: the room with its photos, Add
     /// photo, which picks a demo photo under `-demoPhoto`, the photo the composer holds, the post that sends it, and
     /// that photo full screen with its Save. The picked picture stands upright, so our photo grows the most it can once it

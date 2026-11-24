@@ -45,13 +45,13 @@ extension Copy {
             )
         }
 
-        /// The sheet's second point: what happens to an explicit profile photo.
+        /// The sheet's second point: what happens to an explicit profile photo, and to a group's (ADR 2026-11.ra3t).
         public static var filterProfilePhoto: String {
             NSLocalizedString(
                 "moderation.filter.profile-photo",
                 bundle: .main,
-                value: "An explicit profile photo shows as the person's initial.",
-                comment: "Content filtering: an explicit profile photo is replaced by an initial"
+                value: "An explicit profile photo shows as the person's initial, and an explicit group photo as the group's members.",
+                comment: "Content filtering: an explicit profile photo is replaced by an initial, a group's by its members' faces"
             )
         }
 

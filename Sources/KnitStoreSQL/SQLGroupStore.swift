@@ -1,10 +1,11 @@
 import GRDB
 public import KnitStore
+import KnitWire
 
 /// The ``GroupStore`` on SQLite: the `groups` table, and `group_members` for each roster in its order (schema v3,
 /// ADR 2026-09.n393).
 public final class SQLGroupStore: GroupStore {
-    private static let columns = "groupId, name, createdBy, createdAt, nameUpdatedAt, hasLeft, photoHash, photoUpdatedAt"
+    private static let columns = "groupId, name, createdBy, createdAt, nameUpdatedAt, hasLeft, photoHash, photoUpdatedAt, photoShownHash"
 
     private let database: KnitDatabase
 
@@ -32,15 +33,16 @@ public final class SQLGroupStore: GroupStore {
             let id = StoredText.bytes(group.id)
             try db.execute(
                 sql: """
-                    INSERT INTO groups (\(Self.columns)) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO groups (\(Self.columns)) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT (groupId) DO UPDATE SET
                         name = excluded.name, createdBy = excluded.createdBy, createdAt = excluded.createdAt,
                         nameUpdatedAt = excluded.nameUpdatedAt, hasLeft = excluded.hasLeft, photoHash = excluded.photoHash,
-                        photoUpdatedAt = excluded.photoUpdatedAt
+                        photoUpdatedAt = excluded.photoUpdatedAt, photoShownHash = excluded.photoShownHash
                     """,
                 arguments: [
                     id, StoredText.bytes(group.name), StoredText.bytes(group.createdBy), group.createdAt, group.nameUpdatedAt,
                     group.hasLeft, StoredText.bytes(group.photoHash), group.photoUpdatedAt,
+                    StoredText.bytes(group.photoShownHash?.string),
                 ]
             )
             try db.execute(sql: "DELETE FROM group_members WHERE groupId = ?", arguments: [id])
@@ -80,6 +82,8 @@ public final class SQLGroupStore: GroupStore {
             hasLeft: try row.decode(Bool.self, forColumn: "hasLeft"),
             photoHash: try row.optionalText("photoHash"),
             photoUpdatedAt: try row.decode(Int64?.self, forColumn: "photoUpdatedAt"),
+            // Only a `BlobHash` is ever written here, so a value that is not one reads as nothing shown.
+            photoShownHash: try row.optionalText("photoShownHash").flatMap(BlobHash.init),
             roster: roster
         )
     }

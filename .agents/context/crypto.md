@@ -117,7 +117,8 @@ keys   = one wk per member of the effective roster with a pinned bundle, the sen
   carol]` gives `g-0fcb434512afea55af84f0a5`, and `[a, b]` gives `g-0aaf7d9b49f9210774ddcf1d`.
   `[U+FF61, U+1F600]` gives `g-54465e508ab811be30a4eb91`, where scalar order would give
   `g-786c8e7cddfe4cc9ea05e679`.
-- **The name and the roster are not sealed.** Relays read both. A group message's ticks travel in the clear, as a
+- **The name, the roster and the photo are not sealed.** Relays read all three: a group's photo is a key-less blob
+  that any phone holding the frame can ask for by the hash its roster carries (ADR 2026-11.ra3t). A group message's ticks travel in the clear, as a
   room post's do, toward an author without the ratchet; toward one with it they go as a sealed `CTL_RECEIPT`, even in
   a v1 group (phase P5d, below).
 
@@ -1105,8 +1106,9 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
     undoes a later state: `GroupRoster.depart` answers nil for a departure already recorded and for a leave no newer
     than its sender's rejoin, a `reconcile` that changes nothing opens no unit, and a leave its sender acted after is
     skipped, the case where the leave was lost and the rejoin left no stamp: their own newer roster-carrying frame in
-    our custody (`GroupRoster.outlives`), or their newer message, rename or rejoin row in the thread
-    (`GroupRoster.actedAfter`), which outlasts custody's group bucket. Both are checked only for a leave that would
+    our custody (`GroupRoster.outlives`), or their newer message, rename, photo or rejoin row in the thread
+    (`GroupRoster.actedAfter`, over `MessageKind.showsMemberActing`, the list retention keeps by; ADR 2026-11.ra3t), which
+    outlasts custody's group bucket. Both are checked only for a leave that would
     depart someone, so the pass stays linear for leaves already applied. A replay takes a photo with no clock while
     none is held. A replay counts no block, refusal or undecodable payload again, so
     `status.dropped` does not climb at every start; a blocked sender's leave applies at the first start after the

@@ -315,7 +315,7 @@ migration and its schema pins (ADR 2026-09.nyya).
 
 **Security claims.** A change to what is sealed and what travels in the clear keeps `SECURITY.md` and
 `.agents/rules/copy.md` true: forward secrecy, sealed reactions and sealed ticks between phones that run the
-ratchet; v1, with none of them, toward older phones and in groups that include one; a group's name and member list
+ratchet; v1, with none of them, toward older phones and in groups that include one; a group's name, photo and member list
 never encrypted. A change that makes one of those claims false is a finding until the claim is fixed in the same
 change.
 

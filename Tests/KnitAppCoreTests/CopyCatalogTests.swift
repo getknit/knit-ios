@@ -224,7 +224,7 @@ import Testing
             Copy.Groups.left("Sam"),
             Copy.Groups.rejoined("Sam"),
             Copy.Groups.renamed(by: "Sam", to: "Hikers"),
-        ]
+        ] + groupPhotoStrings
     }
 
     private static var newMessageStrings: [String] {

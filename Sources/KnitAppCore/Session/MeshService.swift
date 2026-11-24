@@ -45,6 +45,9 @@ public protocol MeshService: AnyObject, Sendable {
     ) async -> MessageRecord?
     /// Renames a group and floods the change.
     func renameGroup(_ groupId: String, to name: String) async -> GroupRecord?
+    /// Sets an accepted group's photo, a JPEG of at most 1 MiB, and floods the change (ADR 2026-11.ra3t). Answers the
+    /// group, or `nil` when the photo was refused or nothing was sent.
+    func setGroupPhoto(_ groupId: String, jpeg: [UInt8]) async -> GroupRecord?
     /// Leaves a group, telling its members.
     func leaveGroup(_ groupId: String) async -> Bool
     /// Deletes one message from this iPhone, sending nothing (ADR 2026-10.u7cq).

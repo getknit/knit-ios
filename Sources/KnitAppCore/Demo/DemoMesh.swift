@@ -250,6 +250,11 @@ public final class DemoMesh: MeshService, DemoDirector.Stage {
         await mesh.renameGroup(groupId, to: name)
     }
 
+    /// Sets a group's photo.
+    public func setGroupPhoto(_ groupId: String, jpeg: [UInt8]) async -> GroupRecord? {
+        await mesh.setGroupPhoto(groupId, jpeg: jpeg)
+    }
+
     /// Leaves a group.
     public func leaveGroup(_ groupId: String) async -> Bool {
         await mesh.leaveGroup(groupId)

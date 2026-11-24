@@ -181,8 +181,8 @@ the session's go-ahead for the phone, wake it (`input keyevent KEYCODE_WAKEUP`) 
   list of node ids, mentions those people, each under the app's label under its bridge and the stored name or alias
   under knit-peer, and one whose "@" and name the `text` doesn't carry is dropped, as the composer drops it (ADR
   2026-10.nbhj),
-  `accept` (`conv`), `name` (`name`, `status`, `openToChat`), `avatar` (`jpeg` as base64, a `path` the
-  answering side reads, or `clear`; ADR 2026-10.nh55), `deny-link` and `allow-link` (`peer`; a denied
+  `accept` (`conv`), `name` (`name`, `status`, `openToChat`), `avatar` (`jpeg` as base64, a `path` knit-peer
+  reads, or `clear`; ADR 2026-10.nh55), `deny-link` and `allow-link` (`peer`; a denied
   phone's unresolved tag costs one dial per rotation, address and start (and one more after 90 s unheard), which
   proves the id and closes before our PROOF, ADR 2026-11.sv5t), `block` and `unblock` (`peer`; a blocked peer's frames are still carried, relayed and ticked, and `status`'s `dropped` counts
   what stopped at delivery under `blocked`, ADR 2026-10.5wgg),
@@ -228,13 +228,20 @@ the session's go-ahead for the phone, wake it (`input keyevent KEYCODE_WAKEUP`) 
   - `group-create` (`members`, the others' node ids) makes a group, or opens the one they already share. Nothing
     is sent until its first message.
   - `group-send` (`conv`, `text`), `group-rename` (`conv`, `name`) and `group-leave` (`conv`) act on a group.
-  - `groups` lists every group held, left ones included. `status` counts them.
+  - `group-photo` (`conv`, and `jpeg` as base64 or, on knit-peer alone, a `path`) sets an accepted group's photo and
+    floods a `groupupdate` (ADR 2026-11.ra3t). There is no `clear`: a group's photo is replaced, never removed. The
+    app's bridge reads no file a client names, for `avatar` too, so send the photo as base64 there. knit-peer keeps a
+    group's photo in memory alone, unlike its own `avatar.jpg`, so a restart loses the bytes of one it set while its
+    members still decide on it; set it again after a restart.
+  - `groups` lists every group held, left ones included, each with its decided `photoHash` (printed only when it is a
+    blob hash) and the `photoShownHash` it draws, `null` until the bytes are here and the group is accepted. `status`
+    counts them.
 - **Events** are `ready` (with `radioProfile`, and `host` and `version` from the app), `link` (`up` true or false), `profile`, `message` (with `request` for a stranger's
   first DM or group, a photo's `attachmentHash` and `attachmentMime`, a reply's `replyTo`, and its `mentions`), `sent`, `delivered`, `reaction` (`id`,
   `from` and `emoji`, `null` for one taken back, whenever someone's reaction to a message held here changes), `typing`
   (`typing`, the whole picture as `status` gives it, whenever someone starts, stops or lapses), `radio` (`state`:
-  `on`, `off`, `unauthorized` or `unsupported`), `group` (`id`, `name`, `members`, `departed` and `left`, whenever
-  a group changes) and `attachment` (`hash`, once a message's photo has arrived).
+  `on`, `off`, `unauthorized` or `unsupported`), `group` (`id`, `name`, `members`, `departed`, `left`, `photoHash` and
+  `photoShownHash`, whenever a group changes) and `attachment` (`hash`, once a message's photo has arrived).
 - **Log lines** carry `ms`, the wall-clock time, so they line up with a phone's logcat.
 
 `scripts/interop.py` runs checklist L against one phone through knit-next's debug bridge: `check` in either

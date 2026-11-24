@@ -100,8 +100,9 @@ extension MeshEngine {
         }
     }
 
-    /// Clears every peer's face whose held bytes are over the photo's ceiling, as one adopted before the ceiling was, and
-    /// declines the blob (the 600 s sweep, and so the start). A size that cannot be read keeps the face.
+    /// Clears every peer's face, and every group's shown photo (ADR 2026-11.ra3t), whose held bytes are over the photo's
+    /// ceiling, as one adopted before the ceiling was, and declines the blob (the 600 s sweep, and so the start). A size that
+    /// cannot be read keeps the face.
     func clearOversizePhotos() {
         var declined: Set<BlobHash> = []
         for var peer in stores.peers.allPeers() {
@@ -113,6 +114,7 @@ extension MeshEngine {
             events.append(.peerUpdated(peer.nodeId))
             declined.insert(shown)
         }
+        declined.formUnion(clearOversizeGroupPhotos())
         for hash in declined.sorted() {
             declinePhoto(hash)
         }

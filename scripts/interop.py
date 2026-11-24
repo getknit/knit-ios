@@ -16,6 +16,7 @@ driven through knit-next's debug bridge on the other (.agents/specs/mvp.md, .age
     scripts/interop.py iphone-group --device SERIAL [--udid UDID]
     scripts/interop.py iphone-peer [--order iphone-below|iphone-above] [--skip-offline] [--udid UDID]
     scripts/interop.py iphone-photos --device SERIAL [--animated] [--udid UDID]
+    scripts/interop.py iphone-group-photo --device SERIAL [--set-wait 900] [--skip-phone-photo | --relaunch] [--udid UDID]
     scripts/interop.py iphone-resume --device SERIAL [--quiet-phone SERIAL ...] [--cut-after 5] [--udid UDID]
     scripts/interop.py iphone-block --device SERIAL [--udid UDID]
     scripts/interop.py iphone-contact --device SERIAL [--udid UDID]
@@ -52,7 +53,9 @@ bridge (ADR 2026-09.kwa8), and the phone's Requests screen for a pair that has n
 runs the same items between the iPhone and the peer; `iphone-relay` runs MVP item 7's line through the iPhone, and
 `iphone-group` v1 groups along that line, the peer as the third member (`group` runs them with two peers and no
 iPhone, ADR 2026-09.n393); `iphone-photos` sends photos both ways between the iPhone and the phone, in Nearby, a DM
-and a group (ADR 2026-10.6cas), each streamed from its first byte; `iphone-resume` cuts a DM photo's link partway
+and a group (ADR 2026-10.6cas), each streamed from its first byte; `iphone-group-photo` sets a group's photo on each
+side and checks that the other decides it, shows it and writes one line for it (ADR 2026-11.ra3t), with someone to set
+the phone's, since Android's bridge sets none; `iphone-resume` cuts a DM photo's link partway
 through, each way, and checks that the next ask streams only the rest (ADR 2026-10.w6rn); `iphone-block` checks
 that a block on the iPhone leaves the phone's ✓✓ on its room post and its custody converging (ADR 2026-10.5wgg);
 `iphone-contact` swaps contact links between the iPhone and the phone, each adding the other's, then sends a DM each
@@ -564,6 +567,7 @@ IPHONE_LEGACY_RUNS = frozenset(
         "iphone", "iphone-wake", "android-keeps-iphone", "iphone-photos", "iphone-resume", "iphone-block", "iphone-contact",
         "iphone-delete", "iphone-react", "iphone-reply", "iphone-typing", "iphone-mention", "iphone-ratchet", "iphone-rings",
         "iphone-ratchet-floor", "iphone-peer", "iphone-forgets", "iphone-soak", "iphone-scan", "iphone-seek", "iphone-relay", "iphone-group",
+        "iphone-group-photo",
     }
 )
 
@@ -6880,6 +6884,286 @@ def _photos_both_ways(
     run.step(f"{kind}-phone-screen", lambda: _phone_screen(phone, on_phone, f"{nonce}-{kind}"))
 
 
+# A group's photo as the app makes one, 256 pixels a side, and the face ceiling every phone holds it under
+# (`FileIntake.maxAvatarBytes`, Android's #282; ADR 2026-11.ra3t).
+GROUP_PHOTO_SIDE = 256
+FACE_CEILING = 1024 * 1024
+# A group photo's status line, as a reply names its kind: the iPhone's `messages` by number (`MessageKind.groupPhoto`,
+# Android's `KIND_GROUP_PHOTO`), Android's USB control by name (`ControlJson.kindName`). Android's STATE names none.
+GROUP_PHOTO_KINDS = (5, "group_photo")
+# How long a group photo's bytes get to land once decided, as `iphone-photos` gives a chat's photo.
+GROUP_PHOTO_WAIT = 180
+
+
+def iphone_group_photo(arguments: argparse.Namespace) -> int:
+    """A group's photo set on each side between the iPhone and an Android phone (ADR 2026-11.ra3t). The two make their
+    group of two, as `iphone-photos` does, and each writes in it, so the group is accepted on both and each side's row
+    exists before any photo: a receiver writes its line only for a row it already held.
+
+    1. **The iPhone sets one** over its bridge (`group-photo`): a fresh 256-pixel noise JPEG no node holds, under the
+        hash H. Its reply and its `groups` must decide and show H at once. The phone must decide H, write exactly one line
+        for it credited to the iPhone, and pull the bytes whole from the iPhone, and the iPhone must write no line.
+        Android's bridge reports no group's photo, so the phone's decision is read from its line, which Android writes as
+        it decides (`StatusNotices.groupPhotoChanged`), and its bytes from its log's whole receive line. Nothing on that
+        bridge says whether the phone then shows the photo.
+    2. **The phone sets one.** Android's bridge sets no group photo, so the run brings the group's thread to the front of
+        the phone and asks someone there to set a new photo in Group info, then waits up to `--set-wait`. The iPhone must
+        decide the new hash, show it once its bytes are here, and write exactly one line for it credited to the phone, and
+        the phone must write none. `--skip-phone-photo` leaves this half out and says so.
+    3. **`--relaunch`** restarts Knit on the iPhone through the Mac's devicectl as soon as it decides the phone's photo.
+        The restarted Knit must still decide it, relink, and show it: the row is the durable want, asked again at start.
+        Nothing here holds the bytes back, and a 256-pixel photo lands in a second or two, so a restart that finds the
+        photo already shown makes `relaunch-before-the-bytes` inconclusive: the run then proved only that a shown photo
+        survives a relaunch. It needs the iPhone on USB.
+
+    The same two phones make the same group in every run, so its threads hold earlier runs' photo lines: each is judged
+    by the lines it gained since the set. The two must already hold each other's keys, as for `iphone-photos`."""
+    phone = Phone(arguments.device)
+    ios = IPhone(arguments.udid, arguments.host)
+    run = Run()
+    nonce = secrets.token_hex(3)
+    skipped: list[str] = []
+    ios.start()
+    try:
+        phone_id = phone.state()["self"]["nodeId"]
+        print(json.dumps({"run": "iphone-group-photo", "phone": phone_id, "iphone": ios.node_id, "nonce": nonce}))
+        run.step("link", lambda: _ios_linked(ios, phone, phone_id))
+        group = ios.command(cmd="group-create", members=[phone_id])["id"]
+        run.step("group-ids-agree", lambda: _agrees(group, phone.make_group([ios.node_id])))
+        _group_posts_both_ways(run, ios, phone, group, nonce)
+        ours = _iphone_sets_group_photo(run, ios, phone, group, nonce)
+        if arguments.skip_phone_photo:
+            skipped.append("phone-sets-photo")
+            reason = "--skip-phone-photo: Android's bridge sets no group photo, so only someone at the phone can"
+            print(json.dumps({"skipped": "phone-sets-photo", "reason": reason}), flush=True)
+        else:
+            _phone_sets_group_photo(run, ios, phone, phone_id, group, ours, arguments)
+    finally:
+        ios.stop()
+    summary = {"summary": "iphone-group-photo", "steps": run.steps, "failed": run.failed, "inconclusive": run.inconclusive}
+    print(json.dumps({**summary, **({"skipped": skipped} if skipped else {})}))
+    return run.failed
+
+
+def _group_posts_both_ways(run: Run, ios: IPhone, phone: Phone, group: str, nonce: str) -> None:
+    """A post each way in `group`, so each side holds the other as a member who wrote there: a group's photo is fetched,
+    named and shown only for an accepted group (ADR 2026-11.ra3t item 2)."""
+    ours = f"group photo, iphone writes {nonce}"
+    run.step("iphone-posts", lambda: _posted(ios.command(cmd="group-send", conv=group, text=ours)))
+    run.step("iphone-post-on-phone", lambda: poll(lambda: _has(phone.state(group), ours), 60) and {})
+    theirs = f"group photo, phone writes {nonce}"
+    run.step("phone-posts", lambda: _phone_sends(phone, theirs, group))
+    run.step("phone-post-on-iphone", lambda: _latency(ios.wait(lambda line: _message(line, theirs), 60)))
+
+
+def _iphone_sets_group_photo(run: Run, ios: IPhone, phone: Phone, group: str, nonce: str) -> str:
+    """`iphone-group-photo`'s first half: the iPhone sets the group's photo, and the phone decides it and pulls it.
+    Answers the photo's hash."""
+    jpeg = _group_photo_jpeg(f"{nonce}-iphone-group-photo")
+    photo = hashlib.sha256(jpeg).hexdigest()
+    encoded = base64.b64encode(jpeg).decode()
+    ios_before = _photo_line_ids(_ios_thread(ios, group), group)
+    phone_before = _photo_line_ids(_phone_thread(phone, group), group)
+    run.step(
+        "iphone-sets-photo",
+        lambda: _group_photo_set(ios.command(20, cmd="group-photo", conv=group, jpeg=encoded), group, photo),
+        hash=photo,
+        bytes=len(jpeg),
+    )
+    run.step("iphone-shows-its-photo", lambda: _group_photo_shows(_group_of(ios, group), photo))
+    run.step("iphone-photo-decided-on-phone", lambda: poll(lambda: _photo_line(_phone_thread(phone, group), group, photo), 60))
+    run.step("iphone-photo-bytes-on-phone", lambda: poll(lambda: _phone_got_file(phone, photo, ios.node_id), GROUP_PHOTO_WAIT))
+    run.step(
+        "iphone-photo-one-line-on-phone",
+        lambda: _one_photo_line(_phone_thread(phone, group), group, photo, ios.node_id, phone_before),
+    )
+    run.step("iphone-writes-no-line", lambda: _no_photo_line(_ios_thread(ios, group), group, ios_before))
+    return photo
+
+
+def _phone_sets_group_photo(
+    run: Run, ios: IPhone, phone: Phone, phone_id: str, group: str, ours: str, arguments: argparse.Namespace
+) -> None:
+    """`iphone-group-photo`'s second half: someone sets the group's photo on the phone, and the iPhone decides it, shows
+    it and writes its line, across a relaunch of Knit with `--relaunch`."""
+    old = {photo for photo in (ours, _group_of(ios, group).get("photoHash")) if photo}
+    ios_before = _photo_line_ids(_ios_thread(ios, group), group)
+    phone_before = _photo_line_ids(_phone_thread(phone, group), group)
+    if run.step("phone-opens-the-group", lambda: _open_group_on_phone(phone, group)) is None:
+        return
+    action = f"on the phone {phone.serial}, set a new photo for this group in Group info: Knit is open at its thread ({group})"
+    print(json.dumps({"action": action, "waitSeconds": arguments.set_wait}), flush=True)
+    # A relaunch is to come before the bytes land, so a run that relaunches looks for the decision more often.
+    every = 0.5 if arguments.relaunch else 2
+    decided = run.step("phone-photo-decided-on-iphone", lambda: _decided_by_hand(ios, group, old, arguments.set_wait, every))
+    if decided is None:
+        return
+    photo = decided["photoHash"]
+    if arguments.relaunch:
+        reading = run.step("iphone-relaunched", lambda: _relaunched_mid_pull(ios, group, photo), hash=photo)
+        if reading is not None:
+            run.step("relaunch-before-the-bytes", lambda: _relaunch_beat_the_bytes(reading))
+        run.step("iphone-relinked", lambda: _ios_linked(ios, phone, phone_id))
+    run.step(
+        "phone-photo-shown-on-iphone",
+        lambda: poll(lambda: _group_photo_settled(_group_of(ios, group), photo), GROUP_PHOTO_WAIT),
+        hash=photo,
+    )
+    run.step("phone-photo-one-line-on-iphone", lambda: _one_photo_line(_ios_thread(ios, group), group, photo, phone_id, ios_before))
+    run.step("phone-writes-no-line", lambda: _no_photo_line(_phone_thread(phone, group), group, phone_before))
+
+
+def _group_photo_jpeg(seed: str) -> bytes:
+    """A group's photo no node holds yet, shaped as the app sends one: a 256-pixel square of `_noise_frame`'s noise. The
+    bridge takes it only as a JPEG, opening with FF D8, under the face ceiling."""
+    picture = _noise_frame(seed, GROUP_PHOTO_SIDE, GROUP_PHOTO_SIDE)
+    if not picture.startswith(b"\xff\xd8") or len(picture) > FACE_CEILING:
+        raise RuntimeError(f"the noise photo is no JPEG under {FACE_CEILING} B: {len(picture)} B opening {picture[:2].hex()}")
+    return picture
+
+
+def _ios_thread(ios: IPhone, conversation: str) -> list[dict]:
+    """The iPhone's newest rows in `conversation`, status lines with their `kind` among them."""
+    return ios.command(cmd="messages", conv=conversation, limit=50)["messages"]
+
+
+def _phone_thread(phone: Phone, conversation: str) -> list[dict]:
+    """The phone's newest rows in `conversation`: STATE names no kind, but a status line's id names its event."""
+    return phone.state(conversation, limit=50).get("messages", [])
+
+
+def _posted(reply: dict) -> dict:
+    """A group post the iPhone sent at once, rather than one waiting for a member's key."""
+    if not reply.get("ok") or reply.get("pendingKey"):
+        raise RuntimeError(f"not sent: {reply.get('error') or 'waiting for a key'}")
+    return {"id": reply.get("id")}
+
+
+def _open_group_on_phone(phone: Phone, group: str) -> dict:
+    """Brings Knit to the front of the phone at the group's thread, for the person asked to set its photo."""
+    phone.wake()
+    # A swipe lock only, as `_phone_screen` takes: the lab's phones have no PIN.
+    phone.shell("wm dismiss-keyguard")
+    phone.open_route(f"chat/{group}")
+    return {}
+
+
+def _group_photo_settled(group: dict, photo: str) -> dict | None:
+    """`photo` decided and shown on `group`, as a `groups` reply or a `group-*` reply prints it, or None while either
+    hash is elsewhere (ADR 2026-11.ra3t: `photoHash` is decided at once, `photoShownHash` follows once the bytes are
+    here and the group is accepted)."""
+    if group.get("photoHash") == photo and group.get("photoShownHash") == photo:
+        return {"photoHash": photo}
+    return None
+
+
+def _group_photo_shows(group: dict, photo: str) -> dict:
+    """`photo` decided and shown on `group` now, as a setter's row has it from its own set."""
+    settled = _group_photo_settled(group, photo)
+    if settled is None:
+        raise RuntimeError(f"decides {group.get('photoHash')} and shows {group.get('photoShownHash')}, not {photo}")
+    return settled
+
+
+def _group_photo_set(reply: dict, group: str, photo: str) -> dict:
+    """The iPhone's `group-photo` reply: the group, deciding and showing `photo` at once."""
+    if not reply.get("ok"):
+        raise RuntimeError(f"the iPhone refused the photo: {reply.get('error')}")
+    if reply.get("id") != group:
+        raise RuntimeError(f"the reply is group {reply.get('id')}, not {group}")
+    return _group_photo_shows(reply, photo)
+
+
+def _photo_line_id(group: str, photo: str) -> str:
+    """A group photo's status line id on either platform, one per group and hash (`StatusNotices.groupPhotoChanged`)."""
+    return f"gphoto:{group}:{photo}"
+
+
+def _photo_line_ids(rows: list[dict], group: str) -> set[str]:
+    """The ids of every group photo line `rows` hold for `group`, whatever its photo."""
+    prefix = _photo_line_id(group, "")
+    return {row["id"] for row in rows if str(row.get("id", "")).startswith(prefix)}
+
+
+def _photo_line(rows: list[dict], group: str, photo: str) -> dict | None:
+    """The line in `rows` that says `photo` became `group`'s photo, written as its holder decided it, once there is one."""
+    wanted = _photo_line_id(group, photo)
+    line = next((row for row in rows if row.get("id") == wanted), None)
+    return None if line is None else {"line": wanted, "from": line.get("from")}
+
+
+def _one_photo_line(rows: list[dict], group: str, photo: str, setter: str, before: set[str]) -> dict:
+    """`rows` gained exactly one group photo line since `before`: `photo`'s, a photo line with an empty body, credited to
+    `setter`, the frame's sender (ADR 2026-11.ra3t, "The line"). A row with no `kind` is Android's STATE's, which names
+    none."""
+    fresh = _photo_line_ids(rows, group) - before
+    new = [row for row in rows if row.get("id") in fresh]
+    if len(new) != 1:
+        raise RuntimeError(f"{len(new)} new photo lines, not one: {sorted(row['id'] for row in new)}")
+    line = new[0]
+    if line["id"] != _photo_line_id(group, photo):
+        raise RuntimeError(f"the new line is {line['id']}, not the photo's")
+    kind = line.get("kind", GROUP_PHOTO_KINDS[0])
+    if kind not in GROUP_PHOTO_KINDS:
+        raise RuntimeError(f"the photo's line is of kind {kind!r}, not a group photo's")
+    if line.get("from") != setter:
+        raise RuntimeError(f"the photo's line is credited to {line.get('from')}, not {setter}")
+    if line.get("body"):
+        raise RuntimeError(f"the photo's line has a body: {line['body']!r}")
+    return {"line": line["id"], "from": setter}
+
+
+def _no_photo_line(rows: list[dict], group: str, before: set[str]) -> dict:
+    """The setter's thread gained no group photo line since `before`: the setter writes none (ADR 2026-11.ra3t)."""
+    new = sorted(_photo_line_ids(rows, group) - before)
+    if new:
+        raise RuntimeError(f"the setter wrote {new}")
+    return {}
+
+
+def _new_decided_photo(group: dict, old: set[str]) -> dict | None:
+    """The photo `group` decides now when it is none of `old`, and whether it already shows it, or None. The bridge prints
+    a decided hash only when it is a blob hash, so anything else reads as no photo."""
+    decided = group.get("photoHash")
+    if not decided or decided in old:
+        return None
+    return {"photoHash": decided, "shownAtSight": group.get("photoShownHash") == decided}
+
+
+def _decided_by_hand(ios: IPhone, group: str, old: set[str], wait: float, every: float) -> dict:
+    """The photo someone set on the phone, as the iPhone decides it within `wait` seconds of the ask."""
+    try:
+        return poll(lambda: _new_decided_photo(_group_of(ios, group), old), wait, every)
+    except TimeoutError as error:
+        raise RuntimeError(f"the iPhone decided no new photo in {wait:.0f} s: was one set on the phone, in this group?") from error
+
+
+def _relaunched_mid_pull(ios: IPhone, group: str, photo: str) -> dict:
+    """Restarts Knit on the iPhone at once, then reads the group as the restarted Knit holds it (`_relaunch_reading`)."""
+    shown = _group_of(ios, group).get("photoShownHash") == photo
+    restarted = _iphone_relaunch(ios)
+    return {**restarted, **_relaunch_reading(_group_of(ios, group), photo, shown)}
+
+
+def _relaunch_reading(held: dict, photo: str, shown_before: bool) -> dict:
+    """The group as Knit holds it straight after a restart: still deciding `photo`, which is the durable want, and still
+    showing it when it showed it before. Whether it shows it yet says whether the bytes beat the restart."""
+    if held.get("photoHash") != photo:
+        raise RuntimeError(f"the restarted Knit decides {held.get('photoHash')}, not {photo}")
+    shown = held.get("photoShownHash") == photo
+    if shown_before and not shown:
+        raise RuntimeError(f"the restarted Knit shows {held.get('photoShownHash')}, though it showed {photo} before")
+    return {"shownBeforeRelaunch": shown_before, "shownAtRestart": shown}
+
+
+def _relaunch_beat_the_bytes(reading: dict) -> dict:
+    """Whether the relaunch came between the decision and the bytes, which is what it is there to test: a photo already
+    shown at the restart leaves that unproven, not failed."""
+    if reading["shownAtRestart"]:
+        raise Inconclusive("the photo's bytes were here before Knit restarted: the relaunch proved only that a shown photo survives one")
+    return {"decidedNotShown": True}
+
+
 # `iphone-resume`'s photo: under the 1,000,000 bytes from which a photo declares its size for Android's "Ask before
 # large Bluetooth downloads" (`BluetoothFetchGate.declareSizeFloor`), and big enough that a cut a few seconds in lands
 # partway through.
@@ -9815,7 +10099,8 @@ def _phone_message_id(phone: Phone, conversation: str, body: str) -> str:
     raise RuntimeError(f"the phone has no message {body!r} in {conversation}")
 
 
-def main() -> int:
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
+    """The command line `main` runs, `argv` or the process's own."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--keep-blind",
@@ -9913,6 +10198,21 @@ def main() -> int:
     ios_photos = commands.add_parser("iphone-photos")
     ios_photos.add_argument("--device", required=True, help="the adb serial of a phone the maintainer approved for this session")
     ios_photos.add_argument("--animated", action="store_true", help="send GIFs both ways, and check that the iPhone plays both")
+    ios_group_photo = commands.add_parser("iphone-group-photo")
+    ios_group_photo.add_argument("--device", required=True, help="the adb serial of a phone the maintainer approved for this session")
+    ios_group_photo.add_argument(
+        "--set-wait", type=float, default=900, help="how long to wait for someone to set the group's photo on the phone"
+    )
+    ios_group_photo.add_argument(
+        "--skip-phone-photo",
+        action="store_true",
+        help="leave out the phone's half, which needs someone at the phone, since Android's bridge sets no group photo",
+    )
+    ios_group_photo.add_argument(
+        "--relaunch",
+        action="store_true",
+        help="relaunch Knit on the iPhone through the Mac's devicectl as soon as it decides the phone's photo; iPhone on USB",
+    )
     ios_resume = commands.add_parser("iphone-resume")
     ios_resume.add_argument(
         "--device", required=True, help="the adb serial of a phone the maintainer approved for this session, on a knit-next debug build with wtyc"
@@ -10074,6 +10374,7 @@ def main() -> int:
         pull,
         ios_peer,
         ios_photos,
+        ios_group_photo,
         ios_resume,
         ios_block,
         ios_contact,
@@ -10097,13 +10398,20 @@ def main() -> int:
             default=os.environ.get("KNIT_IPHONE_HOST"),
             help="the iPhone's Wi-Fi address, to reach its bridge over Wi-Fi once its network is pinned (default KNIT_IPHONE_HOST)",
         )
-    arguments = parser.parse_args()
+    arguments = parser.parse_args(argv)
     if arguments.command == "iphone-wake" and arguments.sender == "phone" and not arguments.device:
         parser.error("--sender phone needs --device")
     if arguments.command == "iphone-seek" and arguments.far == "phone" and not arguments.device:
         parser.error("--far phone needs --device")
     if arguments.command == "android-reads" and arguments.links > 1 and arguments.order != "peer-above":
         parser.error("--links needs --order peer-above, so that the peer is each link's central")
+    if arguments.command == "iphone-group-photo" and arguments.relaunch and arguments.skip_phone_photo:
+        parser.error("--relaunch needs the phone's half: it relaunches the iPhone as the phone's photo arrives")
+    return arguments
+
+
+def main() -> int:
+    arguments = parse_arguments()
     # A SIGTERM ends the run through its `finally`s, as Ctrl-C does, so every phone's advert switch is put back.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     blind = arguments.command in BLINDING_RUNS
@@ -10114,8 +10422,8 @@ def main() -> int:
 def dispatch(arguments: argparse.Namespace) -> int:
     """Runs the command `main` parsed."""
     if arguments.command in (
-        "iphone", "iphone-wake", "android-keeps-iphone", "iphone-reboot", "iphone-photos", "iphone-resume", "iphone-block",
-        "iphone-contact", "iphone-delete",
+        "iphone", "iphone-wake", "android-keeps-iphone", "iphone-reboot", "iphone-photos", "iphone-group-photo", "iphone-resume",
+        "iphone-block", "iphone-contact", "iphone-delete",
         "iphone-react", "iphone-reply", "iphone-typing", "iphone-mention", "iphone-ratchet", "iphone-ratchet-floor", "iphone-blind-reads",
         "bridge", "record-pull",
     ):
@@ -10125,6 +10433,7 @@ def dispatch(arguments: argparse.Namespace) -> int:
             "android-keeps-iphone": android_keeps_iphone,
             "iphone-reboot": iphone_reboot,
             "iphone-photos": iphone_photos,
+            "iphone-group-photo": iphone_group_photo,
             "iphone-resume": iphone_resume,
             "iphone-block": iphone_block,
             "iphone-contact": iphone_contact,

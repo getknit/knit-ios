@@ -106,6 +106,7 @@ python3 scripts/interop.py iphone-relay --device <serial>         # MVP item 7: 
 python3 scripts/interop.py iphone-relay … --expect-avatar --peer-avatar <jpeg>   # each end's photo, served by the iPhone between them
 python3 scripts/interop.py iphone-resume --device <serial> --quiet-phone <serial>   # a DM photo cut partway resumes from what its receiver kept, both ways (ADR 2026-10.w6rn); a wtyc build, Knit open, iPhone on USB
 python3 scripts/interop.py iphone-group --device <serial>         # v1 groups along that line, the peer as the third member (ADR 2026-09.n393)
+python3 scripts/interop.py iphone-group-photo --device <serial> [--relaunch]   # a group's photo set on each side (ADR 2026-11.ra3t); someone sets the phone's
 python3 scripts/interop.py group --device <serial>                # v1 groups between two peers and the phone, which needs two links free
 python3 scripts/interop.py ratchet --device <serial>              # the ratchet against the phone (or an emulator): knit-peer on hci1, a reinstall, resets both ways
 python3 scripts/interop.py iphone-ratchet --device <serial>       # the same with the iPhone, whose ratchet is on unless a Debug launch said -ratchet off; Knit open on both

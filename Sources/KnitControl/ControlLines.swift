@@ -70,7 +70,9 @@ internal enum ControlLines {
         return fields
     }
 
-    /// A group as this node holds it: its name, the members still in it and those who left, in roster order.
+    /// A group as this node holds it: its name, the members still in it and those who left, in roster order, and its
+    /// photos: the one it decided on and the one it shows (ADR 2026-11.ra3t). A decided hash a peer wrote is printed only
+    /// when it is a blob hash, `null` otherwise.
     static func fields(of group: GroupRecord) -> [String: JSONValue] {
         [
             "id": .string(group.id),
@@ -79,6 +81,8 @@ internal enum ControlLines {
             "members": .array(group.members.map(JSONValue.string)),
             "departed": .array(group.departed.map(JSONValue.string)),
             "left": .bool(group.hasLeft),
+            "photoHash": .text(group.photoHash.flatMap(BlobHash.init)?.string),
+            "photoShownHash": .text(group.photoShownHash?.string),
         ]
     }
 

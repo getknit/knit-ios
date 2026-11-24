@@ -91,7 +91,7 @@ app, though, and suspends it until something wakes it, so Knit finds new people 
   [`SECURITY.md`](SECURITY.md) lists the exceptions.
 - With a phone on an older version, and in a group that includes one, messages use Knit's earlier
   static-key scheme, which has no forward secrecy, and reactions travel unencrypted.
-- A group's name and member list travel unencrypted, and so do typing indicators.
+- A group's name, photo and member list travel unencrypted, and so do typing indicators.
 - The Nearby room is public: everyone in range can read it.
 - Bluetooth links are encrypted between phones on Knit for iPhone 1.0.1 or later and the matching Knit for
   Android update. A radio listening nearby sees how much crosses a link and when, but not who messages whom.

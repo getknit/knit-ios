@@ -166,9 +166,11 @@ extension MeshEngine {
             let taken = rowsTaken(all, fetching: true)
             let blocked = stores.blocks.blockedNodeIds()
             let advertised = Set(stores.peers.allPeers().filter { !blocked.contains($0.nodeId) }.compactMap(\.advertisedAvatarHash))
+            // An accepted group's photo is the re-arm's to want (ADR 2026-11.ra3t), or it would be withdrawn and asked again.
+            let groups = groupPhotosFetched()
             return all.filter { hash, rows in
                 taken[hash] == nil && rows.contains { $0.conversationId == Conversations.nearby }
-                    && blobExchange.wants[hash]?.origin == .own && !advertised.contains(hash)
+                    && blobExchange.wants[hash]?.origin == .own && !advertised.contains(hash) && !groups.contains(hash)
             }.keys.sorted()
         }
         guard case .committed(let room) = unit, !room.isEmpty else {

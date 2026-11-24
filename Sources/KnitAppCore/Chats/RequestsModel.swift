@@ -49,7 +49,7 @@ public final class RequestsModel {
                     isGroup: request.group != nil,
                     preview: preview,
                     lastMessageAt: request.lastActivity,
-                    face: request.group.map(directory.face(of:)) ?? directory.face(forMember: request.id)
+                    face: request.group.map(directory.face(ofRequest:)) ?? directory.face(forMember: request.id)
                 )
             }
         }

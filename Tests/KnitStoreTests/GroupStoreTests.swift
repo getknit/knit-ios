@@ -41,6 +41,20 @@ import Testing
         #expect(store.group("g-2") == bare, "nil fields read back as nil, and a member's id is kept whatever it is")
     }
 
+    /// ADR 2026-11.ra3t: the shown photo round-trips on its own, apart from the decided one, and a save clears it.
+    @Test(arguments: kinds)
+    func theShownPhotoIsKeptApartFromTheDecidedOne(kind: RepositoryKind) throws {
+        let store = try kind.make().groups
+        let shown = try #require(BlobHash(String(repeating: "a", count: BlobHash.length)))
+        var saved = group()
+        saved.photoShownHash = shown
+        store.save(saved)
+        #expect(store.group("g-1")?.photoShownHash == shown && store.group("g-1")?.photoHash == "ph1")
+        saved.photoShownHash = nil
+        store.save(saved)
+        #expect(store.group("g-1") == saved, "nil reads back as nil")
+    }
+
     @Test(arguments: kinds)
     func aSaveReplacesTheRowAndItsWholeRoster(kind: RepositoryKind) throws {
         let store = try kind.make().groups
@@ -79,6 +93,9 @@ import Testing
             departed: [carol]
         )
         #expect(held.info == carried)
+        var shown = held
+        shown.photoShownHash = BlobHash(String(repeating: "b", count: BlobHash.length))
+        #expect(shown.info == carried, "a frame carries the decided photo, never the shown one")
         let unnamed = GroupRecord(id: "g-2", createdBy: alice, createdAt: 1, roster: [GroupMember(nodeId: alice)])
         #expect(unnamed.info == GroupInfo(id: "g-2", members: [alice], createdBy: alice), "no name, no photo and nobody gone")
     }
@@ -95,7 +112,11 @@ import Testing
         #expect(back.id == "rejoin:g-1:\(subject)" && back.kind == .memberRejoined)
         let renamed = StatusNotices.groupRenamed("g-1", by: subject, to: "Hikers", at: 8)
         #expect(renamed.id == "grename:g-1:8" && renamed.kind == .groupRenamed && renamed.body == "Hikers")
-        #expect([created, left, back, renamed].allSatisfy { $0.kind.isNotice && !$0.delivered && !$0.pendingKey })
+        let hash = BlobHash.empty
+        let photo = StatusNotices.groupPhotoChanged("g-1", by: subject, to: hash, at: 9)
+        #expect(photo.id == "gphoto:g-1:\(hash)" && photo.kind == .groupPhoto && photo.kind.rawValue == 5)
+        #expect(photo.body.isEmpty && photo.sentAt == 9 && photo.senderId == subject && photo.conversationId == "g-1")
+        #expect([created, left, back, renamed, photo].allSatisfy { $0.kind.isNotice && !$0.delivered && !$0.pendingKey })
         #expect(!MessageKind.message.isNotice)
     }
 }

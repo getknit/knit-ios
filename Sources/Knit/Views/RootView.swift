@@ -202,6 +202,17 @@
             #endif
         }
 
+        /// Group info for `groupId`. Leaving closes the group's screens and comes back to the chat list.
+        private func groupInfo(_ groupId: String) -> some View {
+            GroupInfoView(
+                groupId: groupId,
+                session: environment.session,
+                codec: environment.codec,
+                screening: environment.screening,
+                demoPhoto: environment.demoPhoto
+            ) { path = [] }
+        }
+
         @ViewBuilder
         private func destination(_ route: Route) -> some View {
             switch route {
@@ -220,8 +231,7 @@
             case .requests:
                 RequestsView(session: environment.session)
             case .groupInfo(let groupId):
-                // Leaving closes the group's screens and comes back to the chat list.
-                GroupInfoView(groupId: groupId, session: environment.session) { path = [] }
+                groupInfo(groupId)
             case .peer(let nodeId):
                 PeerProfileView(nodeId: nodeId, session: environment.session, camera: environment.camera)
             case .addContact(let link):

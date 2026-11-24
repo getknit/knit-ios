@@ -278,7 +278,8 @@ struct ControlRig {
     init(
         actions: (any ControlActions)? = nil,
         sample: (@Sendable () -> [String: JSONValue])? = nil,
-        configuration: MeshConfiguration = MeshConfiguration()
+        configuration: MeshConfiguration = MeshConfiguration(),
+        readsFiles: Bool = true
     ) {
         guard let made = IdentityKeys(signingSeed: fixtureBytes(32, seed: 1), agreementScalar: fixtureBytes(32, seed: 101)) else {
             fatalError("fixed seeds make valid keys")
@@ -302,7 +303,8 @@ struct ControlRig {
             stores: stores,
             clock: clock,
             details: ["host": "test"],
-            sample: sample
+            sample: sample,
+            readsFiles: readsFiles
         )
     }
 

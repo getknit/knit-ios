@@ -100,3 +100,6 @@ published.
   - `CopyCatalogTests`, `seam_images`, and `KnitUITests`' photo walk, which audits the profile, the cropper and the
     viewer at both text sizes.
   - `KnitDeviceTests`' `PhotoTests`, which chooses, crops and saves a photo on the iPhone, live.
+
+**Amended 2026-11-23, by ADR 2026-11.ra3t:** group photos are in. A group with a photo shown draws it in place of its
+members, and Group info sets one through the same picker and cropper.

@@ -64,6 +64,8 @@
                 clock: clock,
                 details: ["radioProfile": "ios", "host": "app", "version": .string(version)],
                 sample: { ["memoryAvailableKb": .int(Int64(os_proc_available_memory() / Self.bytesPerKilobyte))] },
+                // A bridge client sends photos as base64: a path would read any file in the app's sandbox.
+                readsFiles: false,
                 advertHost: advert
             )
             let gate = WiFiGate(log: log, defaults: .standard)
@@ -179,6 +181,10 @@
 
         func renameGroup(_ groupId: String, to name: String) async -> GroupRecord? {
             await session.renameGroup(groupId, to: name)
+        }
+
+        func setGroupPhoto(_ groupId: String, jpeg: [UInt8]) async -> GroupRecord? {
+            await session.setGroupPhoto(groupId, jpeg: jpeg)
         }
 
         func leaveGroup(_ groupId: String) async -> Bool {

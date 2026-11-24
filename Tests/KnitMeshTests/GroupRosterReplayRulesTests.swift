@@ -66,7 +66,7 @@ import Testing
         frame.photoUpdatedAt = 100
         func verdict(keepsTies: Bool, at sentAt: Int64) -> GroupRecord? {
             guard
-                case .accepted(let group, _) = GroupRoster(me: alice, maxClock: .max, keepsTies: keepsTies)
+                case .accepted(let group, _, _) = GroupRoster(me: alice, maxClock: .max, keepsTies: keepsTies)
                     .reconcile(frame, from: carol, at: sentAt, existing: held)
             else {
                 return nil
@@ -89,7 +89,7 @@ import Testing
         for keepsTies in [false, true] {
             let verdict = GroupRoster(me: alice, maxClock: .max, keepsTies: keepsTies).reconcile(
                 frame, from: carol, at: 100, existing: held)
-            guard case .accepted(let group, _) = verdict else {
+            guard case .accepted(let group, _, _) = verdict else {
                 Issue.record("expected an accepted roster, got \(verdict)")
                 continue
             }
@@ -97,7 +97,7 @@ import Testing
         }
     }
 
-    /// The durable half of the outlived rule: a message, rename or rejoin row of the leaver's own, newer than the leave on
+    /// The durable half of the outlived rule: a message, rename, photo or rejoin row of the leaver's own, newer than the leave on
     /// their clock and bounded as it is; never someone else's row, their own older one, or a line another's frame writes.
     @Test func onlyTheLeaversOwnNewerRowShowsThemActingAfterTheLeave() {
         let roster = GroupRoster(me: alice, maxClock: 1000)
@@ -109,6 +109,7 @@ import Testing
             roster.actedAfter(carol, leftAt: leftAt, among: rows)
         }
         #expect(acted([row(at: 101)]) && acted([row(.groupRenamed, at: 101)]) && acted([row(.memberRejoined, at: 101)]))
+        #expect(acted([row(.groupPhoto, at: 101)]), "a photo line only their own frame writes (ADR 2026-11.ra3t, item 6)")
         #expect(!acted([row(at: 100)]), "no newer than the leave")
         #expect(!acted([row(by: bob, at: 200)]), "someone else's row")
         #expect(!acted([row(.memberLeft, at: 200)]) && !acted([row(.groupCreated, at: 200)]), "a line another's frame can write")

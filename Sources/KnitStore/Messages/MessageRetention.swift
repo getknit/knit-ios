@@ -68,7 +68,7 @@ public enum MessageRetention {
     /// from strangers (Kotlin's `knownSenders`), and from `pending`, the rows of every thread that is neither the room nor
     /// protected (accepted, verified, written in, or a group a known peer posted in, `MeshManager.kt:2996-3008`).
     ///
-    /// In a group request the two count trims keep each sender's newest message, rename or rejoin row, which
+    /// In a group request the two count trims keep each sender's newest message, rename, photo or rejoin row, which
     /// `GroupRoster.actedAfter` reads when a leave is replayed from custody (ADR 2026-10.5sk9's phase P7a): without it, a
     /// replayed leave whose first verdict a failed unit lost would depart a member who had since posted. Kotlin replays no
     /// leave, so it trims them. The 7-day delete takes them too: custody carries a leave for at most a day past its
@@ -158,9 +158,10 @@ public enum MessageRetention {
         return (kept, cut)
     }
 
-    /// Whether a row of `kind` shows its sender acting in a group: a message, a rename or a rejoin.
+    /// Whether a row of `kind` shows its sender acting in a group (``MessageKind/showsMemberActing``): a message, a
+    /// rename, a photo or a rejoin.
     static func anchors(_ kind: MessageKind) -> Bool {
-        kind == .message || kind == .groupRenamed || kind == .memberRejoined
+        kind.showsMemberActing
     }
 
     /// Whether `lhs` is older than `rhs`: the older `sentAt`, then the id's bytes, as SQLite's BINARY collation orders

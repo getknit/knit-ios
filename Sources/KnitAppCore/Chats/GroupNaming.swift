@@ -65,6 +65,8 @@ public enum GroupNaming {
         case .groupRenamed:
             let unnamed = group.map { membersTitle(of: $0, me: me, directory: directory) } ?? Copy.Groups.unnamed
             return Copy.Groups.renamed(by: subject, to: shown(message.body, in: directory) ?? unnamed)
+        case .groupPhoto:
+            return Copy.Groups.photoChanged(by: subject)
         default:
             return nil
         }

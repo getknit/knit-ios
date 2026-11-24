@@ -95,39 +95,6 @@ public enum AvatarSource: Equatable, Sendable {
     case clear
 }
 
-/// A control command about groups (ADR 2026-09.n393).
-public enum GroupCommand: Equatable, Sendable {
-    /// `{"cmd":"group-create","members":["<node id>",…]}`: a group of those people and us, or the one they already
-    /// share. Nothing is sent until its first message.
-    case create([NodeId])
-    // swiftlint:disable enum_case_associated_values_count - each value is one key of the command line, as `room`'s are
-    /// `{"cmd":"group-send","conv":"<group id>","text":"…"}`: a message to a group.
-    case send(String, text: String, photo: OutgoingPhoto?, replyTo: String?, mentions: [NodeId] = [])
-    // swiftlint:enable enum_case_associated_values_count
-    /// `{"cmd":"group-rename","conv":"<group id>","name":"…"}`: rename a group, and tell its members.
-    case rename(String, name: String)
-    /// `{"cmd":"group-leave","conv":"<group id>"}`: leave a group, and tell its members.
-    case leave(String)
-    /// `{"cmd":"groups"}`: every group held, left ones included.
-    case list
-
-    /// The name a reply carries back.
-    public var name: String {
-        switch self {
-        case .create:
-            "group-create"
-        case .send:
-            "group-send"
-        case .rename:
-            "group-rename"
-        case .leave:
-            "group-leave"
-        case .list:
-            "groups"
-        }
-    }
-}
-
 /// A control command that deletes here and sends nothing, as the screens' Delete does (ADR 2026-10.u7cq).
 public enum DeleteCommand: Equatable, Sendable {
     /// `{"cmd":"delete-message","id":"<message id>"}`: one message, as its bubble's Delete does.
@@ -299,6 +266,11 @@ public struct ControlRequest: Equatable, Sendable {
             }
         case "group-rename":
             required(raw.conv, "conv").flatMap { conv in required(raw.name, "name").map { .rename(conv, name: $0) } }
+        case "group-photo":
+            required(raw.conv, "conv").flatMap { conv in
+                // No `clear`: a group's photo is replaced, never removed (ADR 2026-11.ra3t).
+                raw.clear == true ? .failure(.invalid("clear")) : avatarSource(raw).map { .photo(conv, source: $0) }
+            }
         case "group-leave":
             required(raw.conv, "conv").map(GroupCommand.leave)
         case "groups":

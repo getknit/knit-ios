@@ -11,6 +11,9 @@ public struct MessageKind: RawRepresentable, Hashable, Sendable, ExpressibleByIn
     public static let memberLeft: Self = 1
     /// A member renamed a group; the row's body is the new name (`KIND_GROUP_RENAMED`).
     public static let groupRenamed: Self = 4
+    /// A member changed a group's photo; the row's id names the new photo's hash, and its body is empty
+    /// (`KIND_GROUP_PHOTO`).
+    public static let groupPhoto: Self = 5
     /// A group was created (`KIND_GROUP_CREATED`).
     public static let groupCreated: Self = 6
     /// A member who left came back by a frame of their own (`KIND_MEMBER_REJOINED`).
@@ -32,6 +35,14 @@ public struct MessageKind: RawRepresentable, Hashable, Sendable, ExpressibleByIn
     /// Whether the row is a status line rather than a message: never a preview, never acknowledged, and never what
     /// makes someone a sender in a thread (`isStatusNotice`).
     public var isNotice: Bool { self != .message }
+
+    /// Whether a group row of this kind shows its sender acting in the group: a message, or a status line only their own
+    /// frame writes (a rename, a photo, a rejoin). A replayed leave reads it (`GroupRoster.actedAfter`, in KnitMesh), and
+    /// so retention keeps each sender's newest such row (``MessageRetention``), so the two read one list (ADR 2026-10.5sk9's
+    /// phase P7a, ADR 2026-11.ra3t item 6). Kotlin replays no leave, so it has no such rule.
+    public var showsMemberActing: Bool {
+        self == .message || self == .groupRenamed || self == .groupPhoto || self == .memberRejoined
+    }
 }
 
 /// What the content filter made of a message's words (`MessageEntity.moderation`, ADR 2026-10.e4kz): clear, flagged, or

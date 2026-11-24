@@ -132,3 +132,6 @@ Android peers already disagree with each other on this case, depending on the or
 member's profile carries `CAP_RATCHET` and a prekey and the epoch's seed seals to all of them (ADR 2026-10.5sk9,
 phases P6a and P6b). Otherwise that message is v1 per recipient, as this ADR describes. The name and the roster
 stay unsealed either way. `CAP_GROUPS` is unchanged, inside the advertised `0x15F`.
+
+**Amended 2026-11-23, by ADR 2026-11.ra3t:** the iPhone now sets a group's photo too, and shows one only once its bytes
+land, through a `photoShownHash` beside the decided `photoHash`. A decided change writes a `gphoto:` status line.

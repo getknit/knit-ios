@@ -79,6 +79,11 @@ final class RecordingActions: ControlActions {
         return refuses ? nil : group(named: name)
     }
 
+    func setGroupPhoto(_ groupId: String, jpeg: [UInt8]) -> GroupRecord? {
+        record("group-photo \(groupId) \(jpeg.count)")
+        return refuses ? nil : group(named: "photo")
+    }
+
     func leaveGroup(_ groupId: String) -> Bool {
         record("group-leave \(groupId)")
         return !refuses

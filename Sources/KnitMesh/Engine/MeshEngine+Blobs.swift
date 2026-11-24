@@ -340,7 +340,7 @@ extension MeshEngine {
         }
         withdrawAsks(file.hash, from: blobExchange.obtained(file.hash, from: file.from))
         syncAcceptedFiles()
-        adoptAvatar(file.hash, landedAsEcho: echo)
+        adoptLandedPhoto(file.hash, landedAsEcho: echo)
         notePlainHash(file.hash)
         if stores.messages.attachmentHashes().contains(file.hash) {
             events.append(.attachmentArrived(file.hash))

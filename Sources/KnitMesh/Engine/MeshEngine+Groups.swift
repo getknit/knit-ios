@@ -337,7 +337,7 @@ extension MeshEngine {
         case .refused:
             dropAtFirstVerdict(.rosterRefused, envelope, origin)
             return false
-        case .accepted(let group, let notices):
+        case .accepted(let group, let notices, let decidedPhoto):
             // Whatever the switch says, as a departure's retire: a chain minted while it was on and reused across a rejoin
             // seen while it was off would reach the rejoiner with every frame it missed. The floor is the switch's alone.
             let monotonic = clock.monotonicMilliseconds()
@@ -352,9 +352,8 @@ extension MeshEngine {
             if rekey, configuration.ratchet {
                 groupFloors.rekeyed(in: group.id, for: sender, now: monotonic)
             }
-            if group != existing {
-                events.append(.groupChanged(group.id))
-            }
+            // The app told of a moved row, and the photo's bytes settled (``rosterCommitted(_:over:decidedPhoto:from:)``).
+            rosterCommitted(group, over: existing, decidedPhoto: decidedPhoto, from: sender)
             if configuration.ratchet {
                 seedsMayLand(in: group, firstSight: existing == nil, except: seedPinning)
             }

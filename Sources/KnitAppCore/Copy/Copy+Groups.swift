@@ -114,7 +114,8 @@ extension Copy {
             NSLocalizedString("groups.leave.action", bundle: .main, value: "Leave", comment: "Group info: the button that confirms leaving")
         }
 
-        // A group's encryption sheet: whom it covers, what travels unencrypted (the name and the members, ADR 2026-10.ehe6),
+        // A group's encryption sheet: whom it covers, what travels unencrypted (the name, the members and, since ADR 2026-11.ra3t,
+        // the group's own photo; ADR 2026-10.ehe6),
         // and forward secrecy, which a group with an older phone in it lacks (ADR 2026-10.5sk9). ``Chat/encryptionSealed``
         // and ``Chat/encryptionReactions`` sit between.
 
@@ -123,7 +124,7 @@ extension Copy {
             NSLocalizedString(
                 "groups.encryption.who",
                 bundle: .main,
-                value: "Only the group's members can read its messages or see its photos.",
+                value: "Only the group's members can read its messages or see the photos sent in it.",
                 comment: "Encryption sheet: who can read a group"
             )
         }
@@ -133,8 +134,8 @@ extension Copy {
             NSLocalizedString(
                 "groups.encryption.roster",
                 bundle: .main,
-                value: "The group's name and member list travel unencrypted, so the phones that carry them can see who's in it.",
-                comment: "Encryption sheet: a group's name and members are not encrypted"
+                value: "The group's name, photo and member list travel unencrypted, so phones that carry its messages can see them.",
+                comment: "Encryption sheet: a group's name, photo and members are not encrypted"
             )
         }
 
@@ -257,6 +258,55 @@ extension Copy {
                 ),
                 name,
                 groupName
+            )
+        }
+
+        /// "Sam changed the group photo" (`chat_notice_group_photo`, ADR 2026-11.ra3t).
+        public static func photoChanged(by name: String) -> String {
+            format(
+                NSLocalizedString(
+                    "groups.notice.photo",
+                    bundle: .main,
+                    value: "%@ changed the group photo",
+                    comment: "A group thread's status line; %@ is the member the change is credited to"
+                ),
+                name
+            )
+        }
+
+        /// The button that picks a photo for a group that shows none (`chat_group_set_photo`).
+        public static var setPhoto: String {
+            NSLocalizedString(
+                "groups.photo.set", bundle: .main, value: "Set group photo", comment: "Group info: picks a photo for the group")
+        }
+
+        /// The button that picks another photo for a group that shows one.
+        public static var changePhoto: String {
+            NSLocalizedString(
+                "groups.photo.change",
+                bundle: .main,
+                value: "Change group photo",
+                comment: "Group info: picks a new photo for the group in place of the one it shows"
+            )
+        }
+
+        /// The cropper's button, which sets the photo for every member at once (unlike the profile's Choose).
+        public static var cropSet: String {
+            NSLocalizedString(
+                "groups.photo.crop-set",
+                bundle: .main,
+                value: "Set photo",
+                comment: "Photo cropper, for a group: sets the photo as placed and sends it to the group's members"
+            )
+        }
+
+        /// Why Group info refused an explicit photo, under the group's face.
+        public static var photoRefused: String {
+            NSLocalizedString(
+                "groups.photo.refused",
+                bundle: .main,
+                value: "Everyone in this group sees its photo, so Knit won't use a photo like this one.",
+                comment: "Group info: an explicit-looking group photo is refused"
             )
         }
     }
