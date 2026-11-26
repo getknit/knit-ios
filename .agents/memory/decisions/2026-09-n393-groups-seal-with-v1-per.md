@@ -135,3 +135,7 @@ stay unsealed either way. `CAP_GROUPS` is unchanged, inside the advertised `0x15
 
 **Amended 2026-11-23, by ADR 2026-11.ra3t:** the iPhone now sets a group's photo too, and shows one only once its bytes
 land, through a `photoShownHash` beside the decided `photoHash`. A decided change writes a `gphoto:` status line.
+
+**Amended 2026-11-26, by ADR 2026-11.pxma (knit-ios #62):** a member who left changes neither a group's name nor its
+photo until a frame of their own brings them back. Their other frames are still accepted, delivered and carried as
+before, but each is reconciled as if it carried no name and no photo.

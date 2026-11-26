@@ -4,7 +4,7 @@ import KnitWire
 
 /// The rules every group frame meets (`InboundPipeline.reconcileGroup`, `vetRoster`, `rejoinBy` and
 /// `GroupRepository.recordDeparture` in knit-next), as pure functions of the group we hold and what a frame says
-/// (ADR 2026-09.n393).
+/// (ADR 2026-09.n393). `InboundPipeline.kt` and `GroupRepository.kt` lines are cited at knit-next `4a8e3618a`.
 ///
 /// The roster is pinned, never overwritten. A frame can only establish a group whose id is the hash of its founding
 /// roster, and after that the effective roster only shrinks, by a member's own signed `groupleave`. The one growth is
@@ -31,15 +31,24 @@ internal struct GroupRoster {
     /// Whether a tie keeps the row: set for a frame replayed from our own custody (ADR 2026-10.5sk9, phase P7a), whose
     /// verdict at its first arrival already applied the incoming frame's name or photo on a tie. Replayed again at every
     /// start, two frames on one clock would otherwise trade places, each writing its notice. A first verdict keeps
-    /// Kotlin's rule, the tie going to the incoming frame (`InboundPipeline.kt:2042-2045`), so the pair converges as
+    /// Kotlin's rule, the tie going to the incoming frame (`InboundPipeline.kt:3925`), so the pair converges as
     /// Android does.
     var keepsTies = false
 
     /// Brings `existing` in line with `info`, carried by a frame from `sender` stamped `sentAt`
-    /// (`InboundPipeline.kt:2015-2084`). `sentAt` is already bounded by ``maxClock``, and the photo's clock is bounded
+    /// (`InboundPipeline.kt:3887-3965`). `sentAt` is already bounded by ``maxClock``, and the photo's clock is bounded
     /// here the same way.
+    ///
+    /// The name and the photo follow the sender's standing on the roster this frame leaves us with (knit-ios #62,
+    /// knit-next #363): a sender who is not a current member there, held in our tombstones and not rejoined by this
+    /// frame, changes neither, and the frame is reconciled as if it carried no name and no photo. Everything else about
+    /// it is unchanged. It is decided here, the one door every roster passes (a `groupupdate`, a chat, a seed's roster,
+    /// a replay from custody), so no entry path skips it. A phone that has not heard the leave yet still takes the change,
+    /// and nothing taken before the leave arrived is undone; a member who left changes either again by rejoining (ADR
+    /// 2026-09.v6fu). A rename or photo of theirs from before the leave that reaches us only after it is skipped here
+    /// until a current member's frame carries it again.
     func reconcile(_ info: GroupInfo, from sender: NodeId, at sentAt: Int64, existing: GroupRecord?) -> Verdict {
-        // A group we left is never upserted again, so no frame can bring it back (`groupFrameRefused`, :2220).
+        // A group we left is never upserted again, so no frame can bring it back (`groupFrameRefused`, :4110).
         if existing?.hasLeft == true {
             return .ignored
         }
@@ -48,12 +57,17 @@ internal struct GroupRoster {
         guard case .accept(let members, let departed) = vetted else {
             return vetted == .notOurs ? .ignored : .refused
         }
+        // Whether the sender is among the members this frame leaves us with: no row, not in our tombstones, or rejoined by
+        // this very frame. The frame's own `departed` list plays no part. A sender who is not current is heard as a frame
+        // carrying no name and no photo (knit-ios #62); `info` still gives the id and `createdBy`.
+        let current = members.contains { ExactKey($0) == ExactKey(sender.string) }
+        let heard = current ? info : Self.withoutNameOrPhoto(info)
         // The name is shared only when one is set, so an unnamed frame never clears it, and the newer frame wins, a
-        // tie going to the incoming one (:2042-2045) at a first verdict and keeping the row at a replay.
+        // tie going to the incoming one (:3925) at a first verdict and keeping the row at a replay.
         let keepName = existing?.name ?? ""
         let keepClock = existing?.nameUpdatedAt ?? 0
         let newer = keepsTies ? sentAt > keepClock : sentAt >= keepClock
-        let takenName = newer ? TextLimits.incomingGroupName(info.name) : nil
+        let takenName = newer ? TextLimits.incomingGroupName(heard.name) : nil
         let createdAt = existing?.createdAt ?? sentAt
         var record = GroupRecord(
             id: info.id,
@@ -67,21 +81,21 @@ internal struct GroupRoster {
             photoShownHash: existing?.photoShownHash,
             roster: Self.roster(members: members, departed: departed, existing: existing)
         )
-        // The photo has its own clock (`groupPhotoDecision`, `InboundPipeline.kt:2343-2373`). The decided hash is taken at
+        // The photo has its own clock (`groupPhotoDecision`, `InboundPipeline.kt:4225-4258`). The decided hash is taken at
         // once and goes out on every frame we send, as on Android since knit-next ADR 2026-09.nxcq, where the photo
         // shown waits for its bytes.
-        let photoClock = min(info.photoUpdatedAt ?? 0, maxClock)
+        let photoClock = min(heard.photoUpdatedAt ?? 0, maxClock)
         let heldPhotoClock = existing?.photoUpdatedAt ?? 0
         // Holding no photo, a tie swaps nothing back, so a replay takes one with no clock as a first verdict does.
         let photoNewer = !keepsTies || existing?.photoHash == nil || photoClock > heldPhotoClock
         let takePhoto =
-            photoNewer && Self.photoWins(info.photoHash, at: photoClock, over: existing?.photoHash, at: heldPhotoClock)
+            photoNewer && Self.photoWins(heard.photoHash, at: photoClock, over: existing?.photoHash, at: heldPhotoClock)
         if takePhoto {
-            record.photoHash = info.photoHash
+            record.photoHash = heard.photoHash
             record.photoUpdatedAt = photoClock
         }
-        // `changedTo = incomingPhoto.takeIf { takePhoto }` (`groupPhotoDecision`, `InboundPipeline.kt:3868` at `f018bc8ce`).
-        let decidedPhoto = takePhoto ? info.photoHash.flatMap(BlobHash.init) : nil
+        // `changedTo = incomingPhoto.takeIf { takePhoto }` (`groupPhotoDecision`, `InboundPipeline.kt:4256`).
+        let decidedPhoto = takePhoto ? heard.photoHash.flatMap(BlobHash.init) : nil
         var notices: [MessageRecord] = []
         if existing == nil {
             notices.append(StatusNotices.groupCreated(info.id, by: creator(of: info, sender: sender), at: createdAt))
@@ -89,7 +103,7 @@ internal struct GroupRoster {
             notices.append(StatusNotices.groupRenamed(info.id, by: sender, to: takenName, at: sentAt))
         }
         // Any change to a held row's decided photo, none to a photo included, and never at first sight
-        // (`InboundPipeline.kt:3627-3640`). Never for our own frame, where Kotlin would write one: a line credited to us makes
+        // (`InboundPipeline.kt:4001-4022`). Never for our own frame, where Kotlin would write one: a line credited to us makes
         // the thread read as ours and accepts it (`conversations(authoredBy:)`, knit-next #107). Its clock is the frame's,
         // never the photo's own, which only orders photos (ADR 2026-11.ra3t, item 6).
         if existing != nil, let decidedPhoto, sender != me {
@@ -102,8 +116,17 @@ internal struct GroupRoster {
         return .accepted(record, notices: notices, decidedPhoto: decidedPhoto)
     }
 
+    /// `info` as a frame naming no name and no photo would carry it: how a sender who is not a current member is heard.
+    private static func withoutNameOrPhoto(_ info: GroupInfo) -> GroupInfo {
+        var heard = info
+        heard.name = nil
+        heard.photoHash = nil
+        heard.photoUpdatedAt = nil
+        return heard
+    }
+
     /// Whether `incoming` at `clock` replaces the decided photo `held` at `heldClock` (`photoWins`,
-    /// `InboundPipeline.kt:2378-2387`): a different photo on a later clock, or on an equal clock only while nothing is
+    /// `InboundPipeline.kt:4265-4273`): a different photo on a later clock, or on an equal clock only while nothing is
     /// held. A tie never moves a held photo, so a member who still shows the old photo, re-asserting it at the new
     /// clock, cannot switch the group back (knit-next #108).
     static func photoWins(_ incoming: String?, at clock: Int64, over held: String?, at heldClock: Int64) -> Bool {
@@ -114,7 +137,7 @@ internal struct GroupRoster {
     }
 
     /// The group after `leaver`'s signed `groupleave` stamped `leftAt`, and its status line, or `nil` when it
-    /// changes nothing (`GroupRepository.recordDeparture`, `GroupRepository.kt:86-118`): a group we left, someone
+    /// changes nothing (`GroupRepository.recordDeparture`, `GroupRepository.kt:98-159`): a group we left, someone
     /// who is not a current member, or a leave no newer than their rejoin, which a re-served old leave would be.
     static func depart(_ leaver: NodeId, at leftAt: Int64, from group: GroupRecord) -> (group: GroupRecord, notice: MessageRecord)? {
         let key = ExactKey(leaver.string)
@@ -165,7 +188,7 @@ internal struct GroupRoster {
 
     // MARK: The roster
 
-    /// `vetRoster`'s verdict (`InboundPipeline.kt:2272-2308`).
+    /// `vetRoster`'s verdict (`InboundPipeline.kt:4162-4199`).
     enum Vetted: Equatable {
         /// We are not in the founding set we know of: we only carry the frame. Silent.
         case notOurs
@@ -212,14 +235,15 @@ internal struct GroupRoster {
             members = incoming.filter { !gone.contains(ExactKey($0)) }
         }
         // Us and the sender must both be founding members: a frame leaving us out cannot starve us out, and a departed
-        // member's frames from before the leave still deliver.
+        // member's frames still deliver, though unless one rejoins them it changes neither the name nor the photo
+        // (`reconcile`, knit-ios #62).
         guard founding.contains(ExactKey(me.string)), founding.contains(ExactKey(sender.string)) else {
             return .refused
         }
         return .accept(members: members, departed: storedDeparted)
     }
 
-    /// Whether this frame brings its sender back (`rejoinBy`, `InboundPipeline.kt:2184-2194`): they are in our
+    /// Whether this frame brings its sender back (`rejoinBy`, `InboundPipeline.kt:4075-4084`): they are in our
     /// tombstones, the frame lists them as a member, and it is newer than their leave. The leaver is the signer, so
     /// nobody can bring back anyone else, and a re-served frame from before the leave cannot undo it.
     static func rejoins(_ sender: NodeId, in info: GroupInfo, at sentAt: Int64, existing: GroupRecord) -> Bool {
@@ -232,7 +256,7 @@ internal struct GroupRoster {
 
     /// Whether `group`, the row a reconciled frame from `sender` leaves, brought the sender back from `existing`: held as
     /// departed before, and present now. Only the sender's own frame does that (``rejoins(_:in:at:existing:)``), and the
-    /// caller then rekeys, floored (`recordRejoin`'s `rekey`, `InboundPipeline.kt:2166`).
+    /// caller then rekeys, floored (`recordRejoin`'s `rekey`, `InboundPipeline.kt:3947`).
     static func rejoined(_ sender: NodeId, from existing: GroupRecord?, to group: GroupRecord) -> Bool {
         existing?.member(sender.string)?.departed == true && group.member(sender.string)?.departed == false
     }

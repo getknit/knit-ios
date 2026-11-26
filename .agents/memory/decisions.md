@@ -130,3 +130,4 @@ the same number. Cite an ADR by its id, exactly as its heading spells it.
 | [2026-11.kkd4](decisions/2026-11-kkd4-a-received-mention-lights-only.md) | A received mention lights only under the reader's label | mentions, names |
 | [2026-11.ra3t](decisions/2026-11-ra3t-the-iphone-shows-and-sets.md) | The iPhone shows and sets a group's photo as Android does | groups, blobs, app |
 | [2026-11.9847](decisions/2026-11-9847-voice-notes-ship-in-the.md) | Voice notes ship in the store build, and the sample chats carry two | voice, store, app, moderation |
+| [2026-11.pxma](decisions/2026-11-pxma-a-member-who-left-changes.md) | A member who left changes neither a group's name nor its photo | groups |

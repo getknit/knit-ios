@@ -112,3 +112,7 @@ difference is local state only: no wire byte, no custody rule and nothing paired
     cluster;
   - the over-ceiling test;
   - `scripts/interop.py iphone-group-photo`.
+
+**Amended 2026-11-26, by ADR 2026-11.pxma (knit-ios #62):** the second follow-up above has landed. A member who left
+changes neither the photo nor the name until a frame of their own brings them back. The first follow-up, the line
+crediting the frame's sender rather than the photo's setter, is still open.
