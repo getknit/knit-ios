@@ -1,4 +1,4 @@
-#if os(iOS)
+#if canImport(AudioToolbox)
     import AudioToolbox
     import Foundation
     import KnitAppCore

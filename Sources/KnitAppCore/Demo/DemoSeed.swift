@@ -159,7 +159,7 @@ public enum DemoSeed {
         }
         var nodeIds = [DemoCast.Slot.me: me]
         for person in cast.people {
-            let pinned = pin(person, in: stores, at: now, face: face)
+            let pinned = pin(person, in: stores, at: now, face: face, speech: speech)
             nodeIds[person.slot] = pinned
             if person.blocked, let pinned {
                 stores.blocks.block(pinned, deviceTag: nil)
@@ -313,9 +313,13 @@ public enum DemoSeed {
     }
 
     /// Pins `person` as of `now`, wearing the photo `face` makes of their portrait, and answers their node id.
-    private static func pin(_ person: DemoCast.Person, in stores: MeshStores, at now: Int64, face: (DemoPortrait) -> [UInt8]?) -> NodeId? {
+    private static func pin(
+        _ person: DemoCast.Person, in stores: MeshStores, at now: Int64, face: (DemoPortrait) -> [UInt8]?,
+        speech: (DemoSpeech) -> [UInt8]?
+    ) -> NodeId? {
         keys(person.slot).map { keys in
-            let photo = person.portrait.flatMap { keep(face($0), in: stores, at: now) }
+            let bytes = if let spoken = person.photoSpeech { speech(spoken) } else { person.portrait.flatMap(face) }
+            let photo = keep(bytes, in: stores, at: now)
             stores.peers.upsert(
                 PeerRecord(
                     nodeId: keys.nodeId,

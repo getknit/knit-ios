@@ -26,8 +26,14 @@ extension DemoCast {
     private static let notesTotal = 27_289
 
     /// A DM with Sam: a note of Sam's that plays, one of ours, one streaming in and one still owed (knit-next ADR 034).
+    /// River, a stranger, sends a request naming as a voice note the bytes of their own profile photo, already on this
+    /// phone: the shape of a modified client (ADR 2026-11.9847). The note waits for accept like a request's photo, with
+    /// nothing read, and plays once accepted.
     static let voice = Self(
-        people: [Person(slot: .sam, name: "Sam", status: "At the north gate", portrait: .sam)],
+        people: [
+            Person(slot: .sam, name: "Sam", status: "At the north gate", portrait: .sam),
+            Person(slot: .river, name: "River", status: "Just got here", photoSpeech: .bottle),
+        ],
         lines: [
             Line(id: "voice-1", from: .sam, to: .me, body: "", then: .minutes, voice: .held),
             Line(id: "voice-2", from: .me, to: .sam, body: "On my way up.", delivered: true, then: .minutes, voice: .held),
@@ -41,6 +47,7 @@ extension DemoCast {
                 voice: .owed
             ),
             Line(id: "voice-4", from: .sam, to: .me, body: "From the gate.", voice: .owed),
+            Line(id: "voice-request", from: .river, to: .me, body: "", unread: true, voice: .spoken(.bottle)),
         ],
         accepted: [.sam],
         linked: [.sam]

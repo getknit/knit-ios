@@ -67,7 +67,7 @@ at every launch.
     voices knit-next's demo calls give the same people (`am_michael` for Sam, `bf_emma` for Dani). That is the approach
     of knit-next's `.private/scripts/make-demo-voices.py`.
   - `scripts/make-sample-voices.py` makes them into `App/SampleMedia/`, which every build bundles, as the recorder
-    makes a note: AAC-LC in ADTS, mono, 16 kHz, 32 kbps. Both were about 4.2 s on 2026-11-25, and Whisper `base.en` read
+    makes a note: AAC-LC in ADTS, mono, 16 kHz, 32 kbps. Both were 4.6 s on 2026-11-25 (72 frames), and Whisper `base.en` read
     each back as its script.
   - They are two clips because the player knows a note by its bytes, and two notes sharing one would play together.
     `DemoSpeech` names them, `DemoCast.Voice.spoken` carries one, and `DemoSeed.populate(speech:)` takes what makes it.
@@ -90,8 +90,17 @@ Recording a person would put a real voice in every copy of the app, under a rele
   labelled 0:05.
 - **AudioToolbox still parses ADTS and MPEG-4 from contacts with no tap,** on arrival and at launch, in Knit's own
   process. The allowlist narrows that to two parsers, and a note that never reads is read again at each launch (ADR
-  2026-10.ue3y), now only for accepted threads. A fuzz of `ToolboxVoiceDecoder` on the Mac is owed.
+  2026-10.ue3y), now only for accepted threads. `ToolboxVoiceDecoderTests` runs the real decoder in `test:macos`
+  (`ToolboxVoiceDecoder` compiles wherever AudioToolbox does): on 2026-11-25 every cut of both fixtures, an `mp4a`
+  rate of 0, 1, 7,349, 65,535 and 96,001 Hz, and 1,500 seeded mutations of each decoded or said nothing, with no trap.
+- **The bytes a request names are swept at the mesh's start unless something else names them** (`sweepUnreferencedBlobs`),
+  so a modified client needs bytes the phone keeps for another reason, a profile photo for one. The voice
+  demo stages that: River's photo is a sample clip, and River's request names it as a voice note.
+  `KnitUITests.testARequestsVoiceNoteWaitsForAccept` walks it in the Simulator: "Accept to download this voice
+  message", no length read, then Accept, and the note reads 0:05. It passed on 2026-11-25. The same over the air,
+  from a `knit-peer` that would need a new lie naming its photo's hash in a DM, is not built.
 - **Guards:** `SessionVoiceTests.aRequestsNoteIsNeitherReadNorPlayedUntilAccepted`, `VoiceContainerTests`,
+  `ToolboxVoiceDecoderTests` (the Mac), `KnitUITests.testARequestsVoiceNoteWaitsForAccept`,
   `VoicePlaybackTests.bytesInNoContainerNeverReachThePlayer`, `ChatVoiceTests.reportingANoteDeletesItAndBlocksItsSender`,
   `SampleChatsTests.theSampleHasAVoiceNoteInADirectMessageAndInTheGroup`, `CopyTests`' microphone key, `ReportTests`,
   `check_xcode_app`'s count of `App/SampleMedia`'s `.jpg` and `.aac` files, `check_release_app`'s key, and

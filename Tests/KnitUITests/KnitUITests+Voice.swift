@@ -78,6 +78,24 @@ extension KnitUITests {
         try app.staticTexts["Hold the mic button to record"].appear("the too-short hint")
         app.terminate()
     }
+
+    /// A stranger's request whose note's bytes are already here: it waits for accept, as a request's photo does, with no
+    /// player and nothing read, and once accepted it is read and shows its length (ADR 2026-11.9847).
+    func testARequestsVoiceNoteWaitsForAccept() throws {
+        let app = launch("-demoScene", "voice")
+        try app.reveal(AccessibilityID.chatListRequests).tap()
+        try app.appear(prefix: "request_row_", "River's request").tap()
+        try app.appear(AccessibilityID.chatThread)
+        wait(for: try app.reveal(AccessibilityID.chatAttachmentHeldBack), until: "label CONTAINS 'Accept to download this voice message'")
+        let note = app.element(AccessibilityID.chatVoice("voice-request"))
+        XCTAssertFalse(note.label.contains("Voice message, 0:"), "a request's note was read: \(note.label)")
+        audit(app, screen: "a request's voice note")
+
+        try app.buttons["Accept"].appear("the request's Accept").tap()
+        wait(for: try app.reveal(AccessibilityID.chatVoice("voice-request")), until: "label CONTAINS 'Voice message, 0:05'")
+        XCTAssertFalse(app.element(AccessibilityID.chatAttachmentHeldBack).exists, "the note still waits after Accept")
+        app.terminate()
+    }
 }
 
 // swiftlint:enable prefer_nimble

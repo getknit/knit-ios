@@ -179,6 +179,14 @@ let package = Package(
             dependencies: ["KnitSync", "KnitAppCore", "KnitMesh", "KnitCrypto", "KnitStore", "KnitWire", "KnitTestSupport"],
             swiftSettings: strict
         ),
+        // The app module's own code that runs off the iPhone too: its voice decoder, on the Mac's AudioToolbox (ADR
+        // 2026-11.9847). On Linux it holds no tests.
+        .testTarget(
+            name: "KnitTests",
+            dependencies: ["Knit", "KnitAppCore", "KnitStore"],
+            exclude: ["Fixtures"],
+            swiftSettings: strict
+        ),
         .testTarget(
             name: "KnitControlTests",
             dependencies: ["KnitSync", "KnitControl", "KnitMesh", "KnitCrypto", "KnitStore", "KnitWire", "KnitTestSupport"],

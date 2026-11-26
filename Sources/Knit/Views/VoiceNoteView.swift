@@ -65,7 +65,7 @@
             .frame(width: Layout.photoWidth, alignment: .leading)
             .background(Palette.incomingBubble, in: .rect(cornerRadius: Layout.bubbleCorner))
             .accessibilityElement(children: .combine)
-            .accessibilityIdentifier(AccessibilityID.chatAttachmentWaiting)
+            .accessibilityIdentifier(AccessibilityID.chatAttachmentHeldBack)
         }
     }
 
