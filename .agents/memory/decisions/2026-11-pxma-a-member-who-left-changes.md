@@ -58,8 +58,7 @@ the photo", and it covers the name as well.
 - **A member who left can still change either by rejoining** with a newer frame of their own, by design (knit-next ADR
   2026-09.v6fu). The others then see a rejoined line, and the rejoin rekeys.
 - **Nothing is undone.** A name or photo taken before the leave arrived stays.
-- **Left for follow-ups:** a departed member's chat stamped after their leave is still delivered (knit-next #364), and
-  `createdBy` follows any accepted frame, a leaver's included (knit-next #365).
+- **Left for follow-ups:** knit-ios #63 and #64 (knit-next #364 and #365).
 - **Kept true by:**
   - `GroupRosterLeaverTests`: a departed sender's frame, whether it lists them as departed or as a member stamped
     before the leave, changes neither the name nor the photo, with `keepsTies` set and not; a frame that rejoins its

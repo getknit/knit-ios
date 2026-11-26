@@ -661,8 +661,7 @@ Kotlin wins.
     (on `0f5437476`): `reconcileGroup`'s `senderCurrent = senderId in roster` (`InboundPipeline.kt:3915`) gates the
     incoming name, and `groupPhotoDecision(…, senderCurrent)` (`:4225-4258`) reads the photo and its clock as absent.
     Here it is `GroupRoster.reconcile`'s `current`. No vector, wire field, capability bit or schema moves. The
-    follow-ups are knit-next #364, a departed member's chat from after the leave still delivered, and #365,
-    `createdBy` taken from every accepted frame. The pin stays.
+    follow-ups are knit-next #364 and #365 (knit-ios #63 and #64). The pin stays.
 - The `.agents/context/` files in this repo (`wire-format.md`, `ble-transport.md`, `crypto.md`,
   `custody.md`) were read at `02051b64`, and what moved was checked again at each pin since, last at `f018bc8ce`.
   Moving the pin means re-reading the files below and updating those four, in the same change, then running
