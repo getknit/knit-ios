@@ -112,20 +112,6 @@ public enum DemoSeed {
         )
     }
 
-    /// What `line` carries: its photo or its voice note, kept in the blob store, or one on its way or still owed, whose
-    /// bytes nobody keeps.
-    private static func attachment(
-        of line: DemoCast.Line, snapshots: [DemoSnapshot: [UInt8]], clip: [UInt8]?, in stores: MeshStores, at now: Int64
-    ) -> MessageAttachment? {
-        if let voice = line.voice {
-            return note(voice, of: line, clip: clip, in: stores, at: now)
-        }
-        guard line.arriving != nil else {
-            return photo(line.photo.flatMap { snapshots[$0] }, in: stores, at: now)
-        }
-        return MessageAttachment(hash: arrivingHash(of: line.id), mime: "image/jpeg")
-    }
-
     /// The blob a line's photo or voice note on its way names: one nobody holds, the same every launch.
     static func arrivingHash(of line: String) -> BlobHash {
         BlobHash(of: Array("demo-arriving-\(line)".utf8))
@@ -153,7 +139,8 @@ public enum DemoSeed {
     /// Fills `stores` with `scene`, as of `now` on the wall clock, from `me`'s side. Whoever the scene gives a profile
     /// photo gets the picture `face` makes of their ``DemoPortrait``, and a message the scene gives a photo carries the
     /// picture `snap` makes of its ``DemoSnapshot``: the app reads them from the pictures a debug build bundles, and a
-    /// test hands in bytes of its own.
+    /// test hands in bytes of its own. A held voice note carries `voice`, the demo's clip, and a sample's carries the clip
+    /// `speech` makes of its ``DemoSpeech``.
     public static func populate(
         _ stores: MeshStores,
         me: NodeId,
@@ -161,7 +148,8 @@ public enum DemoSeed {
         scene: DemoScene,
         face: (DemoPortrait) -> [UInt8]? = { _ in nil },
         snap: (DemoSnapshot) -> [UInt8]? = { _ in nil },
-        voice: [UInt8]? = nil
+        voice: [UInt8]? = nil,
+        speech: @escaping (DemoSpeech) -> [UInt8]? = { _ in nil }
     ) {
         let cast = scene.cast
         if let own = cast.me {
@@ -200,7 +188,7 @@ public enum DemoSeed {
                 sentAt: sentAt,
                 arrivedAt: sender == me ? nil : sentAt,
                 delivered: line.delivered,
-                attachment: attachment(of: line, snapshots: snapshots, clip: voice, in: stores, at: sentAt),
+                attachment: attachment(of: line, snapshots: snapshots, sound: sound(clip: voice, speech: speech), in: stores, at: sentAt),
                 // As the engine stores them: someone else's words wait for the content filter, which the session
                 // runs over them as it starts listening.
                 moderation: sender == me ? .clear : .waiting

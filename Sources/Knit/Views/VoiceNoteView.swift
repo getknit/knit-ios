@@ -40,9 +40,32 @@
                 .padding(.horizontal, Layout.medium)
                 .padding(.vertical, Layout.small)
                 .background(isMine ? Palette.ownBubble : Palette.incomingBubble, in: .rect(cornerRadius: Layout.bubbleCorner))
+            } else if attachment.waits == .accept {
+                HeldBackVoice()
             } else {
                 WaitingVoice(hash: attachment.hash)
             }
+        }
+    }
+
+    /// A message request's voice note, which nothing reads or plays until the user accepts (ADR 2026-11.9847), in the
+    /// row a note on its way takes, as a request's photo says it waits (ADR 2026-10.vzem).
+    private struct HeldBackVoice: View {
+        var body: some View {
+            HStack(spacing: Layout.medium) {
+                Image(systemName: "hand.raised")
+                    .frame(width: Layout.voiceDisc, height: Layout.voiceDisc)
+                    .accessibilityHidden(true)
+                Text(Copy.Voice.awaitsAccept)
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, Layout.medium)
+            .padding(.vertical, Layout.small)
+            .frame(width: Layout.photoWidth, alignment: .leading)
+            .background(Palette.incomingBubble, in: .rect(cornerRadius: Layout.bubbleCorner))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(AccessibilityID.chatAttachmentWaiting)
         }
     }
 

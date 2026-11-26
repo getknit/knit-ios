@@ -308,10 +308,12 @@ PY
 	else
 		check_delegates "$app/Knit"
 	fi
-	# Every build carries the sample chats' photos (ADR 2026-11.pydf). Without them the room's flagged photo is an empty
-	# post, and App Review, who reach the sample through it, find nothing for the filter to hide.
-	if [ "$(find "$app/SampleMedia" -name '*.jpg' 2>/dev/null | wc -l)" -ne "$(find App/SampleMedia -name '*.jpg' | wc -l)" ]; then
-		echo "$app lacks App/SampleMedia's photos: the sample chats would show none" >&2
+	# Every build carries the sample chats' photos and voice notes (ADR 2026-11.pydf, ADR 2026-11.9847). Without them the
+	# room's flagged photo is an empty post, App Review, who reach the sample through it, find nothing for the filter to
+	# hide, and the sample's voice notes are empty messages.
+	if [ "$(find "$app/SampleMedia" \( -name '*.jpg' -o -name '*.aac' \) 2>/dev/null | wc -l)" -ne \
+		"$(find App/SampleMedia \( -name '*.jpg' -o -name '*.aac' \) | wc -l)" ]; then
+		echo "$app lacks App/SampleMedia's photos or voice notes: the sample chats would show none" >&2
 		return 1
 	fi
 	# The content filter's photo model, compiled (ADR 2026-10.rpmq). Without it every photo goes through and nothing says
@@ -344,9 +346,8 @@ check_release_app() {
 	check_xcode_app "$app"
 	# Strings only debug code holds, each long enough to be stored whole rather than inline: the bridge's queue label
 	# (Sources/Knit/Debug/), the demo's launch line (AppEnvironment.demo), the defaults key that keeps a debug build's
-	# ratchet switch (Launch.options, ADR 2026-10.5sk9), and the lines voice notes and link previews log as they come on
-	# (AppEnvironment.voiceNotes and .linkPreviews), since a store build has neither until each is approved (ADR 2026-10.ue3y,
-	# ADR 2026-11.hcvg), and the blinded advert writer's defaults key and the line its debug factory logs as it opens the
+	# ratchet switch (Launch.options, ADR 2026-10.5sk9), and the line link previews log as they come on
+	# (AppEnvironment.linkPreviews), since a store build has none until they are approved (ADR 2026-11.hcvg), and the blinded advert writer's defaults key and the line its debug factory logs as it opens the
 	# gate (AppEnvironment.blindAdvert), since a store build has no switch (ADR 2026-11.prsp), and the line KnitBLE logs
 	# as the bridge arms its skipped unpublish (BLERadio.skipNextUnpublish, knit/knit-ios#53), and the line the spool's
 	# socket factory logs as it is made (URLSessionSpoolSocketFactory, ADR 2026-11.adrq), since a store build has no spool
@@ -354,7 +355,7 @@ check_release_app() {
 	# the line a relay invite logs as it opens (Launch.open(url:)), the defaults key of the relay list (DefaultsPreferences)
 	# and the Keychain service of relay addresses (KeychainRelayStore). Any one here means a debug path ships.
 	for marker in app.getknit.knit.bridge "running the demo on seeded stores in memory" debug.launch.ratchet \
-		"voice notes are on in this debug build" "link previews are on in this debug build" debug.launch.blind \
+		"link previews are on in this debug build" debug.launch.blind \
 		"the blinded advert writer is on in this debug build" "ble will skip the next unpublish" \
 		"spool sockets are on in this debug build" "internet relays are on in this debug build" \
 		"a relay invite opened in this debug build" debug.spool.relays app.getknit.knit.spool-relay; do
@@ -374,8 +375,8 @@ app = pathlib.Path(sys.argv[1])
 info = plistlib.load(open(app / "Info.plist", "rb"))
 if info.get("ITSAppUsesNonExemptEncryption") is not False:
 	sys.exit(f"{app}/Info.plist lacks ITSAppUsesNonExemptEncryption = NO: Knit's encryption is iOS's CryptoKit (ADR 2026-10.nwt2)")
-if "NSMicrophoneUsageDescription" in info:
-	sys.exit(f"{app}/Info.plist asks for the microphone, which only a debug build's screen recordings use (ADR 2026-10.x2cq)")
+if not info.get("NSMicrophoneUsageDescription"):
+	sys.exit(f"{app}/Info.plist lacks NSMicrophoneUsageDescription: iOS ends Knit when a voice note asks for the microphone (ADR 2026-11.9847)")
 if info.get("UIDeviceFamily") != [1]:
 	sys.exit(f"{app} is built for device families {info.get('UIDeviceFamily')}, not the iPhone alone (ADR 2026-10.kedu)")
 # GRDB and swift-crypto each bring a manifest in a resource bundle; App/PrivacyInfo.xcprivacy is the app's own.

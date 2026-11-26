@@ -36,6 +36,8 @@ public struct AbuseReport: Sendable, Equatable, Identifiable {
     public var sentAt: Int64?
     /// Whether the message carried a photo, which the email never attaches.
     public var hadPhoto: Bool
+    /// Whether the message was a voice message, which the email never attaches either (ADR 2026-11.9847).
+    public var hadVoice: Bool
     /// Their status line, for a report from their profile.
     public var status: String
     /// What the message quoted, when it was a reply (ADR 2026-10.mn29): a quote can be what was abusive.
@@ -68,6 +70,7 @@ public struct AbuseReport: Sendable, Equatable, Identifiable {
         words: String = "",
         sentAt: Int64? = nil,
         hadPhoto: Bool = false,
+        hadVoice: Bool = false,
         status: String = "",
         quote: Quote? = nil,
         hiddenName: String? = nil
@@ -79,6 +82,7 @@ public struct AbuseReport: Sendable, Equatable, Identifiable {
         self.words = words
         self.sentAt = sentAt
         self.hadPhoto = hadPhoto
+        self.hadVoice = hadVoice
         self.status = status
         self.quote = quote
         self.hiddenName = hiddenName
@@ -124,6 +128,9 @@ public struct ReportEmail: Sendable, Equatable, Identifiable {
             lines += ["", Copy.Report.emailMessage, report.words.isEmpty ? Copy.Report.emailNoWords : report.words]
             if report.hadPhoto {
                 lines.append(Copy.Report.emailPhoto)
+            }
+            if report.hadVoice {
+                lines.append(Copy.Report.emailVoice)
             }
             if let quote = report.quote {
                 lines.append(Copy.Report.emailQuote(quote.author, quote.words.isEmpty ? Copy.Report.emailNoWords : quote.words))

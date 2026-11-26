@@ -295,24 +295,6 @@ public final class AppSession {
         return await mesh.noteTyping(in: conversationId)
     }
 
-    /// Accepts a message request, and takes back the requests notification once none waits.
-    public func accept(_ conversationId: String) async {
-        await mesh.accept(conversationId)
-        revision += 1
-        syncBadge()
-        if threads().requests.isEmpty {
-            await notifier?.withdraw(threadId: NotificationPolicy.requestsThread)
-        }
-    }
-
-    /// Marks a peer verified, or not.
-    public func setVerified(_ peer: NodeId, _ verified: Bool) async {
-        await mesh.setVerified(peer, verified)
-        revision += 1
-        // Verifying a stranger accepts their DM, which leaves the requests for the list.
-        syncBadge()
-    }
-
     /// Blocks a person (ADR 2026-10.5wgg): their DM, their requests and what they wrote leave every screen, and the
     /// notifications of their DM, and of requests once none is left, go. They are not told. Never ourselves.
     public func block(_ peer: NodeId) async {

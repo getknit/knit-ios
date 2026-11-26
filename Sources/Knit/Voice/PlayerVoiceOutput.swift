@@ -1,4 +1,4 @@
-#if os(iOS) && DEBUG
+#if os(iOS)
     import AVFoundation
     import KnitAppCore
     import KnitMesh
@@ -38,11 +38,16 @@
 
         func play(_ bytes: [UInt8], from milliseconds: Int) -> Bool {
             stop()
+            // The player is told the container the bytes name, never left to guess (ADR 2026-11.9847).
+            guard let type = Self.fileType(of: bytes) else {
+                log.log(.warning, "voice: \(bytes.count) bytes are in no container a note plays from")
+                return false
+            }
             do {
                 let session = AVAudioSession.sharedInstance()
                 try session.setCategory(.playback, mode: .spokenAudio)
                 try session.setActive(true)
-                let loaded = try AVAudioPlayer(data: Data(bytes))
+                let loaded = try AVAudioPlayer(data: Data(bytes), fileTypeHint: type)
                 loaded.delegate = self
                 guard loaded.prepareToPlay() else {
                     log.log(.warning, "voice: the player would not prepare \(bytes.count) bytes")
@@ -123,6 +128,18 @@
 
         private static func seconds(_ milliseconds: Int) -> TimeInterval {
             TimeInterval(max(milliseconds, 0)) / millisecondsPerSecond
+        }
+
+        /// The type the player is told for `bytes`' container (``VoiceContainer``), or `nil` for one no note plays from.
+        private static func fileType(of bytes: [UInt8]) -> String? {
+            switch VoiceContainer.of(bytes) {
+            case .adts:
+                "public.aac-audio"
+            case .mpeg4:
+                AVFileType.m4a.rawValue
+            case nil:
+                nil
+            }
         }
     }
 

@@ -61,6 +61,13 @@ extension KnitUITests {
         try app.appear(AccessibilityID.chatSend).tap()
         try app.reveal(AccessibilityID.chatMessage("answer-0"))
 
+        // Sam's DM, the list's first, ends on a voice note that plays in every build (ADR 2026-11.9847).
+        app.back()
+        try openDirect(in: app)
+        try app.appear(AccessibilityID.chatThread)
+        wait(for: try app.reveal(AccessibilityID.chatVoice("sample-voice-sam")), until: "label CONTAINS 'Voice message, 0:05'")
+        audit(app, screen: "the sample's voice note")
+
         // The banner must leave the bar alone: a reviewer who can't get back out of a thread is stuck in it.
         app.back()
         let settings = try app.appear(AccessibilityID.chatListSettings)

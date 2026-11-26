@@ -24,6 +24,22 @@ import Testing
         #expect(sample.stores.messages.message("sample-photo")?.attachment != nil, "the filter has a photo to hide")
     }
 
+    /// A voice note in Sam's DM and one in the group, each holding its own clip, since the player knows a note by its
+    /// bytes and two sharing one would play together (ADR 2026-11.9847).
+    @Test func theSampleHasAVoiceNoteInADirectMessageAndInTheGroup() throws {
+        let sample = try Self.sample()
+        let messages = sample.stores.messages
+        let sam = try #require(messages.message("sample-voice-sam"))
+        let dani = try #require(messages.message("sample-voice-dani"))
+        #expect(sam.conversationId == messages.message("dm-sam-3")?.conversationId)
+        #expect(dani.conversationId == messages.message("group-1")?.conversationId)
+        #expect(messages.messages(in: sam.conversationId).last?.id == sam.id, "the chat list's preview names it")
+        let clips = [sam, dani].map { note in note.attachment.flatMap { sample.stores.blobs.bytes(of: $0.hash) } }
+        #expect(clips == [Array("voice-bottle".utf8), Array("voice-headlamp".utf8)])
+        #expect([sam, dani].allSatisfy { $0.attachment?.mime == VoiceAudio.mime })
+        #expect(DemoScene.allCases.filter { scene in scene.cast.lines.contains { $0.voice != nil } } == [.sample, .voice])
+    }
+
     /// The room is filled before the mesh starts, so a reviewer on an iPad with nothing nearby sees the people linked.
     @Test func theSampleShowsPeopleLinkedWithNobodyNearby() async throws {
         let sample = try Self.sample()
@@ -227,6 +243,8 @@ import Testing
             nil
         } snap: { _ in
             [0xFF, 0xD8]
+        } speech: { speech in
+            Array(speech.rawValue.utf8)
         }
         let director = try #require(
             DemoDirector(

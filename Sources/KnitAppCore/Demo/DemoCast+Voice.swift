@@ -1,9 +1,22 @@
 // The scene of voice notes and a line's note, apart from `DemoScene.swift` only to keep that file under the lint's length.
+
+/// A voice note the sample chats play, spoken by a synthetic voice so that nobody's own voice is in it, and bundled in
+/// `App/SampleMedia/`, which every build carries (ADR 2026-11.9847). Each is a clip of its own, since the player knows a
+/// note by its bytes and two notes sharing a clip would play together.
+public enum DemoSpeech: String, Sendable, CaseIterable {
+    /// Sam, in his DM, about the water bottle he found.
+    case bottle = "voice-bottle"
+    /// Dani, in the group, about the sunrise hike.
+    case headlamp = "voice-headlamp"
+}
+
 extension DemoCast {
     /// A line's voice note.
     enum Voice {
-        /// Its bytes are here, so it plays.
+        /// Its bytes are here, so it plays: the demo's clip.
         case held
+        /// Its bytes are here, so it plays: the clip that `speech` names.
+        case spoken(DemoSpeech)
         /// Its bytes are owed, from someone not in range.
         case owed
     }

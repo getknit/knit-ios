@@ -113,6 +113,18 @@ import Testing
         #expect(link.components(separatedBy: "&").count == 2, "one & between subject and body")
     }
 
+    /// A voice message is reported, deleted and its sender blocked like any other, and the email says what it was
+    /// without carrying the recording (ADR 2026-11.9847).
+    @Test func theEmailSaysAVoiceMessageWasOneWithoutAttachingIt() {
+        let report = AbuseReport(
+            person: sam.nodeId, name: "Sam", place: .direct, messageId: "m1", sentAt: Self.noon, hadVoice: true
+        )
+        let lines = ReportEmail(report, version: "0.1.0 (7)", now: Date(timeIntervalSince1970: 0)).body.components(separatedBy: "\n")
+        #expect(lines.contains(Copy.Report.emailNoWords))
+        #expect(lines.contains(Copy.Report.emailVoice))
+        #expect(!lines.contains(Copy.Report.emailPhoto))
+    }
+
     @Test func aPersonsEmailHasNoMessage() {
         let report = AbuseReport(person: sam.nodeId, name: "Sam", place: .profile, status: "Ask me anything")
         let body = ReportEmail(report, version: "0.1.0 (7)", now: Date(timeIntervalSince1970: 0)).body
@@ -144,6 +156,7 @@ extension CopyCatalogTests {
             Copy.Report.emailMessage,
             Copy.Report.emailNoWords,
             Copy.Report.emailPhoto,
+            Copy.Report.emailVoice,
             Copy.Report.emailAddMore,
             Copy.About.contact,
             Copy.Settings.reportProblem,

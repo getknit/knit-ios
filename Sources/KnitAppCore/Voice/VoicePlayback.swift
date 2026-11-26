@@ -93,7 +93,8 @@ public final class VoicePlayback {
         guard tap == taps else {
             return
         }
-        guard let plaintext, output.play(plaintext, from: 0) else {
+        // Only bytes in a container this phone opens reach the player, which would otherwise guess (ADR 2026-11.9847).
+        guard let plaintext, VoiceContainer.of(plaintext) != nil, output.play(plaintext, from: 0) else {
             unplayable.insert(hash)
             return
         }

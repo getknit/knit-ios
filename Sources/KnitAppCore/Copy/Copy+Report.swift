@@ -227,6 +227,16 @@ extension Copy {
             )
         }
 
+        /// Under the words, for a voice message (ADR 2026-11.9847).
+        public static var emailVoice: String {
+            NSLocalizedString(
+                "report.email.voice",
+                bundle: .main,
+                value: "(This was a voice message. Knit doesn't attach recordings to reports.)",
+                comment: "Report email: under the words of a message that was a voice message"
+            )
+        }
+
         /// The last line, over room for the user's own words.
         public static var emailAddMore: String {
             NSLocalizedString(

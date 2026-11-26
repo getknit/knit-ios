@@ -91,6 +91,13 @@ import Testing
         #expect(plist["NSCameraUsageDescription"] as? String == Copy.System.cameraUsage)
     }
 
+    /// Voice notes ship in every build, so the store's Info.plist carries the key too (ADR 2026-11.9847).
+    @Test func infoPlistAsksForTheMicrophoneInTheCatalogsWords() throws {
+        let data = try Data(contentsOf: Self.root.appendingPathComponent("App/Info.plist"))
+        let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        #expect(plist["NSMicrophoneUsageDescription"] as? String == Copy.System.microphoneUsage)
+    }
+
     @Test func infoPlistAsksToAddToPhotosInTheCatalogsWords() throws {
         let data = try Data(contentsOf: Self.root.appendingPathComponent("App/Info.plist"))
         let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])

@@ -50,14 +50,19 @@ import Testing
         }
     }
 
+    /// Bytes that open as an ADTS stream, the container a note plays from (``VoiceContainer``), made distinct by `tags`.
+    nonisolated static func sound(_ tags: UInt8...) -> [UInt8] {
+        [0xFF, 0xF1] + tags
+    }
+
     let output = FakeOutput()
     let first = BlobHash(of: [1])
     let second = BlobHash(of: [2])
 
     @Test func aTapPlaysAndASecondPausesAndAThirdPlaysOn() async {
         let playback = VoicePlayback(output: output)
-        await playback.toggle(first) { [1, 1] }
-        #expect(output.played == [[1, 1]])
+        await playback.toggle(first) { Self.sound(1, 1) }
+        #expect(output.played == [Self.sound(1, 1)])
         #expect(playback.nowPlaying == .init(hash: first, position: 0, playing: true))
         output.position = 1200
         playback.tick()
@@ -77,8 +82,8 @@ import Testing
 
     @Test func aTapOnAnotherNoteStopsTheFirst() async {
         let playback = VoicePlayback(output: output)
-        await playback.toggle(first) { [1] }
-        await playback.toggle(second) { [2] }
+        await playback.toggle(first) { Self.sound(1) }
+        await playback.toggle(second) { Self.sound(2) }
         #expect(output.calls == ["play 0", "stop", "play 0"])
         #expect(playback.nowPlaying?.hash == second)
     }
@@ -88,7 +93,7 @@ import Testing
         let playback = VoicePlayback(output: output)
         playback.seek(first, to: 500)
         #expect(output.calls.isEmpty)
-        await playback.toggle(first) { [1] }
+        await playback.toggle(first) { Self.sound(1) }
         await playback.toggle(first) { nil }
         playback.seek(first, to: 3000)
         #expect(output.calls.last == "seek 3000")
@@ -102,7 +107,7 @@ import Testing
     /// A note played to its end lets go, and its bubble shows its length again.
     @Test func aNotePlayedOutLetsGo() async {
         let playback = VoicePlayback(output: output)
-        await playback.toggle(first) { [1] }
+        await playback.toggle(first) { Self.sound(1) }
         output.state = .finished
         playback.tick()
         #expect(playback.nowPlaying == nil)
@@ -111,7 +116,7 @@ import Testing
     /// A call or the headphones leaving pauses the player itself: the bubble shows it paused at its place.
     @Test func theSystemsPauseKeepsThePlace() async {
         let playback = VoicePlayback(output: output)
-        await playback.toggle(first) { [1] }
+        await playback.toggle(first) { Self.sound(1) }
         output.position = 4200
         output.state = .paused
         playback.tick()
@@ -125,7 +130,7 @@ import Testing
         playback.pause()
         playback.stop()
         #expect(output.calls.isEmpty, "with nothing loaded there is nothing to do")
-        await playback.toggle(first) { [1] }
+        await playback.toggle(first) { Self.sound(1) }
         output.position = 800
         playback.pause()
         #expect(playback.nowPlaying == .init(hash: first, position: 800, playing: false))
@@ -140,11 +145,11 @@ import Testing
         await playback.toggle(first) { nil }
         #expect(playback.unplayable == [first])
         output.plays = false
-        await playback.toggle(second) { [2] }
+        await playback.toggle(second) { Self.sound(2) }
         #expect(playback.unplayable == [first, second])
         #expect(playback.nowPlaying == nil)
         output.plays = true
-        await playback.toggle(second) { [2] }
+        await playback.toggle(second) { Self.sound(2) }
         #expect(playback.unplayable == [first])
         #expect(playback.nowPlaying?.hash == second)
     }
@@ -159,15 +164,24 @@ import Testing
             for await _ in slow {
                 break
             }
-            return [1]
+            return Self.sound(1)
         }
         for await _ in reading {
             break
         }
-        await playback.toggle(second) { [2] }
+        await playback.toggle(second) { Self.sound(2) }
         release.yield()
         await late
-        #expect(output.played == [[2]])
+        #expect(output.played == [Self.sound(2)])
         #expect(playback.nowPlaying?.hash == second)
+    }
+
+    /// Bytes in no container a note plays from never reach the player, which would guess at them (ADR 2026-11.9847).
+    @Test func bytesInNoContainerNeverReachThePlayer() async {
+        let playback = VoicePlayback(output: output)
+        await playback.toggle(first) { Array("RIFF\0\0\0\0WAVE".utf8) }
+        #expect(output.played.isEmpty)
+        #expect(playback.unplayable.contains(first))
+        #expect(playback.nowPlaying == nil)
     }
 }

@@ -844,10 +844,9 @@ explicit direction.** Update this file in the change that ships an item.
   - a Swift doc-lint like knit-next's, which flags a symbol a persona or a doc names after the code has dropped it.
     `PersonaTests` checks only the paths and ADR ids the personas cite.
 
-- **Message features:** files, and Android's full emoji picker for reactions. Voice notes are in a debug build, on par
-  with Android's and held from the store until the maintainer approves them, since nothing screens speech (ADR
-  2026-10.ue3y, whose limits list what opening the gate takes); `interop.py iphone-voice` and Android's tap-to-transcribe
-  (knit-next ADR 2026-10.am8d) are still to come. Link previews are coming the same way, in a debug build until
+- **Message features:** files, and Android's full emoji picker for reactions. Voice notes ship in every build since
+  2026-11-25, on par with Android's, and the sample chats carry two (ADR 2026-11.9847); `interop.py iphone-voice`,
+  Android's tap-to-transcribe (knit-next ADR 2026-10.am8d) and a voice note in the store's screenshots are still to come. Link previews are coming the same way, in a debug build until
   approved (ADR 2026-11.hcvg): both halves are in a debug build, Android's cards drawn, `0x400` signed, and the
   iPhone's own fetched by its sender with the setting on; the device trials and the store's approval are still to
   come.

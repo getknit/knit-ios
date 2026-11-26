@@ -1,4 +1,4 @@
-#if os(iOS) && DEBUG
+#if os(iOS)
     import AudioToolbox
     import Foundation
     import KnitAppCore
@@ -19,6 +19,10 @@
         private static let microsecondsPerSecond = 1_000_000.0
         /// Milliseconds in a second.
         private static let millisecondsPerSecond = 1000.0
+        /// The sample rates and channel counts a note is read at, ADTS's own (``VoiceAudio``): a header claiming more or
+        /// less is a peer's lie, which would size the buffer or overflow the clock (ADR 2026-11.9847).
+        private static let sampleRates = 7350.0...96_000.0
+        private static let mostChannels: UInt32 = 8
 
         func runs(of bytes: [UInt8]) -> [VoicePeaks.Chunk]? {
             AudioBytes.open(bytes) { file in
@@ -49,23 +53,12 @@
             var stored = AudioStreamBasicDescription()
             var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
             guard ExtAudioFileGetProperty(ext, kExtAudioFileProperty_FileDataFormat, &size, &stored) == noErr,
-                stored.mSampleRate > 0
+                sampleRates.contains(stored.mSampleRate), stored.mChannelsPerFrame <= mostChannels
             else {
                 return nil
             }
             let channels = max(stored.mChannelsPerFrame, 1)
-            let bytesPerFrame = UInt32(MemoryLayout<Int16>.size) * channels
-            var pcm = AudioStreamBasicDescription(
-                mSampleRate: stored.mSampleRate,
-                mFormatID: kAudioFormatLinearPCM,
-                mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked,
-                mBytesPerPacket: bytesPerFrame,
-                mFramesPerPacket: 1,
-                mBytesPerFrame: bytesPerFrame,
-                mChannelsPerFrame: channels,
-                mBitsPerChannel: UInt32(Int16.bitWidth),
-                mReserved: 0
-            )
+            var pcm = pcm(rate: stored.mSampleRate, channels: channels)
             guard ExtAudioFileSetProperty(ext, kExtAudioFileProperty_ClientDataFormat, size, &pcm) == noErr else {
                 return nil
             }
@@ -85,7 +78,10 @@
                 }
                 // Int16.min has no positive twin, so magnitudes are read wide.
                 let loudest = samples[0..<Int(frames) * Int(channels)].reduce(Int64(0)) { max($0, abs(Int64($1))) }
-                let start = Int64((Double(framesRead) / stored.mSampleRate * microsecondsPerSecond).rounded(.down))
+                guard let start = Int64(exactly: (Double(framesRead) / stored.mSampleRate * microsecondsPerSecond).rounded(.down))
+                else {
+                    break
+                }
                 runs.append(VoicePeaks.Chunk(startMicroseconds: start, loudest: loudest))
                 framesRead += Int(frames)
             }
@@ -93,7 +89,27 @@
         }
     }
 
-    /// Audio bytes opened in memory through AudioFile's callbacks, the type sniffed from the bytes themselves.
+    extension ToolboxVoiceDecoder {
+        /// 16-bit signed PCM at `rate` over `channels`, packed, which the runs are read as.
+        private static func pcm(rate: Float64, channels: UInt32) -> AudioStreamBasicDescription {
+            let bytesPerFrame = UInt32(MemoryLayout<Int16>.size) * channels
+            return AudioStreamBasicDescription(
+                mSampleRate: rate,
+                mFormatID: kAudioFormatLinearPCM,
+                mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked,
+                mBytesPerPacket: bytesPerFrame,
+                mFramesPerPacket: 1,
+                mBytesPerFrame: bytesPerFrame,
+                mChannelsPerFrame: channels,
+                mBitsPerChannel: UInt32(Int16.bitWidth),
+                mReserved: 0
+            )
+        }
+    }
+
+    /// Audio bytes opened in memory through AudioFile's callbacks, as the container their first bytes name
+    /// (``VoiceContainer``). AudioFile is told the type, never left to guess it among every format it parses, and bytes
+    /// in any other container never reach it (ADR 2026-11.9847).
     private final class AudioBytes {
         let bytes: [UInt8]
 
@@ -103,11 +119,19 @@
 
         /// `body`'s answer over `bytes` opened as an audio file, or `nil` when they don't open as one or it has none.
         static func open<Answer>(_ bytes: [UInt8], _ body: (AudioFileID) -> Answer?) -> Answer? {
+            let type: AudioFileTypeID
+            switch VoiceContainer.of(bytes) {
+            case .adts:
+                type = kAudioFileAAC_ADTSType
+            case .mpeg4:
+                type = kAudioFileM4AType
+            case nil:
+                return nil
+            }
             let source = Unmanaged.passRetained(AudioBytes(bytes))
             defer { source.release() }
             var file: AudioFileID?
-            // 0: no type hint, so AudioFile reads the type from the bytes, ADTS or a picked file's container alike.
-            guard AudioFileOpenWithCallbacks(source.toOpaque(), read, nil, size, nil, 0, &file) == noErr, let file else {
+            guard AudioFileOpenWithCallbacks(source.toOpaque(), read, nil, size, nil, type, &file) == noErr, let file else {
                 return nil
             }
             defer { AudioFileClose(file) }

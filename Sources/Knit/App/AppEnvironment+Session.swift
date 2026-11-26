@@ -42,7 +42,7 @@
         }
 
         /// The app's session over `service`, which reads words with the text classifier and photos' sizes with ImageIO,
-        /// and in a debug build records, plays and reads voice notes, and draws link previews' cards with `linkPreviews`.
+        /// records, plays and reads voice notes, and in a debug build draws link previews' cards with `linkPreviews`.
         static func session(
             _ parts: Parts, over service: any MeshService, notifying alerts: LocalNotifier?, linkPreviews: LinkPreviews?
         ) -> AppSession {

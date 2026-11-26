@@ -26,7 +26,8 @@
                     scene: options.demoScene,
                     face: DemoPictures.profilePhoto,
                     snap: made.snap,
-                    voice: DemoVoice.clip()
+                    voice: DemoVoice.clip(),
+                    speech: SampleSpeech.clip
                 )
                 var parts = Parts(
                     identity: identity,
@@ -72,7 +73,9 @@
             let stores = MeshStores.inMemory()
             let scene = DemoScene.sample
             let made = pictures(of: scene)
-            DemoSeed.populate(stores, me: identity.nodeId, now: clock.wallMilliseconds(), scene: scene, snap: made.snap)
+            DemoSeed.populate(
+                stores, me: identity.nodeId, now: clock.wallMilliseconds(), scene: scene, snap: made.snap, speech: SampleSpeech.clip
+            )
             var parts = Parts(
                 identity: identity,
                 stores: stores,

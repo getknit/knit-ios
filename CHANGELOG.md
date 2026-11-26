@@ -21,6 +21,9 @@ document:
 
 ### Added
 
+- Send voice messages in direct messages and groups: hold the mic beside the message field to record, or slide
+  up to record without holding. Android phones running Knit play them too, and the sample chats have two to
+  try.
 - Groups can now have a photo. Anyone in a group can set one from Group info, and everyone in it sees it, on
   iPhone and Android alike. Like the group's name, the photo travels unencrypted, so phones that carry the
   group's messages can see it.

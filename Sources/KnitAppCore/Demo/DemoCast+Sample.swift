@@ -11,9 +11,21 @@ extension DemoCast {
         Line(id: "sample-photo", from: .stranger, to: nil, body: "", then: .moment, photo: .forest),
     ]
 
+    /// The voice notes, each after the line it follows: Dani's in the group, after the sunrise hike's plan, and Sam's in
+    /// his DM, the newest message in the sample, so the chat list names it (ADR 2026-11.9847).
+    private static let sampleNotes = [
+        "group-1": Line(
+            id: "sample-voice-dani", from: .dani, to: nil, body: "", then: .moment, inGroup: true, voice: .spoken(.headlamp)
+        ),
+        "dm-sam-3": Line(
+            id: "sample-voice-sam", from: .sam, to: .me, body: "", unread: true, voice: .spoken(.bottle)
+        ),
+    ]
+
     /// The marketing scene's people and threads, for anyone to open, with a stranger in the room whose posts show report,
-    /// block and the filter. The scene's filters are told to flag one post and one photo, an ordinary one standing in, and
-    /// everything the user types still meets the real filter (``SampleTextClassifier``).
+    /// block and the filter, and a voice note in a DM and in the group. The scene's filters are told to flag one post and
+    /// one photo, an ordinary one standing in, and everything the user types still meets the real filter
+    /// (``SampleTextClassifier``).
     ///
     /// Nobody here wears a face: `App/DemoMedia/`'s licence doesn't reach a store build (ADR 2026-10.2acj), so the app
     /// draws each person's initial, as it does for anyone without a photo.
@@ -23,7 +35,9 @@ extension DemoCast {
     static let sample = Self(
         me: marketing.me,
         people: marketing.people + [Person(slot: .stranger, name: "", status: "")],
-        lines: marketing.lines.flatMap { $0.id == "room-9" ? sampleStranger + [$0] : [$0] },
+        lines: marketing.lines.flatMap { line in
+            line.id == "room-9" ? sampleStranger + [line] : [line] + (sampleNotes[line.id].map { [$0] } ?? [])
+        },
         accepted: marketing.accepted,
         linked: marketing.linked,
         group: marketing.group,

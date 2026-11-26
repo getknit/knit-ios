@@ -40,19 +40,23 @@ internal struct ThreadPhotos {
         held.contains(hash)
     }
 
-    /// `message`'s attachment as the thread shows it. A request's photo waits for accept, whatever bytes are here, since
-    /// only an accept fetches it from its author. A stranger's room photo past the bound and not here says so.
+    /// `message`'s attachment as the thread shows it. A request's photo or voice note waits for accept, whatever bytes are
+    /// here, since only an accept fetches it from its author, and bytes already held under that name may have come from
+    /// anyone (ADR 2026-11.9847). A stranger's room photo past the bound and
+    /// not here says so.
     func attachment(of message: MessageRecord) -> ChatAttachment? {
         guard let stored = message.attachment, var shown = ChatAttachment(stored, isHeld: held.contains(stored.hash)) else {
             return nil
         }
+        if isRequest, shown.kind == .photo || shown.kind == .voice {
+            shown.isHeld = false
+            shown.waits = .accept
+            return shown
+        }
         guard shown.kind == .photo else {
             return shown
         }
-        if isRequest {
-            shown.isHeld = false
-            shown.waits = .accept
-        } else if !shown.isHeld, pastBound.contains(ExactKey(message.id)) {
+        if !shown.isHeld, pastBound.contains(ExactKey(message.id)) {
             shown.waits = .roomBound
         }
         return shown

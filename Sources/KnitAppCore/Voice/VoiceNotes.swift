@@ -12,19 +12,21 @@ public protocol VoiceDecoder: Sendable {
 
 extension VoiceDecoder {
     /// What `bytes` say about themselves (`VoiceAudio.describe`): the length from their ADTS headers, or else from their
-    /// container, and the waveform over that length. Either half may be missing, as on Android.
+    /// container, and the waveform over that length. Either half may be missing, as on Android. Bytes in no container
+    /// this phone opens say nothing, and reach no decoder (``VoiceContainer``).
     public func describe(_ bytes: [UInt8]) -> VoiceDescription {
+        guard VoiceContainer.of(bytes) != nil else {
+            return VoiceDescription(durationMs: nil, peaks: nil)
+        }
         let length = VoiceAudio.durationMs(adts: bytes) ?? containerMilliseconds(of: bytes)
         let peaks = length.flatMap { length in runs(of: bytes).flatMap { VoicePeaks.bars($0, totalMilliseconds: length) } }
         return VoiceDescription(durationMs: length, peaks: peaks)
     }
 }
 
-/// What a build that has voice notes hands the session: the microphone, its permission, the one player and the
-/// decoder. Voice notes are a debug build's alone until the maintainer approves them for the store, since no model on
-/// the phone screens speech and App Review holds Knit to rule 1.2 (ADR 2026-10.tydq). A release build hands none, and
-/// then the composer has no mic, a voice message keeps the tile that says this build can't play it, and nothing is
-/// described: the build behaves as it did before voice notes.
+/// What the app hands the session for voice notes: the microphone, its permission, the one player and the decoder. Every
+/// build of the app hands one since voice notes were approved for the store (ADR 2026-11.9847). A session handed none,
+/// as in a test, has no mic, keeps the tile that says it can't play a voice message, and describes nothing.
 @preconcurrency
 @MainActor
 public struct VoiceNotes {

@@ -43,7 +43,7 @@ extension AppSession {
             return
         }
         var seen = Set<BlobHash>()
-        let unique = notes.filter { seen.insert($0.hash).inserted }
+        let unique = readable(notes).filter { seen.insert($0.hash).inserted }
         for start in stride(from: 0, to: unique.count, by: Self.notesPerRead) {
             let read = Array(unique[start..<min(start + Self.notesPerRead, unique.count)])
             var stored = false
@@ -53,6 +53,31 @@ extension AppSession {
             }
             if stored {
                 revision += 1
+            }
+        }
+    }
+
+    /// Reads the voice notes in `conversationId` whose bytes are here, once it is accepted: by an accept, or a verify that
+    /// accepts it. Until then its notes were read by nothing (``readable(_:)``).
+    func describeVoice(in conversationId: String) async {
+        let notes = stores.messages.messages(in: conversationId).compactMap(\.attachment).filter { VoiceAudio.isVoice($0.mime) }
+        let hashes = Set(notes.map(\.hash))
+        await describeVoice(hashes.flatMap { stores.messages.undescribedVoiceNotes(named: $0) })
+    }
+
+    /// Which of `notes` this phone may decode or play: those a voice message names in a DM or a group the user has
+    /// accepted (ADR 2026-11.9847). Bytes held under a request's note may have come from anyone, so a request's notes,
+    /// and the room's, which never play, reach no decoder and no player until the thread is accepted.
+    func readable(_ notes: [MessageAttachment]) -> [MessageAttachment] {
+        guard !notes.isEmpty else {
+            return notes
+        }
+        let table = threads()
+        let nearby = ExactKey(Conversations.nearby)
+        let rows = stores.messages.attachmentRows(among: Set(notes.map(\.hash)))
+        return notes.filter { note in
+            rows[note.hash, default: []].contains { row in
+                ExactKey(row.conversationId) != nearby && VoiceAudio.isVoice(row.mime ?? "") && !table.isRequest(row.conversationId)
             }
         }
     }
@@ -74,6 +99,9 @@ extension AppSession {
     public func toggleVoice(_ note: ChatAttachment) async {
         let hash = note.hash
         let key = note.key
+        guard !readable([MessageAttachment(hash: hash, mime: VoiceAudio.mime)]).isEmpty else {
+            return
+        }
         await voiceNotes?.playback.toggle(hash) { [self] in attachment(hash, key: key) }
     }
 

@@ -141,6 +141,27 @@ import Testing
         #expect(photo.voiceShowing == nil)
     }
 
+    /// A voice message is reported as any message is: the report says it was one, deletes it and blocks its sender, and
+    /// the thread lets it go (ADR 2026-10.f6kf, ADR 2026-11.9847).
+    @Test func reportingANoteDeletesItAndBlocksItsSender() async throws {
+        let note = MessageAttachment(hash: BlobHash(of: SessionVoiceTests.note()), mime: VoiceAudio.mime)
+        let rig = voiced.rig()
+        let model = await thread(rig)
+        rig.stores.conversations.accept(AppRig.sam.nodeId.string)
+        let record = dm(carrying: note, in: rig)
+        rig.stores.messages.save(record)
+        let shown = try #require(model.state.messages.last)
+        let report = try #require(model.reporting(shown))
+        #expect(report.hadVoice && !report.hadPhoto)
+        #expect(report.place == .direct)
+        #expect(report.messageId == record.id)
+
+        await model.report(report)
+        #expect(rig.mesh.calls.deleted == ["message \(record.id)"])
+        #expect(rig.mesh.calls.blocked == ["block \(AppRig.sam.nodeId)"])
+        #expect(!model.state.messages.contains { $0.id == record.id })
+    }
+
     /// A tap plays a held note through the session, its sealed bytes opened in memory; a tap on the waveform moves it.
     @Test func aNoteOnScreenPlaysAndSeeksThroughTheSession() async throws {
         let output = VoicePlaybackTests.FakeOutput()

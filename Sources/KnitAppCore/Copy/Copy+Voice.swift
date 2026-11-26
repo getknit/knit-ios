@@ -43,6 +43,17 @@ extension Copy {
             )
         }
 
+        /// What a message request's voice message says: it is neither downloaded nor played until the request is accepted
+        /// (ADR 2026-11.9847), as a request's photo says (`photoAwaitsAccept`).
+        public static var awaitsAccept: String {
+            NSLocalizedString(
+                "voice.awaits-accept",
+                bundle: .main,
+                value: "Accept to download this voice message",
+                comment: "Chat: a voice message in a message request, which downloads and plays only once the request is accepted"
+            )
+        }
+
         /// What a voice message still on its way says (`chat_voice_loading`), in the iPhone's words for a photo's.
         public static var waiting: String {
             NSLocalizedString(

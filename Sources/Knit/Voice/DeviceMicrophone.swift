@@ -1,6 +1,4 @@
-// Every file in Voice/ compiles into a debug build alone while voice notes are (`AppEnvironment.voiceNotes`): a store
-// build carries no microphone key, and App Store Connect flags a binary whose code reaches the microphone without one.
-#if os(iOS) && DEBUG
+#if os(iOS)
     import AVFAudio
     import KnitAppCore
 

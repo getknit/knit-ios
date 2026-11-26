@@ -8,7 +8,8 @@ topics: [voice, blobs, app]
 
 # ADR 2026-10.ue3y — Voice notes record, play and travel as Android's do, in debug builds until approved
 
-Status: Accepted (2026-10-26)
+Status: Accepted (2026-10-26); "in debug builds until approved" superseded by ADR 2026-11.9847 (2026-11-25), which opens the
+release gate as its limits list
 
 **Context:** Knit for Android records, sends and plays voice notes in DMs and groups (knit-next ADR 034, at the pin
 `e63f15f4`). A voice note there is an ordinary attachment with the type `audio/aac`, AAC-LC in an ADTS stream, so it

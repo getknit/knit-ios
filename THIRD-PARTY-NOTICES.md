@@ -60,11 +60,12 @@ the table says so: each stays under its own license, below. The faces are AI-gen
 | `face-maya.jpg`, `face-sam.jpg`, `face-dani.jpg`, `face-theo.jpg`, `face-priya.jpg`, `face-jonas.jpg`, `face-lena.jpg`, `face-river.jpg` | [UI Faces](https://uifaces.co/category/human), human faces 143, 65, 87, 80, 68, 62, 125 and 118 | [UI Faces licenses](https://uifaces.co/licenses), AI-generated images: internal and commercial use |
 | `voice-note.aac`, `voice-reply.aac` | Made for Knit with ffmpeg from band-passed pink noise, so no voice is in them | GPL-3.0-or-later, as the rest of Knit |
 
-## Sample photos (every build)
+## Sample photos and voice notes (every build)
 
-`App/SampleMedia/` holds the photos the sample chats show, and the demo with them. Every build bundles them, the App
-Store's included. They are not covered by the GPL: each stays under its own license, below. No photo shows an
-identifiable person or a brand.
+`App/SampleMedia/` holds the photos and voice notes the sample chats show, and the demo with them. Every build bundles
+them, the App Store's included. The photos are not covered by the GPL: each stays under its own license, below. No
+photo shows an identifiable person or a brand. The voice notes are synthetic speech, so no real person's voice is in
+them.
 
 | Files | Source | License |
 | --- | --- | --- |
@@ -74,6 +75,7 @@ identifiable person or a brand.
 | `photo-trail.jpg` | [Unsplash](https://unsplash.com), `photo-1624648707534-f24d72e01b39` | [Unsplash License](https://unsplash.com/license) |
 | `photo-lake.jpg` | [Unsplash](https://unsplash.com), `photo-1603979649806-5299879db16b` | [Unsplash License](https://unsplash.com/license) |
 | `photo-campfire.jpg` | [Unsplash](https://unsplash.com), `photo-1464808646948-8f732deb6e4b` | [Unsplash License](https://unsplash.com/license) |
+| `voice-bottle.aac`, `voice-headlamp.aac` | Made for Knit by `scripts/make-sample-voices.py` with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0), voices `am_michael` and `bf_emma` | GPL-3.0-or-later, as the rest of Knit |
 
 Knit for Android's demo uses the same faces and the summit photo. Each picture was cropped or resized and stripped of
 its metadata.
@@ -90,9 +92,11 @@ its metadata.
 | coremltools | [apple/coremltools](https://github.com/apple/coremltools) | BSD-3-Clause |
 | TensorFlow | [tensorflow/tensorflow](https://github.com/tensorflow/tensorflow) | Apache-2.0 |
 | uv | [astral-sh/uv](https://github.com/astral-sh/uv) | MIT or Apache-2.0 |
+| Kokoro-82M | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), run by [thewh1teagle/kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) | Apache-2.0 (model), MIT (runner) |
 
 coremltools, TensorFlow and their Python dependencies (pinned in `tools/models/nsfw/uv.lock`) convert the photo
-classifier and check it. They never reach the app.
+classifier and check it. They never reach the app. Kokoro speaks the sample chats' voice notes once, on a workstation
+(`scripts/make-sample-voices.py`); only the clips it made ship.
 
 ## Agent skills in the repository (not distributed)
 

@@ -31,6 +31,7 @@ extension ChatModel {
             words: message.body,
             sentAt: message.sentAt,
             hadPhoto: message.attachment?.kind == .photo,
+            hadVoice: message.attachment?.kind == .voice,
             // An unavailable quote kept nothing of its claim, so a report has nothing of it to name (knit-next ADR
             // 2026-10.gpa3).
             quote: message.quote.flatMap { quote in

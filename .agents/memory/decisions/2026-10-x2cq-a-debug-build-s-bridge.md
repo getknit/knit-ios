@@ -39,7 +39,8 @@ over Wi-Fi (ADR 2026-10.dz8d), but had no way to record.
   `NSMicrophoneUsageDescription`. The key comes from `App/project.yml`'s Debug config, not `App/Info.plist`, and
   `check.sh release` fails a store build that has it. (Amended 2026-10-26: a debug build records voice notes too, and
   the key's words say so. It stays debug-only while voice notes are, until they are approved for the store; ADR
-  2026-10.ue3y.)
+  2026-10.ue3y. Amended 2026-11-25: voice notes ship, so the key is in `App/Info.plist` for every build, in the store's
+  words, and `check.sh release` fails a store build without it; ADR 2026-11.9847.)
 
 **Consequences / limits:**
 
@@ -66,8 +67,8 @@ over Wi-Fi (ADR 2026-10.dz8d), but had no way to record.
   recording both take the session, so a script records the screen with no note recording at the time.)
 - **Guards.** `RecordCommandTests` covers parsing, the start, the stop and its repeat, chunked fetches with their
   SHA-256, a take that ended at the background, a start that replaces a take, refusals, a lost take, and the consent
-  timeout with a late start. `check.sh release` checks that a store build has no bridge (its queue label) and no
-  microphone key. `ReplayCapture` and the background stop are checked on the iPhone only. On 2026-10-09 the iPhone 12 (iOS 27.0.1),
+  timeout with a late start. `check.sh release` checks that a store build has no bridge (its queue label), and since
+  2026-11-25 that it has the microphone key (ADR 2026-11.9847). `ReplayCapture` and the background stop are checked on the iPhone only. On 2026-10-09 the iPhone 12 (iOS 27.0.1),
   over Wi-Fi, answered `record-start` 4.1 s after the request, Allow tapped in between. It wrote H.264 at 888 by 1920
   with stereo 44.1 kHz AAC from the microphone, where two claps peaked near 0 dBFS over a room at about -19 dB. A
   four-minute take of a still screen came to 6.3 MB, since ReplayKit writes a frame only when the screen changes, and

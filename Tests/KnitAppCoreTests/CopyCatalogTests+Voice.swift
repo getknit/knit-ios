@@ -10,6 +10,7 @@ extension CopyCatalogTests {
             Copy.Voice.described(length: "0:07"),
             Copy.Voice.playing(length: "0:07", at: "0:01"),
             Copy.Voice.waiting,
+            Copy.Voice.awaitsAccept,
             Copy.Voice.unplayable,
             Copy.Voice.notInNearby,
             Copy.Voice.recordStart,

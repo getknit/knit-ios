@@ -56,7 +56,8 @@ targets:
       - path: DemoMedia
         type: folder
         buildPhase: resources
-      # The photos the sample chats and the demo show, in every build (ADR 2026-11.pydf): `check.sh xcode` fails without them.
+      # The photos and voice notes the sample chats and the demo show, in every build (ADR 2026-11.pydf, ADR 2026-11.9847):
+      # `check.sh xcode` fails without them.
       - path: SampleMedia
         type: folder
         buildPhase: resources
@@ -95,12 +96,6 @@ targets:
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: app.getknit.knit.dev
           KNIT_APP_GROUP: group.app.getknit.knit.dev
-          # Voice notes and the bridge's screen recordings take the microphone (knit-next ADR 034, ADR 2026-10.x2cq), and
-          # iOS ends an app that asks for it without this key. Debug only: voice notes are a debug build's alone until
-          # they are approved for the store, and `check.sh release` checks the key is absent.
-          INFOPLIST_KEY_NSMicrophoneUsageDescription: >-
-            This debug build of Knit records voice messages while you record one, and sound with the screen when a test
-            script asks, so a demo film can line up its audio.
         Release:
           PRODUCT_BUNDLE_IDENTIFIER: app.getknit.knit
           KNIT_APP_GROUP: group.app.getknit.knit

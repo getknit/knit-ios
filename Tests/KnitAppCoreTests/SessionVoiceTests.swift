@@ -47,14 +47,20 @@ import Testing
 
     let decoder = FakeDecoder()
 
-    func rig(decoder: FakeDecoder? = nil, output: VoicePlaybackTests.FakeOutput? = nil) -> AppRig {
-        AppRig(
+    /// A session with voice notes, Sam's DM accepted: a request's notes are read and played by nothing until it is (ADR
+    /// 2026-11.9847), which ``aRequestsNoteIsNeitherReadNorPlayedUntilAccepted()`` covers.
+    func rig(decoder: FakeDecoder? = nil, output: VoicePlaybackTests.FakeOutput? = nil, accepted: Bool = true) -> AppRig {
+        let rig = AppRig(
             voice: VoiceNotes(
                 capture: VoiceRecorderTests.FakeCapture(),
                 access: VoiceRecorderTests.FakeAccess(.allowed),
                 playback: VoicePlayback(output: output ?? VoicePlaybackTests.FakeOutput()),
                 decoder: decoder ?? self.decoder
             ) { 0 })
+        if accepted {
+            rig.stores.conversations.accept(AppRig.sam.nodeId.string)
+        }
+        return rig
     }
 
     /// Stores a message from Sam carrying `attachment` and hands the session its arrival, as the engine would.
@@ -104,6 +110,40 @@ import Testing
         let photo = await rig.session.send(
             "", photo: OutgoingPhoto(bytes: [1, 2, 3], mime: "image/jpeg"), in: Conversations.nearby)
         #expect(photo != nil, "a photo still goes")
+    }
+
+    /// A request's note is read and played by nothing, on arrival, at launch or on a tap, even with bytes already here
+    /// under its name from somewhere else, and its thread shows it waiting for accept. Accepting reads it and lets it play
+    /// (ADR 2026-11.9847).
+    @Test func aRequestsNoteIsNeitherReadNorPlayedUntilAccepted() async throws {
+        let output = VoicePlaybackTests.FakeOutput()
+        let rig = rig(output: output, accepted: false)
+        await rig.pin(AppRig.sam, name: "Sam")
+        let note = Self.note()
+        let hash = BlobHash(of: note)
+        rig.stores.blobs.insert(note, hash: hash, mime: "image/jpeg", storedAt: 1)
+        await receive("voice", carrying: MessageAttachment(hash: hash, mime: VoiceAudio.mime), to: rig.me, in: rig)
+        await rig.session.handle(.attachmentArrived(hash))
+        await rig.session.readHeldAttachments()
+        #expect(decoder.asked.isEmpty, "a request's note reaches no decoder")
+        #expect(voice(of: "voice", in: rig) == nil)
+
+        let thread = ChatModel(conversationId: AppRig.sam.nodeId.string, session: rig.session)
+        var shown = try #require(thread.state.messages.last?.attachment)
+        #expect(!shown.isHeld)
+        #expect(shown.waits == .accept)
+        shown.isHeld = true
+        await rig.session.toggleVoice(shown)
+        #expect(output.played.isEmpty, "nor any player, however it is asked")
+
+        await rig.session.accept(AppRig.sam.nodeId.string)
+        #expect(decoder.asked == [note])
+        #expect(voice(of: "voice", in: rig)?.durationMs == 6400)
+        let accepted = try #require(thread.state.messages.last?.attachment)
+        #expect(accepted.isHeld)
+        #expect(accepted.waits == nil)
+        await rig.session.toggleVoice(accepted)
+        #expect(output.played == [note])
     }
 
     @Test func aNoteIsDescribedAsItsBytesLand() async {
