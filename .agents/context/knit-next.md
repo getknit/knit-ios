@@ -655,13 +655,14 @@ Kotlin wins.
     directories, the first vector to pin ADR 058's labels. No wire field, capability bit or schema moves. The
     follow-ups are knit-next #360 (knit-ios #61), a clash that grows by text rather than key, and #361, Android's
     window query. The pin stays.
-  - **Mirrored ahead of the pin** (ADR 2026-11.pxma, the paired change `leaver-group-edits`, knit-next #363 and
-    knit-ios #62): a member who left changes neither a group's name nor its photo until a frame of their own brings
-    them back. It mirrors knit-next ADR 2026-11.zpdc on the unmerged branch `fix/leaver-group-edits` at `4a8e3618a`
-    (on `0f5437476`): `reconcileGroup`'s `senderCurrent = senderId in roster` (`InboundPipeline.kt:3915`) gates the
-    incoming name, and `groupPhotoDecision(…, senderCurrent)` (`:4225-4258`) reads the photo and its clock as absent.
-    Here it is `GroupRoster.reconcile`'s `current`. No vector, wire field, capability bit or schema moves. The
-    follow-ups are knit-next #364 and #365 (knit-ios #63 and #64). The pin stays.
+  - **Mirrored ahead of the pin, merged** (ADR 2026-11.pxma, the paired change `leaver-group-edits`, knit-next #363
+    and knit-ios #62): a member who left changes neither a group's name nor its photo until a frame of their own
+    brings them back. It mirrors knit-next ADR 2026-11.zpdc as merged on knit-next's local `main` at `4a8e3618a`, one
+    commit fast-forwarded from `0f5437476` and unchanged from the branch `fix/leaver-group-edits`: `reconcileGroup`'s
+    `senderCurrent = senderId in roster` (`InboundPipeline.kt:3915`) gates the incoming name, and
+    `groupPhotoDecision(…, senderCurrent)` (`:4225-4258`) reads the photo and its clock as absent. Here it is
+    `GroupRoster.reconcile`'s `current`. No vector, wire field, capability bit or schema moves. The follow-ups are
+    knit-next #364 and #365 (knit-ios #63 and #64). The pin stays.
 - The `.agents/context/` files in this repo (`wire-format.md`, `ble-transport.md`, `crypto.md`,
   `custody.md`) were read at `02051b64`, and what moved was checked again at each pin since, last at `f018bc8ce`.
   Moving the pin means re-reading the files below and updating those four, in the same change, then running
