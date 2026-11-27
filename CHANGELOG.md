@@ -9,7 +9,7 @@ product:
   platforms: [ios]
   category: Communication
 document:
-  updated: 2026-11-22T00:00:00Z
+  updated: 2026-11-26T00:00:00Z
   coverage: complete
   canonical: https://github.com/getknit/knit-ios/blob/main/CHANGELOG.md
   locale: en
@@ -18,6 +18,11 @@ document:
 # Knit for iOS changelog
 
 ## Unreleased
+
+## 1.1.0 — 2026-11-26
+
+> Voice messages now work in direct messages and groups, and a group can have a photo. Your iPhone sends far
+> less repeat traffic, and a phone you pass for only a few seconds still gets its messages.
 
 ### Added
 
