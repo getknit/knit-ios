@@ -149,18 +149,23 @@ import Testing
         #expect(fixture.engine.ratchet.floors(for: alice.nodeId).undecryptableIds == 0)
     }
 
-    @Test func aCountedFailureLetsOneCopyOfItsIdPastTheRouter() throws {
+    /// A counted failure reopens its id under a guard (knit-next `bfdbad276`): the sender's own signed copies are let past the
+    /// router, each signature three times a window, and none of them counts or marks the id.
+    @Test func aCountedFailureGuardsItsIdForThreeTriesOfOneSignature() throws {
         let (fixture, android) = try rig()
         let prekey = try fixture.ourPrekey()
         let id = frameIdOf("orphan")
         let orphan = try android.dm(MessageContent(body: "lost"), to: me, prekey: prekey, id: id, sentAt: now) { envelope in
             envelope.ratchet = envelope.ratchet?.steady
         }
-        // The copy our reset's answer re-seals under the same id comes in once inside the window, and only once.
-        for _ in 0..<3 {
+        for _ in 0..<5 {
             fixture.deliver(orphan, from: android)
         }
-        #expect(fixture.engine.dropped[.ratchetNoSession] == 2)
+        #expect(fixture.engine.dropped[.ratchetNoSession] == 4, "the copy that armed the guard, then three tries")
+        let counts = fixture.engine.routerCounters
+        #expect(counts.reopenGuardsArmed == 1 && counts.guardedDelivered == 3 && counts.reopenedSpent == 1)
+        #expect(fixture.engine.ratchet.floors(for: alice.nodeId).undecryptableIds == 1, "a guarded copy counts nothing")
+        #expect(!fixture.engine.router.marks(id, now: fixture.clock.monotonicMilliseconds()) && counts.deduplicated == 0)
         let bad = frameIdOf("bad")
         let malformed = try android.dm(MessageContent(body: "bad"), to: me, prekey: prekey, id: bad, sentAt: now) { $0.ratchet?.pe = -1 }
         fixture.deliver(malformed, from: android)

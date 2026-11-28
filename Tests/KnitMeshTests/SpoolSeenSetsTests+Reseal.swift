@@ -9,10 +9,10 @@ import Testing
 /// The honest path behind ``SpoolSeenSetsTests/aStaleCopyFromTheRetiringScopeCountsNothingAndTheSecondPassLands(servedAfter:)``
 /// (spool.md, "Before P7"): Bob's radio failures seal his reset and Alice adopts it, but her custody keeps X's first bytes,
 /// so once the fresh root's scope exists her heal pushes her custodied X into it, a live `event` to Bob. However late the
-/// push, the reset or the reopen's memo, the copy that fails leaves no mark (ADR 2026-11.adrq, P7 prep), and the second
-/// pass lands X. Bob's own push into the fresh scope is held, every push refused for proof of work until Alice joins, as a
-/// spool that already listed his copy would leave Alice nothing to push. In the lab Alice's original and Bob's stale copy
-/// are different seals, so the cheap path never settles Alice's copy: it is opened once and fails.
+/// push or the reset, the copy that fails leaves no mark (X's reopen guard, knit-next `bfdbad276`), and the second pass lands X.
+/// Bob's own push into the fresh scope is held, every push refused for proof of work until Alice joins, as a spool that
+/// already listed his copy would leave Alice nothing to push. In the lab Alice's original and Bob's stale copy
+/// are different seals, so custody's bytes never settle Alice's copy: it is opened on a try under X's guard and fails.
 extension SpoolSeenSetsTests {
     /// What ``healPushAfterReset(_:)`` varies beyond the reset's timing.
     private struct HealPush {
@@ -25,8 +25,8 @@ extension SpoolSeenSetsTests {
         var beforePush: ((SpoolLab) -> Void)?
     }
 
-    /// Runs the honest path as `push` says, and answers how Bob's router admitted Alice's copy of X: through the reopen's
-    /// cheap path, or as a first sight.
+    /// Runs the honest path as `push` says, and answers how Bob's router admitted Alice's copy of X: under X's reopen
+    /// guard, or as a first sight.
     @discardableResult
     private static func healPushAfterReset(_ push: HealPush) throws -> (reopened: Int, admitted: Int) {
         let lab = try SpoolEngineLabTests.greeted()
@@ -95,12 +95,12 @@ extension SpoolSeenSetsTests {
         #expect(lab.radio.sessionsAgree(0, 1))
     }
 
-    /// Ten seconds and two minutes after the adoption, inside the reopen's window, and ten and a half minutes after, past
-    /// it, where a mark would once have outlived the second pass and X never landed.
+    /// Ten seconds and two minutes after the adoption, inside the radios' window, and ten and a half minutes after, past it,
+    /// where a mark would once have outlived the second pass and X never landed. X's guard outlasts all three.
     @Test(arguments: [10_000, 2 * SpoolEngineLabTests.minute, 630_000])
     func aHealPushOfTheOriginalAfterAResetMarksNothingAndTheSecondPassLands(pushedAfter delay: Int64) throws {
         let admitted = try Self.healPushAfterReset(HealPush(delay: delay))
-        #expect(admitted.reopened == (delay < SeenSet.defaultWindowMilliseconds ? 1 : 0), "the cheap path while the reopen holds")
+        #expect(admitted.reopened == 1, "X's guard outlasts the radios' window, so every push meets it")
     }
 
     /// The reset reaches Alice fifteen minutes after Bob's failures, long past the reopen's window, and her heal pushes ten
@@ -121,9 +121,10 @@ extension SpoolSeenSetsTests {
         try Self.healPushAfterReset(HealPush(delay: 2 * SpoolEngineLabTests.minute, evicted: true))
     }
 
-    /// Three hundred other reopens follow X's, more than the reopen memo keeps, before Alice's heal pushes ten seconds after
-    /// the adoption, driven through Bob's router. The cheap path is gone, and the copy that fails still leaves no mark.
-    @Test func aFlushedReopenMemoStillLandsX() throws {
+    /// Three hundred other guards follow X's, from another sender, more than the old reopen memo kept (256), before Alice's
+    /// heal pushes ten seconds after the adoption, driven through Bob's router. The guard table keeps 1,024 and makes room
+    /// from the sender holding the most (``ReopenGuards``), so X's guard stands, and the copy that fails leaves no mark.
+    @Test func aRunOfOtherReopensLeavesXsGuardStanding() throws {
         let admitted = try Self.healPushAfterReset(
             HealPush(delay: 10_000) { lab in
                 let node = lab[1]
@@ -131,11 +132,11 @@ extension SpoolSeenSetsTests {
                 for index in 0..<300 {
                     let id = frameIdOf("flush \(index)")
                     node.engine.router.markOwn(id, now: now)
-                    _ = node.engine.router.reopen(id, now: now)
+                    _ = node.engine.router.reopen(id, sender: "a sender of its own", now: now)
                 }
             }
         )
-        #expect(admitted.admitted == 1 && admitted.reopened == 0, "X's reopen was flushed, so its copy is a first sight")
+        #expect(admitted.admitted == 0 && admitted.reopened == 1, "X's copy met its guard")
     }
 
     /// Alice's custody lost X before her re-seal, so the re-seal is what it carries and her heal pushes; Bob's custody holds
@@ -170,10 +171,12 @@ extension SpoolSeenSetsTests {
         #expect(lab.radio.sessionsAgree(0, 1))
     }
 
-    /// The accepted limit (spool.md, "Accepted limit, a spool's first sight"): X never reaches Bob by radio, so his custody
-    /// does not hold it and no reopen of it is live. Bob's reset makes Alice re-seal X, pass 1 held; the retiring scope
-    /// serves X's old seal two minutes before pass 2, a first sight that keeps its mark, and pass 2 is deduplicated.
-    @Test func aFirstSightOfXsOldSealBeforeTheSecondPassKeepsItsMark() throws {
+    /// What was the accepted limit (spool.md, "Accepted limit, a spool's first sight"), closed by the reopen guard (knit-next
+    /// `bfdbad276`): X never reaches Bob by radio, so his custody does not hold it and no guard of it is live. Bob's reset makes
+    /// Alice re-seal X, pass 1 held; the retiring scope serves X's old seal two minutes before pass 2, a first sight whose
+    /// failure reopens X under a guard naming Alice, which takes the spool's mark back. Pass 2 meets the guard, opens on a
+    /// try, and lands X.
+    @Test func aFirstSightOfXsOldSealBeforeTheSecondPassLeavesNoMarkAndPass2Lands() throws {
         let lab = try SpoolEngineLabTests.greeted()
         SpoolEngineLabTests.online(lab, [1])
         let (aliceNode, bobNode) = (lab[0], lab[1])
@@ -186,10 +189,13 @@ extension SpoolSeenSetsTests {
         lab.advance(max(0, left.secondPassDue - 2 * Self.minute - aliceNode.clock.monotonicMilliseconds()))
         let kept = lab.scopes(1).first(where: \.retiring)
         let retiring = try #require(kept, "the replaced root's scope, kept retiring")
+        let armed = bobNode.engine.routerCounters.reopenGuardsArmed
         try ForeignSession.serve(left.stale[2], in: retiring, on: lab)
-        #expect(Self.spoolMarks(bobNode, left.stale[2]), "a first sight keeps its mark")
+        #expect(bobNode.engine.routerCounters.reopenGuardsArmed == armed + 1, "the first sight's failure armed X's guard")
+        #expect(!Self.spoolMarks(bobNode, left.stale[2]), "and left no mark")
         lab.advance(max(0, left.secondPassDue + Self.minute - aliceNode.clock.monotonicMilliseconds()))
         let duplicates = bobNode.engine.routerCounters.deduplicated
+        let guarded = bobNode.engine.routerCounters.guardedDelivered
         lab.radio.release(from: 0, to: 1) { items in
             items.filter { item in
                 guard case .frame(let written) = item else {
@@ -199,14 +205,15 @@ extension SpoolSeenSetsTests {
             }
         }
         lab.pump()
-        #expect(bobNode.engine.routerCounters.deduplicated > duplicates, "pass 2 is taken for the spool's copy")
-        withKnownIssue("accepted limit: a first sight's mark deduplicates pass 2 until the paired fix with knit-next") {
-            #expect(bobNode.stores.messages.message(frameX)?.body == "lost 2", "pass 2 lands X")
-        }
+        #expect(bobNode.engine.routerCounters.deduplicated == duplicates, "pass 2 is not taken for the spool's copy")
+        #expect(bobNode.engine.routerCounters.guardedDelivered > guarded, "it met the guard")
+        #expect(bobNode.stores.messages.message(frameX)?.body == "lost 2", "pass 2 lands X")
+        #expect(Self.spoolMarks(bobNode, left.stale[2]), "and its open settled the guard and marked X")
     }
 
-    /// A spool copy whose ratchet unit failed is kept for the replay, and the sweep's replay fails it again outside any door
-    /// turn; a later spool copy of the same id delivers, counted undelivered once, and keeps its mark.
+    /// A spool copy whose ratchet unit failed is kept for the replay, and its id reopened under a guard; the sweep's replay
+    /// fails it again outside any door turn. A later spool copy of the same bytes is custody's own, so it settles unopened
+    /// and leaves the guard standing; the next sweep's replay delivers it, settles the guard and marks the spool's set.
     @Test func aReplayOutsideTheDoorLeavesNoNoteForTheNextCopy() throws {
         let directory = scratchDirectory("spool-replay-note")
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -227,9 +234,13 @@ extension SpoolSeenSetsTests {
         #expect(node.engine.dropped[.storeRefused] == 2, "the sweep's replay failed it again")
         refusing.refusesWrites = false
 
+        #expect(node.engine.routerCounters.reopenGuardsArmed == 1, "a signed first verdict's failed unit armed a guard")
         #expect(node.engine.receiveFromSpool(candidate, relay: relay) == .delivered(keptLive: true))
-        #expect(node.stores.messages.message(frame.envelope.id)?.body == "kept", "the later copy delivered")
-        #expect(node.engine.spoolInbound.counts.undelivered == 1, "and was not read as undelivered")
-        #expect(Self.spoolMarks(node, frame), "so it keeps its mark")
+        #expect(node.stores.messages.message(frame.envelope.id) == nil, "custody's own bytes settle unopened")
+        #expect(node.engine.routerCounters.spoolReopened == 1 && node.engine.spoolInbound.counts.undelivered == 1)
+        node.advance(MeshConfiguration().sweepMilliseconds)
+        #expect(node.stores.messages.message(frame.envelope.id)?.body == "kept", "the replay delivered")
+        #expect(Self.spoolMarks(node, frame), "and its commit marked the spool's set")
+        #expect(node.engine.router.guardedSender(of: frame.envelope.id, now: node.clock.monotonicMilliseconds()) == nil)
     }
 }

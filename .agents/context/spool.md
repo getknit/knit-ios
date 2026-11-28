@@ -18,7 +18,8 @@ or content. Spools never talk to each other, and a phone that dials several sync
 | The client | knit-next `app/src/main/java/app/getknit/knit/mesh/spool/`, `mesh/crypto/scope/` | `0832b8462` |
 | The reference daemon | `~/source/knit-spool` (`protocol/`, `daemon/`, `conformance/`) | `a682524` |
 
-The port's pin stays `f018bc8ce` (`knit-next.md`). Two spool commits sit past it, and §13 is byte-identical at both:
+knit-next rebased its `main` after that read: `0832b8462` survives only on local branches, and `ba4a5f072` on `main`
+holds the same spool code and both docs byte for byte (checked 2026-11-28). The port's pin stays `f018bc8ce` (`knit-next.md`). Two spool commits sit past it, and §13 is byte-identical at both:
 
 - `2c32655bf` re-anchors a scope only over the digest its listing ran against (knit-next #322). This port follows it.
 - `809cc9643` carries DM scope anchors through a restore (knit-next ADR 2026-11.dgj2). This port has no backups and
@@ -145,6 +146,7 @@ The Kotlin suites to port, each with a doc naming the cases left to groups or Kn
 | P5 | `KnitSpoolNet` (the address check, the URLSession adapter), the stub server and the test socket, `check.sh spool` against the daemon | done 2026-11-17 |
 | P6 | the app: the live mesh's factory and start paused, the scene's phases through one stream, the relay list, its Keychain items, the switch and consent, invites, the debug-only settings, the release markers | done 2026-11-17 |
 | P7 | device trials over `public-1` ("What P7 showed"); the lab-relay trials still owed | done 2026-11-18, in part |
+| P8a | the reopen guard, knit-next `bfdbad276` (ADR 2026-11.em74): both re-seal limits closed | done 2026-11-28 |
 
 ### The connection as P3a left it (2026-11-16)
 
@@ -263,21 +265,20 @@ any set. What P4 wires:
   (`MeshEngine.pulledAdmission`). Then custody's carry through `CustodySync.carrying`, which surfaces `.writeFailed`
   (`.notTaken`); delivery with no link (a chat's route is `.spool`, its hop `nil`; a profile as any is); `keptLive` in a
   unit of its own (`.notTaken` on failure). Every custody outcome, refusals included, is `.delivered`.
-- **A spool's mark stands for a copy that delivered, or for this node's first sight of the id.** A DM a spool served
-  whose ratchet open is refused with a typed failure, or left for the replay (`SpoolInbound.noteUndelivered`, read back
-  by the door in the same turn), has the mark its admission made taken back (`Router.reopenPulled`) when custody already
-  held the id before the turn, and is never bridged. A first sight (custody held nothing under the id) keeps its mark, so
-  the radio's copy of the same bytes is a duplicate and counts toward no reset; that mark can deduplicate the re-seal
-  (the accepted limit, a spool's first sight, below). Bound: a stale copy that keeps arriving
-  costs one failed open per copy, which counts no reset evidence on the spool route, within the heal's hourly budget.
-  Counted: `spoolInbound.counts.undelivered`, `status`'s `undelivered`.
-- **The reopen's cheap path.** Inside the radios' window after `Router.reopen` let an id past for a peer's re-seal
-  (`SeenSet.wasReopened`: the last 256 reopens, 10 minutes each), and while neither set marks the id, `Router.admitPulled`
-  answers `.reopened`, counted `spoolReopened`, and marks nothing. The door compares the copy's signed bytes with
-  custody's under that id: equal settles `.delivered(keptLive: true)` unopened; different, or not held, is carried and
-  opened once, unmarked and unbridged until it delivers, and a copy that delivers is marked (`Router.markPulled`) and
-  bridged as a first sight would be. A reopen that lapsed or was pushed out of the 256 removes only this path: the copy
-  is then a first sight, and the rule above takes its mark back.
+- **A spool's mark is the reopen guard's** (ADR 2026-11.em74, P8a). A DM a spool served whose signed ratchet open fails
+  with a reset-triggering typed failure arms a guard naming its sender (`Router.reopen(_:sender:now:)`), exactly as a
+  radio copy does, and the id stays unmarked in both seen sets until a copy of it opens (`Router.settle`, at the commit
+  or the exists-gate's true answer; a spool route marks `spoolSeen`, every other route the radios' set). It still counts
+  toward no reset. A failure that triggers no reset keeps the mark its admission made. Counted:
+  `spoolInbound.counts.undelivered`, `status`'s `undelivered`.
+- **The door under a guard** (`MeshEngine+Spool.swift`'s `.guarded` arm, `pulledUnderGuard`). `Router.admitPulled`
+  answers `.guarded` after the id's shape and before the mark, counted `spoolReopened`. A copy whose signed bytes equal
+  custody's under the id settles `.delivered(keptLive: true)` unopened before any try, and never settles the guard. A copy
+  from another sender (the verified envelope's `senderId`, by bytes), of another shape, or unverified is neither carried
+  nor tried and settles delivered (`reopenedUnverified`). A verified copy from the guarded sender is carried first (a
+  failed write answers `.notTaken` and spends no try), then delivered on a try (`guardedDelivered`), at most 3 per
+  signature per window, or settled delivered once its tries are spent (`reopenedSpent`). No guarded copy is bridged, and
+  none is `.notTaken` but a failed store unit, so the heal never pulls it every round.
 - **A failed unit takes back the mark this turn made** (`Router.reopenPulled`, `SeenSet.forget`), never `reopen`, which is
   once per window: a second failure must not leave an id seen and unheld. An id the router saw before the turn keeps its
   mark. And a `.notTaken` candidate owes its scope a listing (`ScopeState.listOwed`): a live `event` moves no anchor, so
@@ -286,22 +287,17 @@ any set. What P4 wires:
   late, as a flood heard from nobody (`Router.relayPulled`), under one `SpoolBridgeBudget` per engine shared by every relay
   (32 in a burst, one back every two seconds), a token spent only on a frame the router schedules (`Router.relaysPulled`).
   Over it, the frame is kept and custody's digest exchange carries it. Counts: `spoolInbound.counts.bridged`,
-  `.bridgeDeferred`, the router's `spoolAdmitted`, `spoolDeduplicated`, `spoolReopened`, `spoolNonCanonical`,
-  `spoolBridged`. A copy is bridged only once it delivered.
+  `.bridgeDeferred`, the router's `spoolAdmitted`, `spoolDeduplicated`, `spoolReopened` (copies under a guard),
+  `spoolNonCanonical`, `spoolBridged`, and for both doors `reopenGuardsArmed`, `guardedDelivered`, `reopenedUnverified`,
+  `reopenedSpent` and `reopenedUnread`. A copy is bridged only once it delivered.
 - **No reset evidence from a spool** (`.agents/context/crypto.md`, the reset heuristic). A relay's copy of a DM this phone
   already holds is never acknowledged again; a first delivery over the relay is. Accepted limit: a peer's re-sealed copy
   of a DM this phone already holds, reaching it only by a relay, earns no new ✓✓ until a radio copy arrives; it belongs to
   the deferred reset unit.
-- **Accepted limit, a spool's first sight.** When custody here does not hold a DM's id (it never received it, lost it
-  to eviction or expiry, or refused the carry, `CustodyRefusal.aheadOfWindow` for a sender's clock more than 5 minutes
-  fast) and no reopen of it is live, a spool copy that fails to open is a first sight and keeps its mark, and that mark
-  deduplicates the peer's re-seal of the id for the window, at either pass. Pinned by
-  `SpoolSeenSetsTests.aFirstSightOfXsOldSealBeforeTheSecondPassKeepsItsMark` as a known issue. It closes with the next
-  limit, in the same paired fix (`.agents/memory/roadmap.md`).
-- **Accepted limit, the radio's own reopen.** When custody here lost a DM that failed to open by radio and was reopened,
-  the peer's custody re-serves it by radio at the next digest; that copy is admitted as new, fails, and takes a radio mark,
-  and `SeenSet.reopen` lets one copy past per window, so the mark deduplicates the peer's second re-seal pass. Kotlin's one
-  seen set does the same. It is left for a fix paired with knit-next.
+- **Closed in P8a, the two re-seal limits** (ADR 2026-11.em74): a spool's first sight and the radio's own reopen. Both
+  were one shape, a copy that failed taking the mark the peer's re-seal then met; the reopen guard keeps the id unmarked
+  until a copy opens, on both doors, as knit-next has since `bfdbad276`. The bytes memo the roadmap sketched was the
+  alternative knit-next turned down and is not built. `SpoolSeenSetsTests+Reseal`'s first-sight case now passes.
 - **The table's inputs** (`Spool/MeshEngine+SpoolTable.swift`): `dmScopes`, `DirectContacts.candidates`, the blocked ids
   (the device-tag blocks resolved over every pinned peer) and our own activity (our send time, a peer's arrival here,
   from the thread heads) are each read in a unit of their own; any `nil` keeps the table and keeps it dirty. It is read

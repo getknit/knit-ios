@@ -130,11 +130,12 @@ import Testing
         let answer5 = router.admitPulled(envelope: pulled.envelope, now: 3)
 
         #expect(answer5 == .new)
-        let reopened = router.reopen(pulled.envelope.id, now: 4)
+        let reopened = router.reopen(pulled.envelope.id, sender: peer.nodeId.string, now: 4)
         #expect(reopened, "a reopen finds the id in the spool's set")
         let answer6 = router.admit(InboundFrame(wire: pulled.wire, envelope: pulled.envelope, from: peer.nodeId), now: 5)
 
-        #expect(answer6 == .new)
+        #expect(answer6 == .guarded, "and neither door marks it")
+        #expect(router.spoolSeenCount == 0)
     }
 
     @Test func aSpoolBacklogNeverEvictsARadioId() throws {

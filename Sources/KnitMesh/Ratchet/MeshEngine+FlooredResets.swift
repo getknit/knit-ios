@@ -25,7 +25,8 @@ extension MeshEngine {
             source: open.route.source,
             initEph: eph,
             generation: open.generation,
-            mayBeEvidence: open.route.mayBeEvidence && open.route.origin == .firstVerdict
+            // A copy the router delivered under a reopen guard is no evidence, and nor is its reset when the floor ends.
+            mayBeEvidence: open.route.mayBeEvidence && open.route.origin == .firstVerdict && !open.route.guarded
         )
         switch flooredResets.hold(held, for: sender) {
         case .held:

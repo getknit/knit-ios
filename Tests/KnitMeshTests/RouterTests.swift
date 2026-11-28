@@ -221,13 +221,14 @@ import Testing
         #expect(router.fireDue(now: 100, neighbors: [bob, carol]).isEmpty)
     }
 
-    @Test func reopenLetsOneMoreCopyIn() {
+    @Test func aReopenedIdIsMetByItsGuardAndMarkedByNeitherDoor() {
         var router = Router()
         _ = router.admit(inbound(frame(frameIdOf("m1")), from: bob), now: 0)
-        let reopened = router.reopen(frameIdOf("m1"), now: 1)
+        let reopened = router.reopen(frameIdOf("m1"), sender: "alice", now: 1)
         let again = router.admit(inbound(frame(frameIdOf("m1")), from: bob), now: 2)
         #expect(reopened)
-        #expect(again == .new)
+        #expect(again == .guarded, "the door decides it, unmarked")
+        #expect(!router.marks(frameIdOf("m1"), now: 2) && router.counters.admitted == 1 && router.counters.reopenGuardsArmed == 1)
     }
 
     @Test func aFrameWhoseIdIsNotCanonicalIsRefusedBeforeTheMeterAndTheSeenSet() {

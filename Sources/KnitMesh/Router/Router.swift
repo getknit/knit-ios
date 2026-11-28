@@ -54,9 +54,11 @@ public struct Router: Sendable {
         /// Android refuses it at the same point (`MeshRouter.kt:96` at knit-next `a81f2050`, knit-next ADR 2026-10.9qr4),
         /// so a copy this port kept would be re-served to every Android neighbour at every exchange.
         case nonCanonical
-        /// A spool's copy of an id the radios' set let past for a re-seal inside its window (``admitPulled(envelope:now:)``):
-        /// marked in neither set. The radios' door never answers it.
-        case reopened
+        /// An id under a reopen guard (``ReopenGuards``), met ahead of the meter and the mark on either door
+        /// (`MeshRouter.kt:135-138` at knit-next `main`, `bfdbad276`): never metered, marked, relayed or counted as an overhear.
+        /// The door delivers it only once its sender is the guard's, its signature verifies, and ``takeGuarded(_:_:now:)``
+        /// lets that signature through; anything else is dropped unmarked.
+        case guarded
     }
 
     /// What the router has done, for diagnostics and tests.
@@ -79,13 +81,23 @@ public struct Router: Sendable {
         public var spoolAdmitted = 0
         /// Frames a spool served that were already seen, counted apart from ``deduplicated``.
         public var spoolDeduplicated = 0
-        /// Frames a spool served under an id the radios' set let past for a re-seal inside its window, answered as
-        /// duplicates and marked in neither set (``Router/admitPulled(envelope:now:)``).
+        /// Frames a spool served under an id a reopen guard holds (``Admission/guarded``), counted apart from the guarded
+        /// verdicts below, which both doors share.
         public var spoolReopened = 0
         /// Frames a spool served with an id not of their type's shape, counted apart from ``nonCanonical``.
         public var spoolNonCanonical = 0
         /// Spool frames scheduled onto the radios (the bridge), counted apart from the relays they become.
         public var spoolBridged = 0
+        /// Reopen guards armed (``reopen(_:sender:now:)`` answered `true`).
+        public var reopenGuardsArmed = 0
+        /// Copies under a guard delivered on a try (Kotlin's `framesReopenedDelivered`), by either door.
+        public var guardedDelivered = 0
+        /// Copies under a guard dropped as not the guarded sender's verified DM to us (`REOPENED_UNVERIFIED`).
+        public var reopenedUnverified = 0
+        /// Copies under a guard dropped because their signature's tries were spent (`REOPENED_SPENT`).
+        public var reopenedSpent = 0
+        /// Copies under a guard dropped because the store could not read the sender's key: this port's fail-closed reason.
+        public var reopenedUnread = 0
     }
 
     private struct PendingRelay: Sendable {
@@ -107,6 +119,8 @@ public struct Router: Sendable {
     /// never evicts an id the radios brought. Both doors check both sets, so a radio copy of a pulled frame is a duplicate,
     /// and a pulled copy of a radio frame.
     private var spoolSeen = SeenSet()
+    /// The reopen guards, one table for both sets: a reopen takes the id out of each, and neither door marks a guarded id.
+    private var reopenGuards: ReopenGuards
     private var budget: IngressBudget<NodeId>
     private var pending: [ExactKey: PendingRelay] = [:]
     private var nextSequence = 0
@@ -115,10 +129,12 @@ public struct Router: Sendable {
     public init(
         configuration: Configuration = Configuration(),
         seen: SeenSet = SeenSet(),
+        guards: ReopenGuards = ReopenGuards(),
         budget: IngressBudget<NodeId> = IngressBudget()
     ) {
         self.configuration = configuration
         self.seen = seen
+        self.reopenGuards = guards
         self.budget = budget
     }
 
@@ -127,6 +143,19 @@ public struct Router: Sendable {
 
     /// The frame ids in the spool's own ``SeenSet``.
     public var spoolSeenCount: Int { spoolSeen.count }
+
+    /// The entries in the reopen guards' table, settled and lapsed ones included.
+    public var reopenGuardCount: Int { reopenGuards.count }
+
+    /// Whether either set holds `id` inside its window, which is what each door's dedup reads.
+    public func marks(_ id: String, now: Int64) -> Bool {
+        seen.contains(id, now: now) || spoolSeen.contains(id, now: now)
+    }
+
+    /// The sender of the live reopen guard on `id`, by its bytes, or `nil` (``ReopenGuards/sender(guarding:now:)``).
+    public func guardedSender(of id: String, now: Int64) -> ExactKey? {
+        reopenGuards.sender(guarding: id, now: now)
+    }
 
     /// Relays waiting out their jitter.
     public var pendingRelayCount: Int { pending.count }
@@ -142,13 +171,18 @@ public struct Router: Sendable {
     ///
     /// Before both, the id's shape (`MeshRouter.handleInbound`, `MeshRouter.kt:96` at knit-next `a81f2050`): a twin
     /// under `"\u{FEFF}" + X` is neither marked seen, so the real `X` after it is still new, nor metered, so it costs the
-    /// link no token an honest post would need, nor counted as overheard toward cancelling a relay.
+    /// link no token an honest post would need, nor counted as overheard toward cancelling a relay. Then the reopen guard
+    /// (`MeshRouter.kt:135-138` at knit-next `main`): a guarded id is ``Admission/guarded``, unmetered, unmarked and no
+    /// overhear, so a pending relay of it is never cancelled by a copy the guard drops.
     public mutating func admit(_ frame: InboundFrame, now: Int64) -> Admission {
         guard FrameId.admits(frame.envelope) else {
             counters.nonCanonical += 1
             return .nonCanonical
         }
         let id = frame.envelope.id
+        if reopenGuards.sender(guarding: id, now: now) != nil {
+            return .guarded
+        }
         let pulled = spoolSeen.contains(id, now: now)
         if !pulled, !seen.contains(id, now: now), IngressBudget<NodeId>.meters(frame.envelope), !budget.admit(link: frame.from, now: now) {
             counters.refused += 1
@@ -169,22 +203,19 @@ public struct Router: Sendable {
     /// knit-next `0832b8462`). The heal loop's hourly budget bounds what a spool can bring. The id goes into the spool's own
     /// set, never the radios' (P4b1), and an id either set holds is a duplicate.
     ///
-    /// An id the radios' set let past for a peer's re-seal (``reopen(_:now:)``) inside its window is ``Admission/reopened``,
-    /// counted as ``Counters/spoolReopened`` and marked in neither set: the door settles a copy whose bytes custody holds
-    /// and opens any other once, and only a copy that delivers is marked (``markPulled(_:now:)``). It is the cheap path
-    /// alone: the door also takes back the mark of a copy that did not deliver (``reopenPulled(_:)``), so a flushed or
-    /// lapsed reopen costs one failed open. Kotlin keeps one seen set, where a relay's copy after the reopen takes the mark
-    /// (`MeshRouter.kt:130` at knit-next `0832b8462`); this port marks only what delivered (ADR 2026-11.adrq, P7 prep).
+    /// An id under a reopen guard is ``Admission/guarded``, counted as ``Counters/spoolReopened`` and marked in neither set:
+    /// the spool's door goes through the same guard as the radios' (`ScopeSync.kt:3389` at knit-next `main` hands a pull to
+    /// `MeshRouter.handleInbound`). Only a settle marks it (``settle(_:sender:spool:now:)``).
     public mutating func admitPulled(envelope: RelayEnvelope, now: Int64) -> Admission {
         guard FrameId.admits(envelope) else {
             counters.spoolNonCanonical += 1
             return .nonCanonical
         }
-        let heard = seen.contains(envelope.id, now: now) || spoolSeen.contains(envelope.id, now: now)
-        if !heard, seen.wasReopened(envelope.id, now: now) {
+        if reopenGuards.sender(guarding: envelope.id, now: now) != nil {
             counters.spoolReopened += 1
-            return .reopened
+            return .guarded
         }
+        let heard = marks(envelope.id, now: now)
         guard !heard, spoolSeen.insert(envelope.id, now: now) else {
             counters.spoolDeduplicated += 1
             return .duplicate
@@ -232,6 +263,10 @@ public struct Router: Sendable {
     /// Marks a frame this node originated as seen, so its echo is neither delivered nor relayed. The caller
     /// writes it, at once and to everyone it goes to.
     public mutating func markOwn(_ id: String, now: Int64) {
+        // A guarded id is marked by a settle alone (Kotlin's `add`, `SeenSet.kt:26-36` at knit-next `main`).
+        guard reopenGuards.sender(guarding: id, now: now) == nil else {
+            return
+        }
         _ = seen.insert(id, now: now)
     }
 
@@ -265,26 +300,69 @@ public struct Router: Sendable {
 
     /// Takes back the seen mark ``admitPulled(envelope:now:)`` just made for `id`, when the spool's door could not take the
     /// frame (a store unit failed): the next round's copy is new again, however many times the store fails, so a frame is
-    /// never left seen and unheld (ADR 2026-11.adrq, P4a). Also when the copy's ratchet open delivered nothing and custody
-    /// already held the id (P7 prep). Only after an admission that answered ``Admission/new``.
+    /// never left seen and unheld (ADR 2026-11.adrq, P4a). Only after an admission that answered ``Admission/new``. A
+    /// failed open is no reason: a reset-triggering one arms a reopen guard (``reopen(_:sender:now:)``), and any other
+    /// leaves the mark, as a radio copy's would.
     mutating func reopenPulled(_ id: String) {
         spoolSeen.forget(id)
     }
 
-    /// Marks `id` in the spool's set, for a copy ``admitPulled(envelope:now:)`` answered ``Admission/reopened`` that has
-    /// since delivered: from then on it is an ordinary delivered copy.
-    mutating func markPulled(_ id: String, now: Int64) {
-        _ = spoolSeen.insert(id, now: now)
+    /// Lets the re-seal of `id` from `sender` back in (`MeshRouter.reopen`, `SeenSet.reopen`, `SeenSet.kt:59-74` at knit-next
+    /// `main`), for a sealed DM to us this node took and could not open: the sender answers our reset with a fresh seal under
+    /// the same id (ADR 2026-10.dmgw), which can land seconds after the copy that failed. Only when either set holds the id
+    /// inside its window, and once per id per window judged from the last reopen: the id leaves both sets, since both doors
+    /// read both, and a guard naming `sender` keeps it unmarked until a copy of it opens (``settle(_:sender:spool:now:)``) or
+    /// the guard lapses (``ReopenGuards/guardMilliseconds``). Answers whether the id was reopened.
+    public mutating func reopen(_ id: String, sender: String, now: Int64) -> Bool {
+        guard marks(id, now: now), reopenGuards.reopen(id, sender: sender, now: now) else {
+            return false
+        }
+        seen.forget(id)
+        spoolSeen.forget(id)
+        counters.reopenGuardsArmed += 1
+        return true
     }
 
-    /// Lets one more copy of `id` in inside its window (``SeenSet/reopen(_:now:)``), from whichever set holds it, since both
-    /// doors read both sets: a DM a relay served first and the radio then brings re-sealed would otherwise stay a duplicate
-    /// of the spool's mark. Each set keeps its own once-per-window memory, so an id is reopened at most once per set per
-    /// window, twice at most when both sets hold it.
-    public mutating func reopen(_ id: String, now: Int64) -> Bool {
-        let radio = seen.reopen(id, now: now)
-        let pulled = spoolSeen.reopen(id, now: now)
-        return radio || pulled
+    /// Whether a live guard on `id` names `sender`, by bytes: the doors check it before they read any store, so a copy
+    /// claiming someone else costs no key read.
+    public func guards(_ id: String, sender: String, now: Int64) -> Bool {
+        reopenGuards.guards(id, sender: sender, now: now)
+    }
+
+    /// Counts a door's verdict on a copy of guarded `id`, and for a verified one spends a try on its signature
+    /// (``ReopenGuards/spendTry(_:signature:now:)``): answers whether the door may deliver it. Never marks the id and never
+    /// schedules a relay: no neighbour needs our copy of a DM to us.
+    public mutating func takeGuarded(_ id: String, _ check: GuardedCheck, now: Int64) -> Bool {
+        switch check {
+        case .unverified:
+            counters.reopenedUnverified += 1
+            return false
+        case .unread:
+            counters.reopenedUnread += 1
+            return false
+        case .verified(let signature):
+            guard reopenGuards.spendTry(id, signature: signature, now: now) else {
+                counters.reopenedSpent += 1
+                return false
+            }
+            counters.guardedDelivered += 1
+            return true
+        }
+    }
+
+    /// A copy of `id` from `sender` opened (`MeshRouter.settle`, `SeenSet.settle`, `SeenSet.kt:137-146` at knit-next
+    /// `main`): a live guard naming `sender` ends and the id is marked, in the spool's set for a copy a spool served and the
+    /// radios' for every other route, so later copies dedup as any id's do. A no-op for an id with no live guard, and for a
+    /// guard another sender's frame set.
+    public mutating func settle(_ id: String, sender: String, spool: Bool, now: Int64) {
+        guard reopenGuards.settle(id, sender: sender, now: now) else {
+            return
+        }
+        if spool {
+            spoolSeen.mark(id, now: now)
+        } else {
+            seen.mark(id, now: now)
+        }
     }
 
     /// A duplicate of `id` arrived from `neighbor`. Only a second *distinct* neighbour is evidence that someone

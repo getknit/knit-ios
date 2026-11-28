@@ -663,6 +663,12 @@ Kotlin wins.
     `groupPhotoDecision(…, senderCurrent)` (`:4225-4258`) reads the photo and its clock as absent. Here it is
     `GroupRoster.reconcile`'s `current`. No vector, wire field, capability bit or schema moves. The follow-ups are
     knit-next #364 and #365 (knit-ios #63 and #64). The pin stays.
+  - **Mirrored ahead of the pin, after `f018bc8ce`** (ADR 2026-11.em74): the reopen guard, knit-next ADR 2026-10.dmgw's
+    2026-11-18 amendment (still marked Draft there) as `bfdbad276` shipped it on `main`, read at `989abec66`:
+    `SeenSet.kt`'s guard and its numbers, `MeshRouter.handleGuarded`, `InboundPipeline.signedBySender` and
+    `settleOpened`'s sites, and `onRatchetFailure`'s reopen. Node-local: no wire, vector, capability or schema change,
+    and Android needed nothing from this port. Two differences are this port's own, both in em74: a spool copy whose
+    bytes custody already holds settles unopened, and the floored reset's backlog arms no guard. The pin stays.
 - The `.agents/context/` files in this repo (`wire-format.md`, `ble-transport.md`, `crypto.md`,
   `custody.md`) were read at `02051b64`, and what moved was checked again at each pin since, last at `f018bc8ce`.
   Moving the pin means re-reading the files below and updating those four, in the same change, then running

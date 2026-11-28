@@ -114,6 +114,10 @@ extension MeshEngine {
     /// 2026-10.5sk9's P5e limits, ADR 2026-10.wcex).
     private func committed(_ arrival: RatchetArrival, _ open: DirectOpen, answering: Bool, anchored: [UInt8]?) {
         let (envelope, sender, route) = (open.envelope, open.sender, open.route)
+        // The id opened: a reopen guard naming its sender ends, and the id is marked, before anything else can bring a copy
+        // (`settleOpened`, `InboundPipeline.kt:1988`, `:2095`, `:2121-2124` at knit-next `main`). Here, where every committed
+        // DM ratchet open passes, whatever its route: a link, a spool, the sweep's replay, the start's, a floored re-open.
+        settleGuard(envelope.id, sender: sender, route: route)
         // Any copy of this id that commits ends the copy a failed unit kept, whatever its origin: a ctl frame has no row for
         // the sweep to find, and opened again past an era change it would apply a second time.
         ratchetReplay.forget(envelope.id)
@@ -178,33 +182,61 @@ extension MeshEngine {
     /// A typed failure of `open`'s frame, counted, and fed to the reset heuristic when it is evidence. A reset our floor
     /// refused is never evidence: it is held, inside this failure, for the re-open once the floor ends (knit-next ADR
     /// 2026-11.sfms, `onRatchetFailure`, `InboundPipeline.kt:2839-2842` at `f018bc8ce`).
+    ///
+    /// A signed failure that would trigger a reset reopens its id under a guard first (``reopenGuarded(_:)``), on every
+    /// route, a spool's included, and ahead of every gate the heuristic adds (the floored reset's `explains`, the era gate
+    /// and the retired-base gate inside ``RatchetSessions/noteUndecryptable(from:frameId:sentAt:now:epochGoneBase:)``): a
+    /// stale copy that fails after its id's guard lapsed arms it again, as Kotlin's `reopenFrame` runs before
+    /// `maybeRequestReset` (`InboundPipeline.kt:3201-3210` at knit-next `main`). Only then the count, where it counts today.
     private func refusedOpen(_ open: DirectOpen, failure: RatchetEngine.OpenOutcome.Failed) {
         refused(open.envelope, failure, header: open.header)
         noteSpoolUndelivered(open.envelope, route: open.route)
         if failure == .resetFloored {
             holdFlooredReset(open)
-        } else if RatchetInbound.countsTowardReset(failure, route: open.route) {
+            return
+        }
+        if RatchetInbound.reopensOnFailure(failure, route: open.route) {
+            reopenGuarded(open)
+        }
+        if RatchetInbound.countsTowardReset(failure, route: open.route) {
             unreadable(open, epochGoneBase: failure == .epochGone ? open.header.pe : nil)
         }
+    }
+
+    /// Lets `open`'s id past the router again under a guard naming its sender (``Router/reopen(_:sender:now:)``): a reset of
+    /// ours makes the sender seal this very frame again under the same id, which the router would take for the copy custody
+    /// just served us, for ten minutes (`:1819-1824`). The guard keeps the id unmarked until a copy of it opens, so a stale
+    /// copy landing between the reset's two passes cannot take the mark the second pass needs (knit-next `bfdbad276`). This opens
+    /// our gate only: a relay between us that saw the id in its window drops that seal, which is why the sender seals it once
+    /// more after the window (`resealRecentDirectMessages`, knit-next ADR 2026-10.dmgw).
+    private func reopenGuarded(_ open: DirectOpen) {
+        _ = router.reopen(open.envelope.id, sender: open.sender.string, now: clock.monotonicMilliseconds())
     }
 
     /// `open`'s signed frame, whose init a session of ours anchored before a reinstall, refused with `failure`
     /// (ADR 2026-10.wcex). It proves the peer holds a session we lost, so when `resetsAtOnce` says the session held calls
     /// for it (``RatchetResetPolicy/resetsOnAnsweredInit(_:)``) our flagged reset goes now, through the reset's ordinary
-    /// path, its plan and its floors (``sendSessionReset(to:now:cause:)``), and the frame is let past the router once for
-    /// the peer's re-seal of it, as a counted failure is. Otherwise, or if that reset declines, it counts toward the
+    /// path, its plan and its floors (``sendSessionReset(to:now:cause:)``), and its id is reopened under a guard for
+    /// the peer's re-seal of it, as a counted failure's is. Otherwise, or if that reset declines, it counts toward the
     /// heuristic only as `NO_SESSION`, which the engine answers only while no session is held: with one, it is evidence
-    /// about an era we no longer hold. Never at a start's replay, for an unsigned frame, for one a spool served, or for a
-    /// floored reset's backlog, as no failure counts there (ADR 2026-11.adrq, P4a).
+    /// about an era we no longer hold. Never at a start's replay, for an unsigned frame, or for a floored reset's backlog. A
+    /// frame a spool served, or the router delivered under a guard, reopens its id and stops there, as no failure of either
+    /// counts (ADR 2026-11.adrq, P4a).
     private func resolvedStale(_ open: DirectOpen, failure: RatchetEngine.OpenOutcome.Failed, resetsAtOnce: Bool) {
         refused(open.envelope, failure, header: open.header, stale: true)
         noteSpoolUndelivered(open.envelope, route: open.route)
-        guard open.route.signed, open.route.origin == .firstVerdict, !open.route.isSpool, open.route.mayBeEvidence else {
+        guard open.route.signed, open.route.origin == .firstVerdict, open.route.mayBeEvidence else {
             return
         }
-        // Whatever follows, the peer may re-seal this id after a reset of either side's: one copy is let past the router,
-        // as a counted failure's is (``unreadable(_:epochGoneBase:)``).
-        _ = router.reopen(open.envelope.id, now: clock.monotonicMilliseconds())
+        // Whatever follows, the peer may re-seal this id after a reset of either side's: its id is reopened under a guard,
+        // as a counted failure's is (``refusedOpen(_:failure:)``), and only for a failure that would trigger a reset
+        // (`authenticated && reason in RESET_TRIGGERING_DROPS`, `InboundPipeline.kt:3201` at knit-next `main`).
+        if RatchetInbound.reopensOnFailure(failure, route: open.route) {
+            reopenGuarded(open)
+        }
+        guard !open.route.isSpool, !open.route.guarded else {
+            return
+        }
         if resetsAtOnce {
             switch sendSessionReset(to: open.sender, now: open.now, cause: .unreadable) {
             case .sent:
@@ -259,7 +291,7 @@ extension MeshEngine {
     }
 
     /// `open`'s signed frame, whose failure is evidence that the session we hold is broken (`InboundPipeline.kt:1798-1828`):
-    /// let past the router's dedup once, and fed to the reset heuristic, which sends a reset when it fires. `epochGoneBase`
+    /// fed to the reset heuristic, which sends a reset when it fires. `epochGoneBase`
     /// is the header's `pe` for an `EPOCH_GONE`, which the heuristic's retired-base gate reads (knit-next ADR 2026-10.9wvr).
     ///
     /// A frame that carries the init of the reset we hold floored for its sender, at the root generation read before its
@@ -268,12 +300,7 @@ extension MeshEngine {
     /// at `f018bc8ce`, its ADR 2026-11.sfms). The re-open replays it.
     private func unreadable(_ open: DirectOpen, epochGoneBase: Int?) {
         let (envelope, sender, now) = (open.envelope, open.sender, open.now)
-        // A reset of ours makes the sender seal this very frame again under the same id, which the router would take for
-        // the copy custody just served us, for ten minutes: one copy is let through (`:1819-1824`). This opens our gate
-        // only: a relay between us that saw the id in its window drops that seal, which is why the sender seals it once
-        // more after the window (`resealRecentDirectMessages`, knit-next `InboundPipeline.kt:1943-1948` at `4f3cd995`, knit-next
-        // ADR 2026-10.dmgw).
-        _ = router.reopen(envelope.id, now: clock.monotonicMilliseconds())
+        // Its id was reopened before this (``reopenGuarded(_:)``), whatever the gates below decide.
         if explainsByFlooredReset(open) {
             // Kotlin's own line (`InboundPipeline.kt:2965`), new here, so no harness pattern moves.
             log.log(.info, "mesh reset gate: \(envelope.id) from \(sender) rides the reset we hold floored")
@@ -297,16 +324,19 @@ extension MeshEngine {
     /// The copy that failed is kept, with the route it came by, and opened again at the next sweep
     /// (``replayFailedRatchetOpens()``). Custody cannot stand in for it: it keeps the first bytes stored under an id, which
     /// for a peer's re-seal after a reset is the seal that could not open, it never held a copy handed us point to point,
-    /// and it lists what it holds in our digest, so no neighbour serves it again. A first verdict's id is also let past the
-    /// router's dedup once, so a copy a neighbour's back-fill brings before the sweep is not taken for the one already
-    /// seen. A start's replay came out of our own custody and reopens nothing.
+    /// and it lists what it holds in our digest, so no neighbour serves it again. A signed first verdict's id is also
+    /// reopened under a guard naming its sender, so a copy a neighbour's back-fill brings before the sweep is not taken for
+    /// the one already seen; the replay's commit settles it. Never for the unsigned v3 tick, which ``verify(_:)`` admits
+    /// from any pinned sender's id by its shape alone and must arm no guard, nor for the floored reset's backlog, as
+    /// ``RatchetInbound/reopensOnFailure(_:route:)`` has it; a start's replay came out of our own custody and reopens nothing.
     private func failedOpen(_ envelope: RelayEnvelope, route: RatchetInbound.Route) {
         drop(.storeRefused, envelope)
         log.log(.warning, "mesh ratchet frame \(envelope.id) from \(envelope.senderId) left for the replay: a store failed")
         ratchetReplay.keep(envelope, route: route)
         noteSpoolUndelivered(envelope, route: route)
-        if route.origin == .firstVerdict {
-            _ = router.reopen(envelope.id, now: clock.monotonicMilliseconds())
+        // The floored reset's backlog (`mayBeEvidence` false) is no evidence, so it provokes no re-seal a guard could protect.
+        if route.signed, route.origin == .firstVerdict, route.mayBeEvidence {
+            _ = router.reopen(envelope.id, sender: envelope.senderId, now: clock.monotonicMilliseconds())
         }
     }
 }

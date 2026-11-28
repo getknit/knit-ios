@@ -225,6 +225,11 @@ internal enum ControlLines {
             "relayed": .int(Int64(counters.relayed)),
             "suppressed": .int(Int64(counters.suppressed)),
             "handedOn": .int(Int64(counters.handedOn)),
+            "reopenGuardsArmed": .int(Int64(counters.reopenGuardsArmed)),
+            "guardedDelivered": .int(Int64(counters.guardedDelivered)),
+            "reopenedUnverified": .int(Int64(counters.reopenedUnverified)),
+            "reopenedSpent": .int(Int64(counters.reopenedSpent)),
+            "reopenedUnread": .int(Int64(counters.reopenedUnread)),
         ]
     }
 }

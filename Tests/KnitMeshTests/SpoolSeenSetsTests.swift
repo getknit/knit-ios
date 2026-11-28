@@ -98,14 +98,19 @@ struct ForeignSession {
         #expect(Self.counted(node) == 2, "a spool's failure counts nothing")
         #expect(node.resetsSent(to: Self.alice).isEmpty)
 
-        // The same X by radio, inside the seen window.
+        // The same X by radio, inside the seen window, four times. The spool's failure reopened X under a guard (knit-next
+        // `bfdbad276`), so each copy meets it: opened at most three times on its signature, and counted toward no reset.
         lab.advance(5 * Self.minute)
-        let duplicates = node.engine.routerCounters.deduplicated
-        node.deliver(frameX, from: Self.alice)
-        #expect(node.engine.routerCounters.deduplicated == duplicates + 1, "the radio copy is a duplicate of the spool's mark")
-        #expect(Self.aeadFails(node) == aeadPrimed + 1, "X is not opened a second time")
-        #expect(Self.drops(node) == dropsBefore + 1, "nor dropped for any other reason")
-        #expect(Self.counted(node) == 2, "the radio copy counts nothing either")
+        let before = node.engine.routerCounters
+        for _ in 0..<4 {
+            node.deliver(frameX, from: Self.alice)
+        }
+        let after = node.engine.routerCounters
+        #expect(after.deduplicated == before.deduplicated && after.admitted == before.admitted, "each met the guard")
+        #expect(after.guardedDelivered == before.guardedDelivered + 3 && after.reopenedSpent == before.reopenedSpent + 1)
+        #expect(Self.aeadFails(node) == aeadPrimed + 4, "X is opened at most three more times on one signature")
+        #expect(Self.drops(node) == dropsBefore + 4, "and dropped for nothing else")
+        #expect(Self.counted(node) == 2, "the radio copies count nothing either")
         #expect(node.resetsSent(to: Self.alice).isEmpty, "no reset")
 
         // The control: a fresh id from the same session off the link is the third counted failure.
@@ -226,9 +231,9 @@ struct ForeignSession {
 
     /// The relay-replay case (spool.md, "Before P7"): three radio failures seal Bob's reset, and once Alice's answer confirms
     /// it the replaced root's scope, kept retiring, serves the copy of X Bob already failed by radio, `servedAfter` past X's
-    /// failure, before Alice's re-seal of X arrives by radio. Inside the radios' window the reopen is the cheap path: custody
-    /// holds those very bytes, so the copy settles unopened. Past it the copy is opened once and fails, and the door takes
-    /// its mark back. Either way it counts nothing, buys no reset and leaves no mark, so the re-seal lands: the first pass
+    /// failure, before Alice's re-seal of X arrives by radio. X's reopen guard outlasts the radios' window, so the copy meets
+    /// it: custody holds those very bytes, so it settles unopened and leaves the guard standing for the re-seal (knit-next
+    /// `bfdbad276`). It counts nothing, buys no reset and leaves no mark, so the re-seal lands: the first pass
     /// when it comes inside the window, the second pass otherwise. The honest path, where Alice's own heal pushes her
     /// custodied X, is ``aHealPushOfTheOriginalAfterAResetMarksNothingAndTheSecondPassLands(pushedAfter:)``.
     @Test(arguments: [2 * ScopeHeal.healFloorMilliseconds, 2 * SpoolEngineLabTests.minute, 630_000])
@@ -240,7 +245,9 @@ struct ForeignSession {
         let frameX = left.ids[2]
         #expect(left.ids.prefix(2).allSatisfy { bobNode.stores.messages.message($0) != nil }, "the first two landed")
         #expect(lab.radio.sessionsAgree(0, 1), "and confirmed Bob's reset")
-        let inWindow = servedAfter < SeenSet.defaultWindowMilliseconds
+        // The guard X's failure armed outlasts the radios' window (``ReopenGuards/guardMilliseconds``), so every case here
+        // meets it, and custody's very bytes settle unopened.
+        let inGuard = servedAfter < ReopenGuards.guardMilliseconds
         lab.advance(max(0, left.xFailedAt + servedAfter - bobNode.clock.monotonicMilliseconds()))
         let kept = lab.scopes(1).first(where: \.retiring)
         let retiring = try #require(kept, "the replaced root's scope, kept retiring")
@@ -254,12 +261,14 @@ struct ForeignSession {
         #expect(served == 1, "the retiring scope served X's old seal")
         #expect(!Self.spoolMarks(bobNode, left.stale[2]), "and no mark of X remains")
         #expect(bobNode.stores.messages.message(frameX) == nil, "which opens nothing")
-        #expect(Self.aeadFails(bobNode) == aeadBefore + (inWindow ? 0 : 1), "unopened while the reopen holds, else opened once")
+        #expect(Self.aeadFails(bobNode) == aeadBefore + (inGuard ? 0 : 1), "unopened while the guard holds, else opened once")
+        let standing = bobNode.engine.router.guardedSender(of: frameX, now: bobNode.clock.monotonicMilliseconds())
+        #expect(standing == (inGuard ? ExactKey(Self.alice.nodeId.string) : nil), "custody's own bytes settle no guard")
         #expect(Self.counted(bobNode) == counted, "a spool's copy counts nothing")
         #expect(bobNode.resetsSent(to: Self.alice).count == 1, "and seals no second reset")
         #expect(after.spoolBridged == before.spoolBridged, "nor goes onto the radios")
 
-        if inWindow {
+        if inGuard {
             let duplicates = bobNode.engine.routerCounters.deduplicated
             let first = left.firstReseal
             bobNode.engine.receiveAdmitted(InboundFrame(wire: first.wire, envelope: first.envelope, from: Self.alice.nodeId))
@@ -269,9 +278,9 @@ struct ForeignSession {
         Self.secondPassLands(lab, left, after: bobNode.engine.routerCounters.deduplicated, counted: counted)
     }
 
-    /// The retiring scope serves X's failed bytes twice: five minutes after the reset, inside the reopen's window, and again
-    /// 601 s after X's failure, past it. The first settles unopened, the second is opened once, neither leaves a mark, and
-    /// the second pass lands X.
+    /// The retiring scope serves X's failed bytes twice: five minutes after the reset, and again 601 s after X's failure, past
+    /// the radios' window. Both meet X's guard, which outlasts the window (``ReopenGuards/guardMilliseconds``), so both settle
+    /// unopened on custody's very bytes, neither leaves a mark, and the second pass lands X.
     @Test func theRetiringScopeServingXsFailedBytesInsideAndPastTheWindowLeavesNoMark() throws {
         let lab = try SpoolEngineLabTests.greeted()
         SpoolEngineLabTests.online(lab, [1])
@@ -285,7 +294,7 @@ struct ForeignSession {
         let kept = lab.scopes(1).first(where: \.retiring)
         let retiring = try #require(kept, "the replaced root's scope, kept retiring")
         try ForeignSession.serve(stale, in: retiring, on: lab)
-        #expect(bobNode.engine.routerCounters.spoolReopened == 1, "the cheap path")
+        #expect(bobNode.engine.routerCounters.spoolReopened == 1, "custody's own bytes, under the guard")
         #expect(Self.aeadFails(bobNode) == aeadBefore && !Self.spoolMarks(bobNode, stale), "settled unopened, unmarked")
 
         lab.advance(max(0, left.xFailedAt + 601_000 - bobNode.clock.monotonicMilliseconds()))
@@ -296,8 +305,8 @@ struct ForeignSession {
         lab.disconnect(1)
         lab.connect(1)
         try ForeignSession.serve(stale, in: later, on: lab)
-        #expect(Self.aeadFails(bobNode) == aeadBefore + 1, "past the window it is opened once")
-        #expect(!Self.spoolMarks(bobNode, stale), "and its mark taken back")
+        #expect(bobNode.engine.routerCounters.spoolReopened == 2, "past the window, still the guard")
+        #expect(Self.aeadFails(bobNode) == aeadBefore && !Self.spoolMarks(bobNode, stale), "settled unopened, unmarked again")
         Self.secondPassLands(lab, left, after: bobNode.engine.routerCounters.deduplicated, counted: counted)
     }
 }

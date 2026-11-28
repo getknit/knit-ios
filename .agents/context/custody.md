@@ -349,7 +349,7 @@ publish it honestly.
   too (`originateWire`, custody first). A re-seal after a peer's reset flies live and is carried only where custody holds
   no bytes under its id, so custody keeps the first bytes stored under an id here as on Android (`ForwardSync.kt:75`).
   A re-seal reaches only the nodes it meets live whose router has not seen its id within ten minutes. The reopen is
-  the failing peer's alone, a relay that carried the original inside that window drops it, and every custody, the
+  the failing peer's alone (its guard, ADR 2026-11.em74, keeps the id unmarked until a copy opens), a relay that carried the original inside that window drops it, and every custody, the
   peer's included, keeps only the original, as in Kotlin. So the ids still unacked are sealed once more about 11 minutes
   later (phase P7f, knit-next ADR 2026-10.dmgw), which reaches a peer two hops away that the first pass missed
   (`RatchetResealReachTests`); custody still carries only the originals. The unit's one write in memory, a tombstone

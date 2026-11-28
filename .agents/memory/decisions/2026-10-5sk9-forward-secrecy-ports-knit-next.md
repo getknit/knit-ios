@@ -2168,3 +2168,12 @@ trial ran at least twice, first from a scratch driver and then as the script, an
   - The device form of #49: it needs an Android restore, which wipes a Pixel's data. It stays with the two-engine
     trace above.
   - A carrier between the iPhone and the Pixel: the direct runs and the custody check stand in for it.
+
+**Amended 2026-11-28, by ADR 2026-11.em74 (knit-next `bfdbad276`):** "lets one copy of its id past the router's dedup
+(`Router.reopen`)" under Failures, and `SeenSet.reopen` in P7f's second pass, now read as the reopen guard. A signed
+frame's reset-triggering failure arms a guard naming its sender, and the id stays unmarked until a copy of it opens:
+the guarded sender's verified DM to us is delivered up to 3 times per signature per window, never relayed, for 22
+minutes. A stale copy of the original between the two re-seal passes no longer drops the second pass. The reopen runs
+on every route, the spool's included, ahead of the floored-reset, era and retired-base gates, and never for the
+unsigned tick. A guarded copy counts toward no reset, and the floored reset's backlog arms no guard. The commit and the
+exists-gate's true answer settle it. `RatchetResealReachTests+Guard` holds it.

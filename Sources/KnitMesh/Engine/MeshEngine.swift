@@ -302,7 +302,12 @@ public final class MeshEngine {
             // that were still relayed.
             log.log(.debug, "mesh drop \(frame.envelope.type.rawValue) \(frame.envelope.id) from \(frame.envelope.senderId): nonCanonical")
             return
-        case .duplicate, .refused, .reopened:
+        case .guarded:
+            // A reopened id, met ahead of the meter and the mark (knit-next `bfdbad276`): delivered or dropped there, and never
+            // relayed.
+            receiveGuarded(frame, now: now)
+            return
+        case .duplicate, .refused:
             return
         }
         deliver(frame, from: frame.from)

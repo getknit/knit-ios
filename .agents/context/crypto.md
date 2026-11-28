@@ -714,7 +714,10 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
     epoch`). A hole, a `pe` past our newest and `pe = 0` still count, and our own reset zeroes the ack, which turns the
     rule off until the peer seals under the new root. So a reset's re-seal no longer recovers a DM late behind live
     traffic on a cap-retired base, a cost knit-next accepts (its #180).
-  - Each counted frame gets one copy past the router's dedup (`reopen`).
+  - Each signed reset-triggering failure arms the router's reopen guard (`Router.reopen(_:sender:now:)`, ADR
+    2026-11.em74): the id stays unmarked until a copy opens, and the guarded sender's verified DM to us gets 3 tries per
+    signature per window for 22 minutes, never relayed and counted toward no reset. The reopen runs on every route,
+    ahead of the floored-reset, era and retired-base gates; the unsigned tick and the floored backlog arm none.
   - **A frame a spool served is never evidence** (ADR 2026-11.adrq, P4a), until the deferred reset unit: its route
     carries `RatchetInbound.Route.Source.spool`, `countsTowardReset` is false for it, and `resolvedStale` neither resets
     at once nor calls `unreadable()` for it. The source rides `ratchetReplay.keep` and a seed's wait (`PendingGroupKeys`);
@@ -972,7 +975,7 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
   - Everything that is not a store write waits for the unit's commit (`RatchetArrival`): the events, a refused
     reaction's count, a photo's fetch or local copy, and the acknowledgement, sealed since phase P5d toward an author
     who can read it (below).
-  - A typed failure from a signed frame that counts gets one copy past the router (`Router.reopen`) and goes to
+  - A typed failure from a signed frame that counts arms the reopen guard (`Router.reopen`, ADR 2026-11.em74) and goes to
     `noteUndecryptable` outside any unit; when the heuristic fires, the reset goes out as Kotlin's `originate` sends a
     frame, signed once, carried in our own custody and flooded, with no row (`sendSessionReset`).
   - A unit that fails counts `storeRefused`. The copy that failed is kept in memory, with the route it came by, and
@@ -1134,7 +1137,8 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
   - A re-seal after a reset takes the same unit under the message's own id and `sentAt`, from its row, and flies live.
     Custody keeps the first bytes stored under an id, so it is carried only where custody lost the original.
   - A re-seal reaches only the nodes it meets live whose router has not seen its id within ten minutes. The reopen is
-    the failing peer's alone, a relay that carried the original inside that window drops it, and every custody, the
+    the failing peer's alone (a guard since ADR 2026-11.em74, so a stale copy of the original between the passes no
+    longer drops the second), a relay that carried the original inside that window drops it, and every custody, the
     peer's included, keeps only the original, as in Kotlin. So the same ids still unacked are sealed once more about
     11 minutes later (phase P7f, knit-next ADR 2026-10.dmgw), which reaches a peer two hops away that the first pass missed
     (`RatchetResealReachTests`). A peer reachable live at neither pass still misses them.

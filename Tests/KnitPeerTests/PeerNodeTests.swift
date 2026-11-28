@@ -7,6 +7,12 @@ import KnitTestSupport
 import KnitWire
 import Testing
 
+/// The router counts `status` reports, sorted.
+private let routerKeys = [
+    "admitted", "deduplicated", "guardedDelivered", "handedOn", "nonCanonical", "refused", "relayed", "reopenGuardsArmed",
+    "reopenedSpent", "reopenedUnread", "reopenedUnverified", "suppressed",
+]
+
 /// The peer end to end: control lines in, JSON lines out, through a real ``Mesh`` on a scripted radio, with a second
 /// engine signing and sealing the far side's frames.
 @Suite(.timeLimit(.minutes(1))) struct PeerNodeTests {
@@ -69,7 +75,7 @@ import Testing
         #expect(footprint["seen"] as? Int == (before["seen"] as? Int).map { $0 + 1 }, "our own post is marked seen")
         #expect(footprint["channels"] as? Int == 0)
         let router = try #require(status["router"] as? [String: Any])
-        #expect(router.keys.sorted() == ["admitted", "deduplicated", "handedOn", "nonCanonical", "refused", "relayed", "suppressed"])
+        #expect(router.keys.sorted() == routerKeys)
         #expect(router["admitted"] as? Int == 0, "nothing came off a link")
     }
 

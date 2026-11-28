@@ -14,21 +14,21 @@ import Testing
 /// live whose router has not seen its id within ten minutes, and since P7f the same ids still unacked go once more eleven
 /// minutes later, past every such window (`RestoreLabTest`'s relayed-restore scenarios, knit-next #171).
 @Suite struct RatchetResealReachTests {
-    private let iphone = TestPeer(seed: 1)
-    private let peer = TestPeer(seed: 2)
-    private let carrier = TestPeer(seed: 3)
-    private static let minute: Int64 = 60_000
+    let iphone = TestPeer(seed: 1)
+    let peer = TestPeer(seed: 2)
+    let carrier = TestPeer(seed: 3)
+    static let minute: Int64 = 60_000
     /// Custody's day, past which nothing of the greeting is carried.
-    private static let day: Int64 = 24 * 60 * minute
+    static let day: Int64 = 24 * 60 * minute
     /// Longer than any relay's jitter, so a flood crosses a hop in one step.
-    private static let hop: Int64 = 200
+    static let hop: Int64 = 200
 
     /// The line, greeted end to end through the carrier, with the peer then reinstalled a day later while it is linked to
     /// the carrier alone: a fresh database, the Keychain's identity and prekeys kept. The day empties every custody of the
     /// greeting. Since P5d our receipts are sealed and purge nothing, so within the day the carrier would serve the
     /// reinstalled peer the iPhone's opener, which since P7h resets the pair at once (`RatchetAnsweredInitLabTests`, ADR
     /// 2026-10.wcex). The heuristic's reset at the third failure is what this suite measures, so it waits the day out.
-    private func reinstalledLine() throws -> EngineLab {
+    func reinstalledLine() throws -> EngineLab {
         let keychain = KeptSecretStore(peer.keys.storedForm)
         let lab = EngineLab([
             try EngineFixture.ratcheting(iphone, seed: 11),
@@ -55,7 +55,7 @@ import Testing
 
     /// Node `from` sends `text` to node `to`, the floods crossing the carrier, and answers its id.
     @discardableResult
-    private func send(_ lab: EngineLab, _ from: Int, _ to: Int, _ text: String) throws -> String {
+    func send(_ lab: EngineLab, _ from: Int, _ to: Int, _ text: String) throws -> String {
         let record = try #require(lab[from].engine.sendDirectMessage(text, to: lab[to].me.nodeId))
         lab.advance(Self.hop)
         lab.advance(Self.hop)

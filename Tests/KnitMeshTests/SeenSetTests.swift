@@ -2,7 +2,8 @@ import KnitMesh
 import Testing
 
 /// The seen set, ported from knit-next's two `SeenSetTest`s. Restoring a set across launches is the LoRa
-/// plane's need and is not ported. `#expect` cannot call a mutating method, so each step is recorded first.
+/// plane's need and is not ported. The reopen guard's cases are `ReopenGuardsTests` and `RouterReopenGuardTests`, since the
+/// router keeps one guard table for both of its sets. `#expect` cannot call a mutating method, so each step is recorded first.
 @Suite struct SeenSetTests {
     /// Inserts each `(id, now)` in turn and returns whether each was new.
     private static func insert(_ steps: [(String, Int64)], into seen: inout SeenSet) -> [Bool] {
@@ -48,9 +49,6 @@ import Testing
         #expect(seen.count == 2, "a repeat is counted once")
         _ = Self.insert((0..<10).map { ("id\($0)", Int64(100 + $0)) }, into: &seen)
         #expect(seen.count == 3)
-        let reopened = seen.reopen("id9", now: 110)
-        #expect(reopened)
-        #expect(seen.count == 2, "a reopened id is let go")
     }
 
     /// Kotlin's insertion-ordered map keeps a restamped id in its place, so a busy id is still evicted first.
@@ -60,48 +58,6 @@ import Testing
         #expect(steps == [true, true, true, true])
         #expect(seen.contains("b", now: 5), "c evicted a, the oldest inserted, not b")
         #expect(!seen.contains("a", now: 21))
-    }
-
-    @Test func anIdCanBeReopenedOnceInsideItsWindowAndNotAgain() {
-        var seen = SeenSet(windowMilliseconds: 10_000)
-        let now: Int64 = 1000
-        let first = Self.insert([("dm", now), ("dm", now)], into: &seen)
-        let reopened = seen.reopen("dm", now: now)
-        let afterReopen = Self.insert([("dm", now)], into: &seen)
-        let reopenedTwice = seen.reopen("dm", now: now)
-        let afterRefusal = Self.insert([("dm", now)], into: &seen)
-        let unknown = seen.reopen("other", now: now)
-        #expect(first == [true, false], "the copy custody served is a repeat")
-        #expect(reopened && afterReopen == [true], "the first reopen admits the sender's re-seal")
-        #expect(!reopenedTwice && afterRefusal == [false], "a second reopen inside the window is refused")
-        #expect(!unknown, "an id the set never saw has nothing to reopen")
-
-        let later = now + 10_001
-        let newWindow = Self.insert([("dm", later)], into: &seen)
-        let newReopen = seen.reopen("dm", now: later)
-        #expect(newWindow == [true] && newReopen, "a new window, and a new reopen")
-    }
-
-    @Test func aReopenIsRememberedForItsWindowWhateverCameSince() {
-        var seen = SeenSet(windowMilliseconds: 10_000)
-        _ = Self.insert([("dm", 0), ("other", 0)], into: &seen)
-        #expect(!seen.wasReopened("dm", now: 0), "seen, never reopened")
-        let reopened = seen.reopen("dm", now: 1)
-        #expect(reopened)
-        _ = Self.insert([("dm", 2)], into: &seen)
-        #expect(seen.wasReopened("dm", now: 10_000), "the re-seal since leaves the reopen remembered")
-        #expect(!seen.wasReopened("dm", now: 10_001), "until its window has passed")
-        #expect(!seen.wasReopened("never", now: 1) && !seen.wasReopened("other", now: 1))
-    }
-
-    @Test func aReopenedIdGoesToTheBackOfTheLine() {
-        var seen = SeenSet(capacity: 2)
-        _ = Self.insert([("a", 0), ("b", 0)], into: &seen)
-        let reopened = seen.reopen("a", now: 0)
-        let steps = Self.insert([("a", 0), ("c", 0)], into: &seen)
-        #expect(reopened && steps == [true, true])
-        #expect(!seen.contains("b", now: 0), "c evicted b, because a went to the back")
-        #expect(seen.contains("a", now: 0))
     }
 
     @Test func aLongRunStaysBounded() {

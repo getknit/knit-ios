@@ -13,9 +13,9 @@ extension MeshEngine {
         case new
         /// Already seen, and custody does not hold it: carry and deliver, never bridge.
         case unheld
-        /// An id the radios let past for a re-seal, under bytes custody does not hold: carry and open it once, unmarked, and
-        /// mark and bridge it as a first sight only once it delivered.
-        case reopened
+        /// An id under a reopen guard, under bytes custody does not hold: the guard's sender's copy, a try left, is carried and
+        /// delivered, never marked or bridged (``pulledUnderGuard(_:now:wall:)``).
+        case guarded
         /// Settled now.
         case settled(ScopeHeal.Settlement)
     }
@@ -37,20 +37,18 @@ extension MeshEngine {
     /// 3. What custody held under the id before, read in a unit of its own; a failed read is `.notTaken`.
     /// 4. The carry gate (``isCarriable(_:)``) and ``Router/admitPulled(envelope:now:)``: no ingress budget, no overhear
     ///    (``pulledAdmission(_:held:served:)``). A copy the router already saw is carried and delivered when custody does not
-    ///    hold it, and settles `.delivered(keptLive: true)` with nothing else done when it does. A copy under an id the
-    ///    radios let past for a re-seal settles the same way when custody holds its very bytes, and is otherwise opened once,
-    ///    unmarked.
+    ///    hold it, and settles `.delivered(keptLive: true)` with nothing else done when it does. A copy under a reopen guard
+    ///    settles the same way when custody holds its very bytes, which this node already judged, and is otherwise met as
+    ///    the radios' door meets it (``pulledUnderGuard(_:now:wall:)``).
     /// 5. Custody's carry, then delivery through the shared core with no link: a chat's route is ``RatchetInbound/Route/Source/spool``
     ///    and its hop `nil`. A custody write that failed is `.notTaken`, nothing delivered, and the router's mark taken back
     ///    when this turn made it (``Router/reopenPulled(_:)``).
     /// 6. `keptLive`, read in a unit of its own; a failed read is `.notTaken`, the mark taken back as above.
-    /// 7. The mark, once the copy delivered or failed: a ratchet open refused with a typed failure, or left for the replay
-    ///    (``SpoolInbound/takeUndelivered(_:)``), takes back this turn's mark when custody held the id before, a copy this
-    ///    node had already judged, so the bytes that failed never stop the re-seal under that id. A first sight keeps it,
-    ///    so the radio's copy of the same bytes is a duplicate, never a second counted failure. A reopened copy that
-    ///    delivered is marked now.
+    /// 7. The mark, which this turn's admission left: a ratchet open refused with a failure that would trigger a reset
+    ///    reopens its id under a guard as a radio copy's does (``Router/reopen(_:sender:now:)``, knit-next `bfdbad276`), which takes
+    ///    it out of both sets, so the bytes that failed never stop the re-seal under that id; any other failure keeps it.
     /// 8. Every custody outcome, refusals included, is `.delivered(keptLive:)`.
-    /// 9. The bridge, only for a first sight, or a reopened copy, that delivered and that this delivery newly carried (not
+    /// 9. The bridge, only for a first sight that delivered and that this delivery newly carried (not
     ///    held before, custody changed, held after) and that is not late (``ScopeFrame/bridges``), and only while the
     ///    engine's one bridge budget has a token (``SpoolBridgeBudget``). Otherwise ``Router`` schedules nothing.
     ///
@@ -93,9 +91,11 @@ extension MeshEngine {
         if case .settled(let settled) = pulled {
             return settled
         }
-        // `fresh`: this turn's admission marked the id. `firstSight`: it may be marked and bridged once it delivers.
+        if pulled == .guarded {
+            return pulledUnderGuard(frame, now: now, wall: wall)
+        }
+        // `fresh`: this turn's admission marked the id, and it may be bridged once it delivers.
         let fresh = pulled == .new
-        let firstSight = fresh || pulled == .reopened
         // A spool relay is no link peer: the frame has no source the ledger could count.
         let carry = custody.carrying(frame.carried, in: stores.custody, now: wall) { true }
         noteCustodyWrite(carry, of: frame.envelope, from: nil)
@@ -108,28 +108,55 @@ extension MeshEngine {
             }
             return .notTaken
         }
-        settleMark(frame, pulled, delivered: delivered, heldBefore: heldBefore, now: now)
-        let newlyCarried = firstSight && delivered && !heldBefore && carry?.changed == true && keptLive
+        let newlyCarried = fresh && delivered && !heldBefore && carry?.changed == true && keptLive
         if newlyCarried, frame.bridges, router.relaysPulled(frame.wire), spoolInbound.takesBridgeToken(now: now) {
             _ = router.relayPulled(frame.wire, id: id, jitter: drawJitter(), now: now)
         }
         return .delivered(keptLive: keptLive)
     }
 
-    /// Step 7: a mark this turn made for a copy that delivered nothing, under an id custody held before, is taken back; a
-    /// reopened copy that delivered is marked now. Everything else keeps what the admission left.
-    private func settleMark(_ frame: ScopeFrame, _ pulled: PulledAdmission, delivered: Bool, heldBefore: Bool, now: Int64) {
-        if pulled == .new, !delivered, heldBefore {
-            router.reopenPulled(frame.envelope.id)
-        } else if pulled == .reopened, delivered {
-            router.markPulled(frame.envelope.id, now: now)
+    /// A verified copy under a reopen guard whose bytes custody does not hold (knit-next `bfdbad276`, `MeshRouter.handleGuarded` at
+    /// knit-next `main`, which a pull reaches through `ScopeSync.kt:3389`), never marked or bridged and never `.notTaken`,
+    /// which would pull it again every round for the guard's 22 minutes:
+    /// - not the guarded sender's DM to us, by the verified envelope's own `senderId` (``isGuardedShape(_:_:now:)``): not
+    ///   carried, no try spent, `.delivered(keptLive:)` as custody stands;
+    /// - the guarded sender's, its signature's tries spent: carried, since custody keeps the first bytes under an id and these
+    ///   are authentic, and not delivered;
+    /// - delivered on a try, as any copy is, along a guarded spool route: marked only when it opens (``settleGuard(_:sender:route:)``).
+    /// A custody write or read that fails is `.notTaken`, as anywhere at the door; the write comes before the try, so a
+    /// failed one spends none.
+    private func pulledUnderGuard(_ frame: ScopeFrame, now: Int64, wall: Int64) -> ScopeHeal.Settlement {
+        let id = frame.envelope.id
+        let check: Router.GuardedCheck =
+            isGuardedShape(frame.wire, frame.envelope, now: now) ? .verified(signature: frame.wire.sig) : .unverified
+        // Carried before the try: a custody write that fails is `.notTaken` and costs the signature no try.
+        if check != .unverified {
+            let carry = custody.carrying(frame.carried, in: stores.custody, now: wall) { true }
+            noteCustodyWrite(carry, of: frame.envelope, from: nil)
+            guard carry?.refusal != CustodyRefusal.writeFailed else {
+                return .notTaken
+            }
         }
+        let taken = router.takeGuarded(id, check, now: now)
+        if !taken {
+            noteGuardedDrop(id, check)
+        }
+        if taken {
+            spoolInbound.beginDelivery()
+            var route = RatchetInbound.Route(source: .spool, signed: true, origin: .firstVerdict, wire: frame.wire)
+            route.guarded = true
+            handleChat(frame.envelope, route: route)
+            _ = spoolInbound.takeUndelivered(id)
+        }
+        guard let keptLive = custodyHolds(id, now: wall) else {
+            return .notTaken
+        }
+        return .delivered(keptLive: keptLive)
     }
 
     /// Tells the spool's door that `envelope`, along `route`, delivered nothing: a typed failure, or a unit left for the
-    /// replay, as the ratchet's inbound path reports it. The door then neither bridges it nor leaves
-    /// it a mark, unless it was this node's first sight of the id (``settleMark(_:_:delivered:heldBefore:now:)``,
-    /// ADR 2026-11.adrq, P7 prep). A frame off a link is no concern of the door's.
+    /// replay, as the ratchet's inbound path reports it. The door then does not bridge it (ADR 2026-11.adrq, P7 prep). A
+    /// frame off a link is no concern of the door's.
     func noteSpoolUndelivered(_ envelope: RelayEnvelope, route: RatchetInbound.Route) {
         if route.isSpool {
             spoolInbound.noteUndelivered(envelope.id)
@@ -153,8 +180,8 @@ extension MeshEngine {
 
     /// What the router's answer `admission` leaves the door to do, given what custody `held` under the id before and the
     /// candidate's `served` signed bytes: a first sight is delivered; a copy already seen is carried and delivered when
-    /// custody does not hold it, and settles kept when it does; a copy under an id the radios reopened settles kept when
-    /// custody holds those very bytes, which this node already judged, and is opened once otherwise; and a refusal of the
+    /// custody does not hold it, and settles kept when it does; a copy under a reopen guard settles kept when custody holds
+    /// those very bytes, which this node already judged, and is met as a guarded copy otherwise; and a refusal of the
     /// frame's own bytes (`nil` when the carry gate refused it, or an id not of its type's shape) is
     /// ``ScopeHeal/Settlement/refusedByCarry``, with nothing marked seen. The frame rule and the candidate's open make that
     /// last unreachable; it stays as defence.
@@ -164,8 +191,10 @@ extension MeshEngine {
             .new
         case .duplicate, .refused:
             held == .absent ? .unheld : .settled(.delivered(keptLive: true))
-        case .reopened:
-            held == .held(signed: served) ? .settled(.delivered(keptLive: true)) : .reopened
+        case .guarded:
+            // The port's own saving: custody keeps the first bytes under an id, so these are the bytes that failed. A heal
+            // settlement only, which never settles the guard, or a stale original would mark the id.
+            held == .held(signed: served) ? .settled(.delivered(keptLive: true)) : .guarded
         case .nonCanonical, nil:
             .settled(.refusedByCarry)
         }

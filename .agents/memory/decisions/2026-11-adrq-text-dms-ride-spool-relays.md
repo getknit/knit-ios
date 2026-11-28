@@ -448,3 +448,18 @@ protocol byte for byte and needs no Android change.
 - Kotlin keeps one seen set, where a relay's copy takes the mark whether or not it opened; this port marks a copy that
   failed only at its first sight. A spool copy is bridged onto the radios only once it delivered. Nothing a spool
   receives changes, and a peer receives fewer bridged frames.
+
+**Amended 2026-11-28 (P8a, by ADR 2026-11.em74, the reopen guard):** P7 prep's two bullets give way to the guard.
+
+- **A spool's mark** is now the router's rule for both doors: a reset-triggering signed failure of a spool copy arms a
+  guard naming its sender, as a radio copy's does, and the id stays unmarked until a copy opens. The first-sight keep
+  and the take-back of a copy whose id custody held before are gone, and with them both accepted limits: the spool's
+  first sight and the radios' own reopen. `reopenPulled` stays for a store unit that failed. The bytes memo the roadmap
+  sketched is not built.
+- **The cheap path** is now the door's handling of a guarded id. A copy whose signed bytes equal custody's settles kept
+  and unopened before any try, and never settles the guard. A copy from another sender, of another shape, or
+  unverified is neither carried nor tried and settles delivered. A verified copy from the guarded sender is carried
+  first (a failed write answers `.notTaken` and spends no try), then delivered on a try, or settled delivered once its
+  tries are spent. No guarded copy is bridged, and none answers `.notTaken` but a failed store unit, so the heal never
+  pulls it every round.
+- Spool failures now reopen, and still count toward no reset (P4a's rule stands).

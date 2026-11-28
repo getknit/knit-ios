@@ -81,9 +81,10 @@ import Testing
     }
 
     /// The crypto re-review's second finding: while writes are refused, a carrier hands over a signed v3 DM's frame with
-    /// its signature stripped, point to point. It passes the router through the reopen the signed copy's failure granted,
-    /// and the door by its shape, and its own unit fails before it could be refused as unsigned. Kept in place of the
-    /// signed copy, it would be refused at the sweep and the DM lost; it never displaces it.
+    /// its signature stripped, point to point. Before the reopen guard (knit-next `bfdbad276`) it passed the router through the
+    /// reopen the signed copy's failure granted, and the door by its shape, and its own unit failed before it could be
+    /// refused as unsigned; kept in place of the signed copy, it would have been refused at the sweep and the DM lost. Now
+    /// it meets the guard that failure armed, which admits only Alice's signed copies, so no unit runs for it at all.
     @Test(arguments: StoreKind.allCases)
     func anUnsignedCopyNeverDisplacesTheSignedCopyKept(kind: StoreKind) throws {
         let directory = scratchDirectory("kept-unsigned")
@@ -99,7 +100,8 @@ import Testing
         iphone.deliver(frame, from: android)
         iphone.deliver(stripped, from: carol)
         refusing.refusesWrites = false
-        #expect(iphone.engine.dropped[.storeRefused] == 2, "both copies' units failed")
+        #expect(iphone.engine.dropped[.storeRefused] == 1, "the signed copy's unit failed")
+        #expect(iphone.engine.routerCounters.reopenedUnverified == 1, "and the stripped copy was refused at the guard")
 
         iphone.advance(sweep)
         #expect(stores.messages.message(frameIdOf("dm-1"))?.body == "hello")

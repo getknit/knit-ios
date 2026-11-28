@@ -18,8 +18,8 @@ internal enum RatchetInbound {
     /// Where a frame the ratchet arm opens comes from, which bounds what its open may set in motion (phase P5a).
     enum Origin: Equatable, Sendable {
         /// Off a link, or the copy a failed first verdict kept, at the sweep: the frame's first verdict, as Kotlin
-        /// gives every open. A failure that counts is evidence for the reset heuristic and lets one copy of its id
-        /// past the router, and an init may move the session's era.
+        /// gives every open. A failure that counts is evidence for the reset heuristic and reopens its id under a
+        /// guard (``Router/reopen(_:sender:now:)``), and an init may move the session's era.
         case firstVerdict
         /// Out of our own custody at start, a frame with no row whose verdict, if it had one, came before the restart: a
         /// delivery path and nothing more. A failure counts under its reason alone, nothing is let past the router, and
@@ -54,6 +54,11 @@ internal enum RatchetInbound {
         /// keeps a frame a spool served without saying so, and a frame from a spool is never evidence (ADR 2026-11.adrq). Such
         /// a frame still opens as a first verdict: it may be adopted and delivered.
         var mayBeEvidence = true
+        /// Whether the router delivered it under a reopen guard (``Router/Admission/guarded``): a copy of an id that already
+        /// failed, under the same id and signed `sentAt` as the copy that armed the guard, which before the guard would have
+        /// been deduplicated and counted nowhere. Its failure counts toward no reset, so a guard a spool's copy armed never
+        /// makes a radio copy count either (ADR 2026-11.adrq, P4a). It may be adopted and delivered as any first verdict.
+        var guarded = false
         /// The frame as it came, its signature over its signed bytes, by which a reset our replacement floor refused is
         /// held whole (``FlooredResets``, knit-next ADR 2026-11.sfms); `nil` on a route that kept the envelope alone, as
         /// Kotlin's `source` is null on such a path, and a reset is then not held.
@@ -163,9 +168,18 @@ internal enum RatchetInbound {
     /// tail an era left in our custody would buy a reset at every restart past the 6 h floor. A frame from a spool is never
     /// evidence for a reset (ADR 2026-11.adrq, P4a), until the deferred reset unit, and nor is the backlog a floored reset's
     /// re-open replays from our custody, which may hold such a frame (``Route/mayBeEvidence``).
+    /// A copy the router delivered under a reopen guard is never evidence either (``Route/guarded``).
     static func countsTowardReset(_ failure: RatchetEngine.OpenOutcome.Failed, route: Route) -> Bool {
-        route.signed && route.origin == .firstVerdict && !route.isSpool && route.mayBeEvidence
-            && RatchetResetPolicy.triggeringFailures.contains(failure)
+        reopensOnFailure(failure, route: route) && !route.isSpool && !route.guarded
+    }
+
+    /// Whether a failure lets its id past the router again under a reopen guard (``Router/reopen(_:sender:now:)``):
+    /// ``countsTowardReset(_:route:)``'s gates but the spool's and the guard's, so a spool's copy arms a guard as a radio
+    /// copy does (`onRatchetFailure`, `InboundPipeline.kt:3201-3210` at knit-next `main`: `authenticated && reason in
+    /// RESET_TRIGGERING_DROPS`, every plane's). Signed first: the unsigned v3 tick is admitted from any pinned sender's id by
+    /// its shape alone (``MeshEngine/verify(_:)``), and a guard it armed would hold an id for a sender who never sent it.
+    static func reopensOnFailure(_ failure: RatchetEngine.OpenOutcome.Failed, route: Route) -> Bool {
+        route.signed && route.origin == .firstVerdict && route.mayBeEvidence && RatchetResetPolicy.triggeringFailures.contains(failure)
     }
 
     /// The ids a receipt acknowledges, the single `ack` first, each once by its bytes, at most ``maxReceiptAcks``
