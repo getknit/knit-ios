@@ -223,8 +223,8 @@ final class SpoolLab {
         return exchange(index, over: connection) || asked
     }
 
-    /// Carries node `index`'s heals' asks to its miner, as ``Mesh/serviceSpool()`` does, or holds them; then runs or holds
-    /// what the miner starts. Answers whether anything moved.
+    /// Carries node `index`'s heals' asks to its miner, as ``Mesh/serviceSpool()`` does, or holds them, and writes what the
+    /// miner persists; then runs or holds what the miner starts. Answers whether anything moved.
     private func mine(_ index: Int) -> Bool {
         let engine = radio[index].engine
         var moved = false
@@ -245,6 +245,10 @@ final class SpoolLab {
             }
             if minesAtOnce {
                 planes[index].mine(asks, engine: engine)
+            }
+            // As `serviceMiner` does once the asks are quiet: the miner's rows go to the store before any start goes out.
+            if planes[index].mining.isEmpty {
+                planes[index].persistMiner(engine: engine)
             }
         } while !planes[index].mining.isEmpty
         for action in planes[index].miner.takeActions() {

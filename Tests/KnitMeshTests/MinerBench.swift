@@ -24,8 +24,12 @@ struct MinerBench {
     var answers: [SpoolMiner.Answer] = []
     var asked: [Int64: SpoolMiningRequest] = [:]
 
-    init(_ scopes: [UInt8], peers: [UInt8]? = nil) {
+    /// The bench loads an empty store first, as the plane's first resume does, unless `loaded` is false.
+    init(_ scopes: [UInt8], peers: [UInt8]? = nil, loaded: Bool = true) {
         adopt(scopes, peers: peers)
+        if loaded {
+            miner.load(SpoolMinerSnapshot())
+        }
         record(miner.resume(now: now))
     }
 

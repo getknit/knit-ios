@@ -51,7 +51,8 @@ extension SpoolPlane {
 
     /// Out of a pause, dials every relay at once, its failure count reset, unless the relay asked for later: the
     /// `Retry-After` of its last refused dial (``askedFloors``) or the rest of 30 s after a session that ended early
-    /// (``SpoolLink/earlyFloorAt``). Then lets the miner run again in this turn. A resume of a plane that is not paused does
+    /// (``SpoolLink/earlyFloorAt``). Then loads the miner from the store if no load has committed yet, and lets it run again
+    /// in this turn. A resume of a plane that is not paused does
     /// nothing (P6): a second `resumeSpool()` must not zero a backoff and dial a relay deep in it at once, and the miner,
     /// paused and resumed only with the plane, is already running.
     mutating func resume(engine: MeshEngine) {
@@ -73,7 +74,10 @@ extension SpoolPlane {
             relays[relay]?.link.nextDialAt = due
         }
         dialDue(engine: engine)
-        deliver(miner.resume(now: SpoolNow(monotonic: now, wall: engine.clock.wallMilliseconds())), engine: engine)
+        let at = SpoolNow(monotonic: now, wall: engine.clock.wallMilliseconds())
+        // Every resume tries a load the miner still lacks (G6a): the live mesh starts paused, so the first is here.
+        loadMiner(engine: engine, now: at)
+        deliver(miner.resume(now: at), engine: engine)
     }
 
     // MARK: The socket's posts

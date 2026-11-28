@@ -15,7 +15,8 @@ public import KnitWire
 /// - every request the miner holds is one the heal waits on, and each ends exactly once: the miner answers only a serial
 ///   asked and not cancelled, and the heal takes every answer;
 /// - every found answer, from a run or the cache, is a stamp for the request's scope, day and bits;
-/// - the budget's engine, relay and peer records never pass their caps.
+/// - the budget's engine, relay and peer records never pass their caps;
+/// - every run the runner is handed had its whole range reserved among the persist intents of the same turn (G6a).
 @_spi(Fuzz)
 public enum SpoolSessionFuzz {
     /// The most outputs one step may drain: a record is at most 128 KiB, so a step's events are bounded by what it read.
@@ -114,6 +115,8 @@ extension SpoolSessionFuzz {
                 return heal
             }
             miner.adopt(scopes)
+            // As the plane's first resume does once its load commits (G6a): an empty store.
+            miner.load(SpoolMinerSnapshot())
         }
 
         var now: SpoolNow { SpoolNow(monotonic: clock, wall: clock) }
@@ -269,9 +272,13 @@ extension SpoolSessionFuzz {
             }
         }
 
-        /// Takes the miner's actions: a start hands the runner its job.
+        /// Takes what the miner persists, then its actions, as the plane does: a start hands the runner its job.
         mutating func takeActions() {
+            let persisted = miner.takePersists()
             for case .start(let started) in miner.takeActions() {
+                let need = SpoolPow.maxTries - started.from
+                // A start whose whole range was not reserved first, in the same turn, would fail here.
+                precondition(persisted.contains { if case .reserve(started.run, need, _, _) = $0 { true } else { false } })
                 job = started
             }
         }

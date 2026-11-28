@@ -135,7 +135,9 @@ internal struct SpoolLogBook: Sendable {
             "minerRuns": counts.runs, "minerFound": counts.found, "minerExhausted": counts.exhausted,
             "minerStopped": counts.stopped, "minerResumed": counts.resumed, "minerOverBudget": counts.overBudget,
             "minerOverRelayShare": counts.overRelayShare, "minerOverPeerShare": counts.overPeerShare,
-            "minerFromCache": counts.fromCache, "minerUnheldScopes": counts.unheldScopes,
+            "minerFromCache": counts.fromCache, "minerUnheldScopes": counts.unheldScopes, "minerUnloaded": counts.unloaded,
+            "minerLoadFailed": counts.loadFailed, "minerRowsDropped": counts.rowsDropped,
+            "minerStoreWriteFailed": counts.storeWriteFailed,
         ]
     }
 

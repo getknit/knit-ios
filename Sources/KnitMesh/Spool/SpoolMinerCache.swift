@@ -12,7 +12,12 @@ import KnitCrypto
 /// Every search runs from where the entries say no stamp lies below it, so a run that ends exhausted covered `0..<maxTries`.
 /// An entry leaves when its day is past reuse (``SpoolPow/reusable(stampDay:nowMs:)`` on the wall clock), never because its
 /// scope left the table: a scope that leaves and comes back is not mined again. Past ``maxEntries`` the entries of scopes
-/// not in the table go first, then the oldest day. In memory: P6 persists the found entries.
+/// not in the table go first, then the oldest day.
+///
+/// **At rest (G6a).** Each entry, found, exhausted bits and reached counters, is stored whole (``SpoolMinerStore``) after the
+/// run that taught it, with the entry it evicted deleted in the same unit, and a load rebuilds the entries before the first
+/// search (``init(entries:)``), so a relaunch answers from what it already found and resumes a stopped search rather than
+/// mining from 0.
 internal struct SpoolMinerCache: Sendable, Equatable {
     /// A stamp's own day and the next, which a spool still takes.
     static let daysKept = 2
@@ -39,6 +44,15 @@ internal struct SpoolMinerCache: Sendable, Equatable {
 
     private(set) var entries: [Key: Entry] = [:]
 
+    init() {
+        // Nothing learnt yet.
+    }
+
+    /// The entries a load read back, at most ``maxEntries`` of them.
+    init(entries: [Key: Entry]) {
+        self.entries = entries
+    }
+
     /// What the entries already answer for `value`, or `nil` when a search must run.
     func answer(_ value: SpoolMiner.Value) -> SpoolStampAnswer? {
         let entry = entries[value.key]
@@ -56,27 +70,35 @@ internal struct SpoolMinerCache: Sendable, Equatable {
         entries[value.key]?.reached.filter { $0.key <= value.bits }.values.max() ?? 0
     }
 
-    /// A search for `value` found `counter`, whose digest has `bits` leading zero bits.
-    mutating func found(_ value: SpoolMiner.Value, counter: Int64, bits: Int, table: Set<SpoolID>) {
+    /// A search for `value` found `counter`, whose digest has `bits` leading zero bits. Answers the entry it evicted, if any.
+    @discardableResult
+    mutating func found(_ value: SpoolMiner.Value, counter: Int64, bits: Int, table: Set<SpoolID>) -> Key? {
         var entry = entries[value.key] ?? Entry()
         if entry.found.map({ $0.bits < bits }) != false {
             entry.found = Found(counter: counter, bits: bits)
         }
-        store(entry, at: value.key, table: table)
+        return store(entry, at: value.key, table: table)
     }
 
-    /// A search for `value` covered every counter and found none.
-    mutating func exhausted(_ value: SpoolMiner.Value, table: Set<SpoolID>) {
+    /// A search for `value` covered every counter and found none. Answers the entry it evicted, if any.
+    @discardableResult
+    mutating func exhausted(_ value: SpoolMiner.Value, table: Set<SpoolID>) -> Key? {
         var entry = entries[value.key] ?? Entry()
         entry.exhaustedBits = min(entry.exhaustedBits ?? value.bits, value.bits)
-        store(entry, at: value.key, table: table)
+        return store(entry, at: value.key, table: table)
     }
 
-    /// A search for `value` stopped at `counter` with no find.
-    mutating func reached(_ value: SpoolMiner.Value, counter: Int64, table: Set<SpoolID>) {
+    /// A search for `value` stopped at `counter` with no find. Answers the entry it evicted, if any. A counter that does not
+    /// pass the one held for those bits teaches nothing and is not stored: a stop set before the first counter ends at 0,
+    /// and a reached 0 is no counter a load takes (G6a), so storing it would cost the whole entry at the next launch.
+    @discardableResult
+    mutating func reached(_ value: SpoolMiner.Value, counter: Int64, table: Set<SpoolID>) -> Key? {
         var entry = entries[value.key] ?? Entry()
-        entry.reached[value.bits] = max(entry.reached[value.bits] ?? 0, counter)
-        store(entry, at: value.key, table: table)
+        guard counter > entry.reached[value.bits] ?? 0 else {
+            return nil
+        }
+        entry.reached[value.bits] = counter
+        return store(entry, at: value.key, table: table)
     }
 
     /// Drops every entry whose day is past reuse at `wall`.
@@ -84,12 +106,12 @@ internal struct SpoolMinerCache: Sendable, Equatable {
         entries = entries.filter { SpoolPow.reusable(stampDay: $0.key.day, nowMs: wall) }
     }
 
-    /// Stores `entry`, and past ``maxEntries`` evicts one: a scope not in `table` before one in it, then the oldest day,
-    /// then the lowest scope id.
-    private mutating func store(_ entry: Entry, at key: Key, table: Set<SpoolID>) {
+    /// Stores `entry`, and past ``maxEntries`` evicts one, which it answers: a scope not in `table` before one in it, then
+    /// the oldest day, then the lowest scope id.
+    private mutating func store(_ entry: Entry, at key: Key, table: Set<SpoolID>) -> Key? {
         entries[key] = entry
         guard entries.count > Self.maxEntries else {
-            return
+            return nil
         }
         let victim = entries.keys.min { lhs, rhs in
             let (left, right) = (table.contains(lhs.scope), table.contains(rhs.scope))
@@ -101,5 +123,6 @@ internal struct SpoolMinerCache: Sendable, Equatable {
         if let victim {
             entries[victim] = nil
         }
+        return victim
     }
 }

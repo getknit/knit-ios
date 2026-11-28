@@ -28,11 +28,12 @@ final class SpoolMeshRig {
 
     /// Meshes for `lab`'s nodes `nodes`, over `spool` (a fresh one when `nil`), started, their relay added, settled. Mesh `n`
     /// of the rig is lab node `nodes[n]`, and hands its stamp searches to `runners[n]` when there is one, and to the real
-    /// queue otherwise.
+    /// queue otherwise. The meshes share `clock`, or one at the lab's time: a relaunch passes one whose monotonic time
+    /// starts again.
     static func make(
-        _ lab: SpoolLab, nodes: [Int], spool: FakeSpool?, runners: [any SpoolStampRunner] = []
+        _ lab: SpoolLab, nodes: [Int], spool: FakeSpool?, runners: [any SpoolStampRunner] = [], clock: ManualClock? = nil
     ) async throws -> SpoolMeshRig {
-        let rig = SpoolMeshRig(lab, nodes: nodes, spool: spool)
+        let rig = SpoolMeshRig(lab, nodes: nodes, spool: spool, clock: clock)
         let url = try #require(SpoolLab.url)
         for (index, mesh) in rig.meshes.enumerated() {
             if index < runners.count {
@@ -45,10 +46,10 @@ final class SpoolMeshRig {
         return rig
     }
 
-    private init(_ lab: SpoolLab, nodes: [Int], spool: FakeSpool?) {
+    private init(_ lab: SpoolLab, nodes: [Int], spool: FakeSpool?, clock: ManualClock?) {
         self.lab = lab
-        clock = ManualClock(wall: lab[0].clock.wallMilliseconds(), monotonic: lab[0].clock.monotonicMilliseconds())
-        let given = spool ?? FakeSpool(now: clock.wallMilliseconds())
+        self.clock = clock ?? ManualClock(wall: lab[0].clock.wallMilliseconds(), monotonic: lab[0].clock.monotonicMilliseconds())
+        let given = spool ?? FakeSpool(now: self.clock.wallMilliseconds())
         self.spool = given
         net = SpoolNet(spool: given)
         logs = nodes.map { _ in RecordingLog() }
@@ -61,7 +62,7 @@ final class SpoolMeshRig {
                     deviceTag: "0011223344556677",
                     stores: lab[index].stores,
                     radio: FakeRadio(advertisesServiceData: false),
-                    clock: clock,
+                    clock: self.clock,
                     random: SeededGenerator(seed: UInt64(100 + index)),
                     configuration: MeshConfiguration(ratchet: true),
                     log: logs[tag],

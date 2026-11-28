@@ -140,6 +140,7 @@ import Testing
             groupRatchet: memory.groupRatchet,
             groupRoots: memory.groupRoots,
             presenceKeys: memory.presenceKeys,
+            spoolMiner: memory.spoolMiner,
             transactor: refusing.transactor
         )
         let fixture = ratchetEngine(stores: stores)

@@ -37,6 +37,7 @@ import Testing
             groupRatchet: memory.groupRatchet,
             groupRoots: memory.groupRoots,
             presenceKeys: memory.presenceKeys,
+            spoolMiner: memory.spoolMiner,
             transactor: memory.transactor
         )
         return (stores, messages)

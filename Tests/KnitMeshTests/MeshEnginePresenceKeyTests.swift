@@ -377,24 +377,3 @@ final class RefusingPresenceKeys: PresenceKeyStore, @unchecked Sendable {
         refusesWrites ? .failed : held.writeMark(mark, of: generation)
     }
 }
-
-extension MeshStores {
-    /// These stores with `presenceKeys` swapped in, a wrapper over the transactor's own store, so an undone unit puts it back.
-    func replacing(presenceKeys: any PresenceKeyStore) -> Self {
-        MeshStores(
-            custody: custody,
-            peers: peers,
-            messages: messages,
-            conversations: conversations,
-            blocks: blocks,
-            groups: groups,
-            ownProfile: ownProfile,
-            blobs: blobs,
-            ratchet: ratchet,
-            groupRatchet: groupRatchet,
-            groupRoots: groupRoots,
-            presenceKeys: presenceKeys,
-            transactor: transactor
-        )
-    }
-}

@@ -169,6 +169,7 @@ import Testing
             groupRatchet: base.groupRatchet,
             groupRoots: base.groupRoots,
             presenceKeys: base.presenceKeys,
+            spoolMiner: base.spoolMiner,
             transactor: base.transactor
         )
         let fixture = EngineFixture(alice, stores: stores)

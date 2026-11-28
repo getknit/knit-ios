@@ -54,8 +54,10 @@ extension SpoolPlane {
     }
 
     /// `peer` was blocked: its scopes leave the table, and their mining is cancelled, in this turn, whatever the stores
-    /// answer; a later read of the blocked set that succeeds decides, and one that fails keeps the table without them.
+    /// answer; a later read of the blocked set that succeeds decides, and one that fails keeps the table without them. The
+    /// miner forgets its share, here and on disk at the turn's end (G6a): it leaves the table, so the share frees at no cost.
     mutating func block(_ peer: NodeId, engine: MeshEngine) {
+        miner.forget(peer: peer)
         tableDirty = true
         adopt(table.dropping(peer))
         refreshTable(engine: engine)

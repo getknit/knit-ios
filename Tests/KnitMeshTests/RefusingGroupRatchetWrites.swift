@@ -115,6 +115,7 @@ extension StoreKind {
             groupRatchet: refusing,
             groupRoots: base.groupRoots,
             presenceKeys: base.presenceKeys,
+            spoolMiner: base.spoolMiner,
             transactor: base.transactor
         )
         return (stores, refusing)

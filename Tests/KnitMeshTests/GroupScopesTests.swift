@@ -294,6 +294,7 @@ struct FailableRootStores {
             groupRatchet: memory.groupRatchet,
             groupRoots: roots,
             presenceKeys: memory.presenceKeys,
+            spoolMiner: memory.spoolMiner,
             transactor: transactor
         )
     }

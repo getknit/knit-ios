@@ -12,7 +12,10 @@ public import KnitWire
 /// - At most one send is in flight per relay.
 /// - The plane's miner (``SpoolMiner``, P4b2) decides every stamp search; this side carries its runner's actions: a job to
 ///   ``spoolRunner``, which hashes it on its own queue and posts the result to ``spoolStampMined(_:_:)`` through a task that
-///   holds the mesh weakly, and the stop flag set or cleared under its lock.
+///   holds the mesh weakly, and the stop flag set or cleared under its lock. The actions come from
+///   ``SpoolPlane/serviceMiner(engine:)``, which has written what the miner persisted first (G6a), so a run's reservation
+///   is on disk before its job reaches the runner, and a result's settlement is written in the ``settle()`` that follows
+///   ``spoolStampMined(_:_:)``, after the answers reached the heals and outside every store unit.
 extension Mesh {
     /// One relay's task, its socket once open, and its reader's wait.
     struct SpoolTask {

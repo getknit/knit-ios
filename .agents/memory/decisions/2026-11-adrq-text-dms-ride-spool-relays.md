@@ -550,3 +550,38 @@ hop only: no globe is no proof a relay was not involved, and nothing says "deliv
 and no notification. The debug bridge's `messages` and `message` lines carry it as `via`. No message-info view is ported.
 `DeliveryPlaneEngineTests`, `DeliveryPlaneTests`, `SchemaTests+V30`, `MeshControlPlaneTests` and `DeliveryPlaneMarkTests`
 hold it.
+
+**Amended 2026-11-28 (G6a, the stamp miner's persistence):** P6's "The miner's spend stays in memory" no longer holds.
+Migration `v31-spool-miner` keeps the budget's spend per share (`spool_miner_spend`: the engine, a relay by its handle
+number, a peer by its node id's bytes, each at a wall-clock hour), and the cache's whole entry per scope and day
+(`spool_miner_stamps` for the found stamp and the exhausted bits, `spool_miner_reached` for a stopped search's counter
+per bits). All three live in the main database, under its Data Protection class and `secure_delete`, and nothing there is
+hashed: anyone holding the file could brute-force a hash from the peers table, so hashing would be false comfort. Kotlin
+persists none of this. Its `POW_BUDGET` is one search's limit, and its stamps sit in a per-worker map. The guard is this
+port's own.
+
+- **Reserve, then settle.** A run's whole `need` is charged to its three shares before its runner starts, in the unit
+  written before any action goes out, and settled to what it tried at its end. So a run killed mid-search stays charged.
+  Keeping the reservation would cut a day to about 8 runs where 32 fit, and charge a resumed run twice. A reservation that
+  did not commit starts nothing. A settle that did not commit leaves the reservation on disk, which fails closed.
+- **Load once, in a unit, retried.** The load folds rows dated ahead of the clock into the current wall hour, so a clock
+  that went back binds once, not at every relaunch. It prunes past 25 hours and checks each row: a bad row is dropped and
+  counted, and a found stamp must pass its proof-of-work check. It runs at a resume, and every 300 seconds until it
+  commits. Meanwhile every ask parks the shortest park, counted as `minerUnloaded`. Once a load commits, none follows.
+- **The mapping.** Hours map from the wall clock to the monotonic one rounding later, so no charge frees early across the
+  two clocks' hour boundaries.
+- **Block.** A block deletes the peer's spend rows, and a block queued before the first load already applies to the
+  window the load brings in.
+- **Only real progress is written.** A reached counter is stored only when it advances, and an entry is written only
+  when its run changed it. So a search stopped before its first counter never costs the row a stamp it held.
+- **The cost of a kill.** A run killed mid-search, by a force quit or by iOS, keeps its whole reservation, up to 2^26,
+  and its progress is not stored: progress is written at a run's end only. The next launch searches that value again from
+  where the last settled run left it. So two kills can fill one contact's daily share, and eight the engine's, for up to
+  25 hours. That is the fail-closed price of charging before the run.
+- **What remains on disk.** Spend rows stay up to 25 hours after a share's last charge, and stamp rows until their day
+  is past reuse. A preferences reset that restarts the relay book at handle 1 may let a new relay inherit a removed
+  relay's spend for up to 25 hours, which fails closed.
+- **Logs and status.** Log lines carry the plane, the kind and the SQLite code only; `status` carries counts only.
+
+`SpoolMinerStoreTests`, `SQLSpoolMinerStoreTests`, `SchemaTests+V31`, `SpoolMinerBudgetTests+Rest`,
+`SpoolMinerTests+Rest`, `SpoolMinerPlaneTests+Rest` and `SpoolMinerMeshTests+Rest` hold it.

@@ -1,4 +1,5 @@
 import KnitCrypto
+import KnitStore
 import KnitWire
 
 /// What stamp searches may spend (ADR 2026-11.adrq, P4b2, this port's own rule): counters hashed over a rolling 24 h on the
@@ -10,7 +11,12 @@ import KnitWire
 /// than 24 h after it was made: the record never drops charge early. Expired buckets go before each charge, which keeps at
 /// most 25, since a charge never lands before the newest bucket. A record or a relay or peer whose window holds nothing is
 /// dropped, so the maps hold only who spent in the window; every peer here was in the scope table when its run started.
-/// All of it is in memory: P6 persists the buckets.
+///
+/// **At rest (G6a).** The buckets here are monotonic hours, and the monotonic clock starts at 0 with the process, so the
+/// rows on disk (``SpoolMinerStore``) are wall-clock UTC hours, and a load maps each into this frame conservatively
+/// (``monotonicHour(wallHour:now:)``): a stored charge never leaves earlier than it would have in the process that made it.
+/// A clock set forward frees the window early; the budget guards this phone's own CPU, not against a peer. A blocked peer's
+/// share is forgotten here and on disk (``forget(peer:)``).
 internal struct SpoolMinerBudget: Sendable, Equatable {
     /// The engine's counters in the window: eight full searches.
     static let engineCap: Int64 = 1 << 29
@@ -20,8 +26,8 @@ internal struct SpoolMinerBudget: Sendable, Equatable {
     static let peerCap: Int64 = 1 << 27
     /// A bucket's span.
     static let hourMilliseconds: Int64 = 3_600_000
-    /// The hours a charge counts in: its own and the 24 after it.
-    static let windowHours: Int64 = 25
+    /// The hours a charge counts in: its own and the 24 after it, as the rows at rest count them.
+    static let windowHours: Int64 = SpoolMinerSpendRow.windowHours
 
     /// Which share a search did not fit, the first in this order.
     enum Share: Sendable, Equatable {
@@ -39,6 +45,18 @@ internal struct SpoolMinerBudget: Sendable, Equatable {
     /// One share's buckets, oldest first.
     struct Record: Sendable, Equatable {
         private(set) var buckets: [Bucket] = []
+
+        init() {
+            // No charge yet.
+        }
+
+        /// A record holding `buckets`, sorted oldest first: what a load builds from one key's rows. No two share an hour:
+        /// the rows' wall hours are distinct (the table's key), the mapping adds one offset to each, and after the load's
+        /// fold every row is at or before the wall clock's hour, whose mapping is at most the hour after `now`'s, so the
+        /// hold in ``monotonicHour(wallHour:now:)`` never folds two together.
+        init(buckets: [Bucket]) {
+            self.buckets = buckets.sorted { $0.hour < $1.hour }
+        }
 
         /// The counters spent in the window that holds `hour`.
         func spent(at hour: Int64) -> Int64 {
@@ -78,6 +96,43 @@ internal struct SpoolMinerBudget: Sendable, Equatable {
     private(set) var relays: [SpoolRelayHandle: Record] = [:]
     private(set) var peers: [NodeId: Record] = [:]
 
+    init() {
+        // Nothing spent.
+    }
+
+    /// The window a load rebuilt from the rows on disk, each already in the monotonic frame.
+    init(engine: Record, relays: [SpoolRelayHandle: Record], peers: [NodeId: Record]) {
+        self.engine = engine
+        self.relays = relays
+        self.peers = peers
+    }
+
+    /// The wall-clock UTC hour since the epoch `wall` falls in, by floor division, as the rows on disk count.
+    static func wallHour(_ wall: Int64) -> Int64 {
+        let (quotient, remainder) = wall.quotientAndRemainder(dividingBy: hourMilliseconds)
+        return remainder < 0 ? quotient - 1 : quotient
+    }
+
+    /// The monotonic hour a row stored at `wallHour` charges at `now`, or `nil` when the arithmetic overflows (a row no
+    /// build writes). Mapped conservatively, in hours: with `offset` the monotonic clock's lead on the wall clock, the row
+    /// leaves the window at wall hour `wallHour + 25`, which is monotonic `(wallHour + 25) * H + offset`, so its bucket is
+    /// `wallHour + ceil(offset / H)`, which leaves no earlier, whatever the two clocks' hour boundaries. Held to the hour
+    /// after `now`'s, so no row charges further ahead than a charge made now could. A millisecond instant is never passed
+    /// through ``hour(_:)``, which truncates toward zero.
+    static func monotonicHour(wallHour: Int64, now: SpoolNow) -> Int64? {
+        let (offset, offsetOverflow) = now.monotonic.subtractingReportingOverflow(now.wall)
+        guard !offsetOverflow else {
+            return nil
+        }
+        let (quotient, remainder) = offset.quotientAndRemainder(dividingBy: hourMilliseconds)
+        let lead = remainder > 0 ? quotient + 1 : quotient
+        let (mapped, mappedOverflow) = wallHour.addingReportingOverflow(lead)
+        guard !mappedOverflow else {
+            return nil
+        }
+        return min(mapped, hour(now.monotonic) + 1)
+    }
+
     /// The hour a monotonic instant falls in. The monotonic clock counts up from 0.
     static func hour(_ monotonic: Int64) -> Int64 {
         monotonic / hourMilliseconds
@@ -103,14 +158,23 @@ internal struct SpoolMinerBudget: Sendable, Equatable {
         relays[relay]?.freesAt(need: need, cap: Self.relayCap, hour: Self.hour(now))
     }
 
-    /// Charges one run's `tried` to the engine, `relay` and `peer` at `now`.
-    mutating func charge(_ tried: Int64, relay: SpoolRelayHandle, peer: NodeId, now: Int64) {
+    /// Charges one run's `tried` to the engine, `relay` and `peer` at `now`; to no peer when the run's peer was blocked
+    /// while it ran (``forget(peer:)``).
+    mutating func charge(_ tried: Int64, relay: SpoolRelayHandle, peer: NodeId?, now: Int64) {
         let hour = Self.hour(now)
         engine.charge(tried, at: hour)
         relays[relay, default: Record()].charge(tried, at: hour)
-        peers[peer, default: Record()].charge(tried, at: hour)
+        if let peer {
+            peers[peer, default: Record()].charge(tried, at: hour)
+        }
         relays = relays.filter { $0.value.spent(at: hour) > 0 }
         peers = peers.filter { $0.value.spent(at: hour) > 0 }
+    }
+
+    /// Drops `peer`'s share: the peer was blocked, so its scopes left the table and nothing mines for it, and its share
+    /// frees at no cost. The engine's window and the relays' shares keep what its runs spent.
+    mutating func forget(peer: NodeId) {
+        peers[peer] = nil
     }
 
     /// Whether a search of `need` counters for `relay` and `peer` fits at `now`: `nil` when the engine and both shares hold

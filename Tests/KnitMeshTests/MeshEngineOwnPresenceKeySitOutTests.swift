@@ -47,6 +47,7 @@ import Testing
             groupRatchet: memory.groupRatchet,
             groupRoots: memory.groupRoots,
             presenceKeys: refusing,
+            spoolMiner: memory.spoolMiner,
             transactor: counting
         )
         let (fixture, android) = try rig(stores: stores)

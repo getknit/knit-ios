@@ -35,81 +35,16 @@ internal struct SpoolMinerJob: Sendable, Equatable, CustomStringConvertible, Cus
 /// - **Pause.** No run starts while paused; a pause stops the running one, whose requests stay attached, and the resume
 ///   starts it again from the counter it reached, before any other value, whether the stopped search's result lands before
 ///   the resume or after it.
+/// - **At rest (G6a, this port's own guard).** Nothing starts until a load has rebuilt the budget and the cache from the
+///   store (``load(_:)``): while unloaded every value the cache cannot answer is answered over budget with the shortest
+///   park (``Counts/unloaded``), failing closed on the CPU. Each step that persists queues a ``Persist`` for the plane to
+///   write after the turn, in one unit, before it carries any action: a run's whole `need` is reserved on disk against its
+///   three shares before the runner may start it, and its end settles that down to its `tried`, so a process killed
+///   mid-search still binds the next launch. A reservation that did not commit starts nothing (``writeFailed(_:)``).
 ///
-/// It prints counts alone, and mirrors nothing: it holds peer ids, as the budget's shares need, and they never leave.
+/// It prints counts alone, and mirrors nothing: it holds peer ids, as the budget's shares need, and they leave only for the
+/// miner's own rows in the database (``SpoolMinerStore``), never for a log line or `status`.
 internal struct SpoolMiner: Sendable, CustomStringConvertible, CustomReflectable {
-    /// What the runner is told.
-    enum Action: Sendable, Equatable {
-        /// Hash this job and post its result.
-        case start(SpoolMinerJob)
-        /// Set the run's stop flag.
-        case stop(run: Int64)
-        /// Clear it: a request attached again before the runner looked.
-        case proceed(run: Int64)
-    }
-
-    /// What the miner has done, engine-wide, for `status` and the log.
-    struct Counts: Sendable, Equatable {
-        /// Runs started, resumed ones included.
-        var runs = 0
-        /// Runs that found a stamp.
-        var found = 0
-        /// Runs that covered every counter and found none.
-        var exhausted = 0
-        /// Runs stopped before they ended.
-        var stopped = 0
-        /// Runs started from a counter a stopped run reached.
-        var resumed = 0
-        /// Values answered over budget because the engine's window could not hold the search.
-        var overBudget = 0
-        /// Values answered over budget because no share of a relay asking for them could.
-        var overRelayShare = 0
-        /// Values answered over budget because their peer's share could not.
-        var overPeerShare = 0
-        /// Requests the cache answered with no run.
-        var fromCache = 0
-        /// Asks for a scope the miner's table no longer carried, not taken (the same batch cancels them).
-        var unheldScopes = 0
-    }
-
-    /// A search's value: every request for it is served by one run.
-    struct Value: Hashable, Sendable {
-        let scope: SpoolID
-        let day: Int64
-        let bits: Int
-
-        init(_ request: SpoolMiningRequest) {
-            scope = request.scope
-            day = request.day
-            bits = request.bits
-        }
-
-        var key: SpoolMinerCache.Key { SpoolMinerCache.Key(scope: scope, day: day) }
-    }
-
-    /// The requests a value serves, oldest serial first, and its scope's peer.
-    struct Waiting: Sendable {
-        var serials: [Int64]
-        let peer: NodeId
-    }
-
-    /// The run in flight: its value and job, the relay and peer it is charged to, and whether its stop flag is set.
-    struct Running: Sendable {
-        let value: Value
-        let job: SpoolMinerJob
-        let relay: SpoolRelayHandle
-        let peer: NodeId
-        var stopping = false
-        /// Whether a pause set the stop flag, so a stopped result resumes first even when it lands after the resume.
-        var stoppedByPause = false
-    }
-
-    /// One request's answer, for the plane to hand its heal.
-    struct Answer: Sendable, Equatable {
-        let request: SpoolMiningRequest
-        let answer: SpoolStampAnswer
-    }
-
     /// The attached requests, by serial.
     private(set) var requests: [Int64: SpoolMiningRequest] = [:]
     /// Every value with a request attached, and the running one, which may have none left while it stops.
@@ -118,9 +53,12 @@ internal struct SpoolMiner: Sendable, CustomStringConvertible, CustomReflectable
     /// Whether runs wait: the plane starts paused, as it does.
     private(set) var paused = true
     private(set) var cache = SpoolMinerCache()
-    /// The window's spend: only ``ended(run:_:now:)`` charges it, and a test may charge a share before it asks.
+    /// The window's spend: only ``ended(run:_:now:)`` charges it, and a test may charge a share before it asks, once loaded.
     var budget = SpoolMinerBudget()
     private(set) var counts = Counts()
+    /// Whether a load committed: until then nothing starts. Never loaded twice, since a second load would add the rows on
+    /// disk on top of this process's own charges.
+    private(set) var loaded = false
     /// The table's scopes, by rank, and each one's peer.
     private var ranks: [SpoolID: Int] = [:]
     private var peers: [SpoolID: NodeId] = [:]
@@ -128,6 +66,7 @@ internal struct SpoolMiner: Sendable, CustomStringConvertible, CustomReflectable
     private var resumeFirst: Value?
     private var nextRun: Int64 = 1
     private var actions: [Action] = []
+    private var persists: [Persist] = []
 
     var description: String { "miner: \(requests.count) requests, \(values.count) values, \(running == nil ? "idle" : "running")" }
     var customMirror: Mirror { Mirror(self, children: [:]) }
@@ -176,28 +115,39 @@ internal struct SpoolMiner: Sendable, CustomStringConvertible, CustomReflectable
             return []
         }
         running = nil
-        budget.charge(search.tried, relay: current.relay, peer: current.peer, now: now.monotonic)
+        let peer = current.chargesPeer ? current.peer : nil
+        budget.charge(search.tried, relay: current.relay, peer: peer, now: now.monotonic)
+        persists.append(.settle(need: current.need, tried: search.tried, relay: current.relay, peer: peer))
         let value = current.value
         let table = Set(ranks.keys)
         var answers: [Answer] = []
+        let before = cache.entries[value.key]
+        let evicted: SpoolMinerCache.Key?
         switch search {
         case .found(let counter, _):
             counts.found += 1
             let bits = SpoolPow.leadingZeroBits(SpoolPow.digest(scopeId: value.scope.bytes, day: value.day, n: counter))
-            cache.found(value, counter: counter, bits: bits, table: table)
+            evicted = cache.found(value, counter: counter, bits: bits, table: table)
             answers = finish(value, .found(counter: counter, bits: bits))
         case .exhausted:
             counts.exhausted += 1
-            cache.exhausted(value, table: table)
+            evicted = cache.exhausted(value, table: table)
             answers = finish(value, .exhausted)
         case .cancelled(let tried):
             counts.stopped += 1
-            cache.reached(value, counter: current.job.from + tried, table: table)
+            evicted = cache.reached(value, counter: current.job.from + tried, table: table)
             if values[value]?.serials.isEmpty == true {
                 values[value] = nil
             } else if current.stoppedByPause {
                 resumeFirst = value
             }
+        }
+        // Only an entry the run changed is written: one it taught nothing has nothing new for the store.
+        if let entry = cache.entries[value.key], entry != before {
+            persists.append(.entry(value.key, entry))
+        }
+        if let evicted {
+            persists.append(.evict(evicted))
         }
         return answers + schedule(now: now)
     }
@@ -281,8 +231,8 @@ internal struct SpoolMiner: Sendable, CustomStringConvertible, CustomReflectable
         let relay: SpoolRelayHandle
     }
 
-    /// Answers the queued values the cache or the budget settles, then starts the first in order when no run goes and the
-    /// plane is not paused.
+    /// Answers the queued values the cache or the budget settles, then starts the first in order when no run goes, the
+    /// plane is not paused and a load committed. Unloaded, every value the cache does not answer parks the shortest park.
     private mutating func schedule(now: SpoolNow) -> [Answer] {
         cache.prune(wall: now.wall)
         var answers: [Answer] = []
@@ -293,12 +243,17 @@ internal struct SpoolMiner: Sendable, CustomStringConvertible, CustomReflectable
                 answers += settled
                 continue
             }
+            guard loaded else {
+                answers += finish(entry.value, .overBudget(parkMilliseconds: SpoolSession.minParkMilliseconds))
+                counts.unloaded += 1
+                continue
+            }
             if let short = budget.shortfall(need: entry.need, relay: entry.relay, peer: entry.peer, now: now.monotonic) {
                 answers += finish(entry.value, .overBudget(parkMilliseconds: short.parkMilliseconds))
                 count(short.share)
             }
         }
-        guard running == nil, !paused else {
+        guard running == nil, !paused, loaded else {
             return answers
         }
         let waiting = queued(now: now)
@@ -349,11 +304,12 @@ internal struct SpoolMiner: Sendable, CustomStringConvertible, CustomReflectable
         let value = entry.value
         let job = SpoolMinerJob(run: nextRun, scope: value.scope, day: value.day, bits: value.bits, from: from)
         nextRun += 1
-        running = Running(value: value, job: job, relay: entry.relay, peer: entry.peer)
+        running = Running(value: value, job: job, relay: entry.relay, peer: entry.peer, need: entry.need)
         counts.runs += 1
         if from > 0 {
             counts.resumed += 1
         }
+        persists.append(.reserve(run: job.run, need: entry.need, relay: entry.relay, peer: entry.peer))
         actions.append(.start(job))
     }
 
@@ -366,5 +322,74 @@ internal struct SpoolMiner: Sendable, CustomStringConvertible, CustomReflectable
         case .peer:
             counts.overPeerShare += 1
         }
+    }
+}
+
+// MARK: At rest (G6a)
+
+extension SpoolMiner {
+    /// What the store should be told, in order, since the last take.
+    mutating func takePersists() -> [Persist] {
+        defer { persists.removeAll() }
+        return persists
+    }
+
+    /// Takes what a load read back from the store, the first time a load commits; any later load is ignored. A peer whose
+    /// forget is still queued (a block in this turn) starts with no share, as its rows will be gone once it is written.
+    mutating func load(_ snapshot: SpoolMinerSnapshot) {
+        guard !loaded else {
+            return
+        }
+        loaded = true
+        budget = snapshot.budget
+        // A block in the same turn queued its forget, not yet written: the rows just read still hold the peer's share.
+        for case .forget(let peer) in persists {
+            budget.forget(peer: peer)
+        }
+        cache = SpoolMinerCache(entries: snapshot.entries)
+        counts.rowsDropped += snapshot.dropped
+    }
+
+    /// A load's unit did not commit: the miner stays unloaded.
+    mutating func loadFailed() {
+        counts.loadFailed += 1
+    }
+
+    /// The unit carrying `written` did not commit. The in-memory record still binds this process; a run whose reservation
+    /// was in it never starts: its start is withdrawn before the runner sees it, and every request on its value is answered
+    /// over budget with the shortest park, so its scope asks again later.
+    mutating func writeFailed(_ written: [Persist]) -> [Answer] {
+        counts.storeWriteFailed += 1
+        guard let current = running,
+            written.contains(where: { if case .reserve(let run, _, _, _) = $0 { run == current.job.run } else { false } })
+        else {
+            return []
+        }
+        running = nil
+        let run = current.job.run
+        actions.removeAll { action in
+            switch action {
+            case .start(let job):
+                job.run == run
+            case .stop(let stopped), .proceed(let stopped):
+                stopped == run
+            }
+        }
+        counts.runs -= 1
+        if current.job.from > 0 {
+            counts.resumed -= 1
+        }
+        return finish(current.value, .overBudget(parkMilliseconds: SpoolSession.minParkMilliseconds))
+    }
+
+    /// `peer` was blocked: its share is dropped here and on disk, and a run for it charges it nothing when it ends. Its
+    /// scopes leave the table in the same turn, which cancels their requests.
+    mutating func forget(peer: NodeId) {
+        budget.forget(peer: peer)
+        if var run = running, run.peer == peer {
+            run.chargesPeer = false
+            running = run
+        }
+        persists.append(.forget(peer))
     }
 }

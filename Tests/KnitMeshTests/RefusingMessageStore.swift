@@ -257,6 +257,7 @@ enum StoreKind: CaseIterable, Sendable {
                 groupRatchet: SQLGroupRatchetStore(database),
                 groupRoots: SQLGroupRootStore(database),
                 presenceKeys: SQLPresenceKeyStore(database),
+                spoolMiner: SQLSpoolMinerStore(database),
                 transactor: database
             )
             return RefusingStores(stores: stores, messages: messages, ratchet: ratchet, peers: peers, conversations: conversations)
@@ -285,6 +286,7 @@ enum StoreKind: CaseIterable, Sendable {
             groupRatchet: memory.groupRatchet,
             groupRoots: memory.groupRoots,
             presenceKeys: memory.presenceKeys,
+            spoolMiner: memory.spoolMiner,
             transactor: memory.transactor
         )
         return RefusingStores(stores: stores, messages: messages, ratchet: ratchet, peers: peers, conversations: conversations)

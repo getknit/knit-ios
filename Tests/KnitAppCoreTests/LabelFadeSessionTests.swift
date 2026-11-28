@@ -179,6 +179,7 @@ extension AppRig {
             groupRatchet: memory.groupRatchet,
             groupRoots: memory.groupRoots,
             presenceKeys: memory.presenceKeys,
+            spoolMiner: memory.spoolMiner,
             transactor: memory.transactor
         )
         let now: @Sendable () -> Int64 = { clock.withLock { $0 } }

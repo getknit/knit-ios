@@ -1,4 +1,3 @@
-import KnitCrypto
 import KnitStore
 import KnitWire
 
@@ -116,6 +115,9 @@ internal struct SpoolPlane: CustomStringConvertible, CustomReflectable {
     var mining: [Mining] = []
     /// The engine's stamp miner (P4b2): its requests, its one run, its cache and its budget.
     var miner = SpoolMiner()
+    /// The earliest an ask may try the miner's load again after one that did not commit, on the monotonic clock (G6a); a
+    /// resume tries whenever it comes.
+    var minerLoadAt: Int64 = .min
     /// The next stamp request's serial, lent to each heal for the input it runs.
     var nextSerial: Int64 = 1
     var actions: [SocketAction] = []
@@ -140,33 +142,6 @@ internal struct SpoolPlane: CustomStringConvertible, CustomReflectable {
     }
 
     // MARK: The miner
-
-    /// After every input (``Mesh/serviceSpool()``): the heals' asks go to the miner, and what it answers at once (the cache,
-    /// the budget) goes back to the heals, after their turn and never inside ``run(_:engine:cause:_:)``'s serve, until an
-    /// answer raises no ask. Then the runner's actions. It ends: an answer parks its scope or gives it a stamp, so a scope
-    /// asks again only on a later input.
-    mutating func serviceMiner(engine: MeshEngine) -> [SpoolMiner.Action] {
-        repeat {
-            mine(takeMining(), engine: engine)
-        } while !mining.isEmpty
-        return miner.takeActions()
-    }
-
-    /// Hands `asks` to the miner and its answers at once to the heals.
-    mutating func mine(_ asks: [Mining], engine: MeshEngine) {
-        deliver(miner.take(asks, now: now(engine)), engine: engine)
-    }
-
-    /// The runner's result for `run` (``Mesh/spoolStampMined(_:_:)``).
-    mutating func searchEnded(_ run: Int64, _ search: SpoolPow.Search, engine: MeshEngine) {
-        deliver(miner.ended(run: run, search, now: now(engine)), engine: engine)
-    }
-
-    mutating func deliver(_ answers: [SpoolMiner.Answer], engine: MeshEngine) {
-        for answer in answers {
-            stampMined(answer.request, answer.answer, engine: engine)
-        }
-    }
 
     private func now(_ engine: MeshEngine) -> SpoolNow {
         SpoolNow(monotonic: engine.clock.monotonicMilliseconds(), wall: engine.clock.wallMilliseconds())

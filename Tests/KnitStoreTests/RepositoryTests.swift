@@ -24,7 +24,42 @@ enum RepositoryKind: CaseIterable, Sendable, CustomTestStringConvertible {
         var groupRatchet: any GroupRatchetStore
         var groupRoots: any GroupRootStore
         var presenceKeys: any PresenceKeyStore
+        var spoolMiner: any SpoolMinerStore
         var transactor: any StoreTransactor
+    }
+
+    /// Fresh memory stores under one ``MemoryTransactor`` over every one of them.
+    private static func memory() -> Stores {
+        let peers = MemoryPeerStore()
+        let messages = MemoryMessageStore()
+        let conversations = MemoryConversationStore()
+        let blocks = MemoryBlockStore()
+        let groups = MemoryGroupStore()
+        let ownProfile = MemoryOwnProfileStore()
+        let custody = MemoryCustodyStore()
+        let ratchet = MemoryRatchetStore()
+        let groupRatchet = MemoryGroupRatchetStore()
+        let groupRoots = MemoryGroupRootStore()
+        let presenceKeys = MemoryPresenceKeyStore()
+        let spoolMiner = MemorySpoolMinerStore()
+        let first: [any Checkpointing] = [peers, messages, conversations, blocks, groups, ownProfile, custody, ratchet]
+        let transactor = MemoryTransactor(stores: first + [groupRatchet, groupRoots, presenceKeys, spoolMiner])
+        presenceKeys.commits(in: transactor)
+        return Stores(
+            peers: peers,
+            messages: messages,
+            conversations: conversations,
+            blocks: blocks,
+            groups: groups,
+            ownProfile: ownProfile,
+            custody: custody,
+            ratchet: ratchet,
+            groupRatchet: groupRatchet,
+            groupRoots: groupRoots,
+            presenceKeys: presenceKeys,
+            spoolMiner: spoolMiner,
+            transactor: transactor
+        )
     }
 
     var testDescription: String {
@@ -41,35 +76,7 @@ enum RepositoryKind: CaseIterable, Sendable, CustomTestStringConvertible {
     func make(failures: @escaping @Sendable (any Error) -> Void = recordFailure) throws -> Stores {
         switch self {
         case .memory:
-            let peers = MemoryPeerStore()
-            let messages = MemoryMessageStore()
-            let conversations = MemoryConversationStore()
-            let blocks = MemoryBlockStore()
-            let groups = MemoryGroupStore()
-            let ownProfile = MemoryOwnProfileStore()
-            let custody = MemoryCustodyStore()
-            let ratchet = MemoryRatchetStore()
-            let groupRatchet = MemoryGroupRatchetStore()
-            let groupRoots = MemoryGroupRootStore()
-            let presenceKeys = MemoryPresenceKeyStore()
-            let transactor = MemoryTransactor(stores: [
-                peers, messages, conversations, blocks, groups, ownProfile, custody, ratchet, groupRatchet, groupRoots, presenceKeys,
-            ])
-            presenceKeys.commits(in: transactor)
-            return Stores(
-                peers: peers,
-                messages: messages,
-                conversations: conversations,
-                blocks: blocks,
-                groups: groups,
-                ownProfile: ownProfile,
-                custody: custody,
-                ratchet: ratchet,
-                groupRatchet: groupRatchet,
-                groupRoots: groupRoots,
-                presenceKeys: presenceKeys,
-                transactor: transactor
-            )
+            return Self.memory()
         case .sql:
             let database = try KnitDatabase.inMemory(failures: failures)
             return Stores(
@@ -84,6 +91,7 @@ enum RepositoryKind: CaseIterable, Sendable, CustomTestStringConvertible {
                 groupRatchet: SQLGroupRatchetStore(database),
                 groupRoots: SQLGroupRootStore(database),
                 presenceKeys: SQLPresenceKeyStore(database),
+                spoolMiner: SQLSpoolMinerStore(database),
                 transactor: database
             )
         }

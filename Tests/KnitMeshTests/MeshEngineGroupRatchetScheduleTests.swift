@@ -88,6 +88,7 @@ extension MeshStores {
             groupRatchet: groupRatchet,
             groupRoots: groupRoots,
             presenceKeys: presenceKeys,
+            spoolMiner: spoolMiner,
             transactor: transactor
         )
     }
@@ -108,6 +109,7 @@ extension MeshStores {
             groupRatchet: groupRatchet,
             groupRoots: groupRoots,
             presenceKeys: presenceKeys,
+            spoolMiner: spoolMiner,
             transactor: transactor
         )
     }

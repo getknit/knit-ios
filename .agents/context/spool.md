@@ -162,6 +162,7 @@ The Kotlin suites to port, each with a doc naming the cases left to groups or Kn
 | P9b | the reset unit's plane half: the reset pushed into both of the pair's scopes, the pair's rank and room, a reshape's re-listing, and a relay's ✓✓ for a proven re-seal (adrq amended) | done 2026-11-28 |
 | G1.1–G1.2 | group scopes' root on the wire, the scope's crypto, the root's store (v29) and policy, unwired (ADR 2026-11.73y4) | done 2026-11-28; G1.3 onward waits for the maintainer |
 | G4 | the "via Internet" mark: `messages.receivedVia` (v30), the plane threaded from the route, the globe and its words (knit-next ADR 2026-10.e42d; adrq amended) | done 2026-11-28 |
+| G6a | the stamp miner's spend, found stamps and progress persisted (v31): reserved before a run, the clamp a write, a load that retries and drops bad rows (adrq amended) | done 2026-11-28 |
 
 ### The connection as P3a left it (2026-11-16)
 
@@ -453,7 +454,7 @@ The rules are ADR 2026-11.adrq's P4b2 amendment; this is where each lives.
   `shutdownSpoolMiner()` sets it and awaits the queue. `useSpoolRunner` is the tests' seam.
 - **Status and logs.** `status`'s `spool` counts gain `minerRuns`, `minerFound`, `minerExhausted`, `minerStopped`,
   `minerResumed`, `minerOverBudget`, `minerOverRelayShare`, `minerOverPeerShare`, `minerFromCache`, `minerUnheldScopes` and
-  `minerSpent`; each relay
+  `minerSpent`, and since G6a `minerUnloaded`, `minerLoadFailed`, `minerRowsDropped` and `minerStoreWriteFailed`; each relay
   gains `stampsRetiring`. The log book writes a `spool miner` line per interval.
 - **Tests.** `SpoolMinerTests` and `SpoolMinerBudgetTests` drive the value through `MinerBench`; `SpoolMinerPlaneTests` the
   plane through `SpoolLab` (`holdsRuns`, `endRun`); `ScopeHealStampTests` the heal's bits and retiring rules;
@@ -465,10 +466,17 @@ The rules are ADR 2026-11.adrq's P4b2 amendment; this is where each lives.
 - **P5** (met: `SpoolDaemonHeavyTests`, six scopes at 24 bits, 108 s on one core on 2026-11-17). `check.sh spool` at
   `SPOOL_POW_BITS=24` with many scopes. Oracle: the `status` counts show at most one search per (scope, day, bits) and
   `minerSpent` at most 2^29 in 24 h.
-- **Before the release flip (G6)**, moved from P6 by its amendment: persist the budget's hourly buckets and the cache's
-  found entries (scope, day, counter, bits) in the database, never `UserDefaults`; the plane does not ship in a store build
-  before then. Until then the window's buckets and found stamps live in memory, so a cold launch starts them again. This
-  replaces P4b1's "the daily stamp spend is persisted across launches".
+- **Before the release flip (G6), met by G6a (2026-11-28, ADR 2026-11.adrq amended):** the budget's spend and the cache's
+  whole entry (found stamps, exhausted bits, progress per bits) persist in the main database (`v31-spool-miner`:
+  `spool_miner_spend`, `spool_miner_stamps`, `spool_miner_reached`; `SpoolMinerStore`, `SQLSpoolMinerStore`,
+  `SpoolMinerDisk`). A run's whole `need` is reserved on disk before its runner starts and settled to what it tried at its
+  end, so a run killed mid-search stays charged its whole reservation (its progress, written at a run's end only, is
+  lost); a reservation that did not commit starts nothing. The load runs once, in a
+  store unit of its own, at a resume, and again every 300 s until it commits (`minerUnloaded` meanwhile); it folds rows
+  dated ahead of the clock into the current hour, prunes past 25 h, and drops and counts a bad row. Hours map from the wall
+  clock to the monotonic one conservatively, so no charge frees early. A block deletes the peer's spend rows. Residuals:
+  spend rows up to 25 h after a share's last charge; stamp rows until their day is past reuse. The relay keys by its
+  handle number (never its URL), the peer by its node id, the scope by its id.
 - **P7.** An energy log over an hour against a lab spool at 24 bits, Knit in the background half the time. Pass: no hashing
   while paused, and no termination for CPU use.
 

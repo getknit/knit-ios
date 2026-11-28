@@ -18,6 +18,7 @@ import Testing
         "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16", "v17", "v18", "v19",
         "v20", "v21", "v22", "v23", "v24", "v25-own-profile-frame", "v26-prev-root-own-init",
         "v27-peer-last-seen", "v28-group-photo-shown", "v29-group-roots", "v30-message-received-via",
+        "v31-spool-miner",
     ]
 
     @Test func migrationsOnlyEverGrowAtTheEnd() {
@@ -62,7 +63,7 @@ import Testing
                 "messages", "own_presence_keys", "own_profile", "own_profile_frame",
                 "peer_presence_keys", "peer_profiles", "peers", "ratchet_local_epochs", "ratchet_recv_epochs", "ratchet_sessions",
                 "ratchet_skipped_keys",
-                "reactions",
+                "reactions", "spool_miner_reached", "spool_miner_spend", "spool_miner_stamps",
             ])
         let loose = tables.filter { !$0.strict }.map(\.name)
         #expect(loose.isEmpty, "not STRICT: \(loose)")
@@ -236,6 +237,7 @@ enum SchemaPins {
         ("v28-group-photo-shown", v28GroupPhotoShown),
         ("v29-group-roots", v29GroupRoots),
         ("v30-message-received-via", v30MessageReceivedVia),
+        ("v31-spool-miner", v31SpoolMiner),
     ]
 
     /// Every table, index and trigger this app made, sorted, with the statement SQLite keeps for it. GRDB's own

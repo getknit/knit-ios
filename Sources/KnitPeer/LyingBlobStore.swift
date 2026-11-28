@@ -72,6 +72,7 @@ public final class LyingBlobStore: BlobStore {
             groupRatchet: base.groupRatchet,
             groupRoots: base.groupRoots,
             presenceKeys: base.presenceKeys,
+            spoolMiner: base.spoolMiner,
             transactor: base.transactor
         )
         return (stores, lying)

@@ -103,6 +103,7 @@ import Testing
             groupRatchet: memory.groupRatchet,
             groupRoots: memory.groupRoots,
             presenceKeys: memory.presenceKeys,
+            spoolMiner: memory.spoolMiner,
             transactor: memory.transactor
         )
         let fixture = linked(stores: stores)
