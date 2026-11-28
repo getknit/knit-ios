@@ -321,8 +321,14 @@ extension LinkManager {
                 undecodableFrames += 1
                 return []
             }
-            // In counts as a crossing too: nothing we later write to this link may be the frame it just gave us.
-            crossings.arrived(link: id, key: FrameKey.of(wire, envelope), now: now)
+            // In counts as a crossing too, but only a frame the far end relayed: its router handed it on, or its custody
+            // released it, so a copy we write back is one it holds. A point-to-point frame need not have passed its router:
+            // a key sent ahead is a profile from its pin store, which its custody may lack, and a mark would skip our
+            // custody copy of the same signed bytes for the window (`LinkCrossings.marksInbound`, `LinkCrossings.kt:84`,
+            // asked at `LinkInbound.kt:79` at knit-next `main`, #356).
+            if wire.relay {
+                crossings.arrived(link: id, key: FrameKey.of(wire, envelope), now: now)
+            }
             return [.frame(InboundFrame(wire: wire, envelope: envelope, from: peer))]
         case .digest:
             guard let ids = LinkJSON.digestIds(from: record.payload) else {

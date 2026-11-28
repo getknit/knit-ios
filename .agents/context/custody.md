@@ -35,8 +35,9 @@ not delivered.
 
 `LinkCrossings` keeps a frame from crossing one Bluetooth link twice. Frames are keyed by the first 8
 signature bytes as lowercase hex, or `u:<id>` when unsigned, with a 10-minute window, cleared with the link. Each
-link keeps 1024 entries for what we wrote and 1024 for what the link gave us, so junk a neighbour sends can evict
-only its own stamps (ADR 2026-10.f5zs). Kotlin keeps one memo of 1024 per link.
+link keeps 1024 entries for what we wrote and 1024 for what the link gave us, relayed frames only (a `relay = false`
+copy never passed its sender's router), so junk a neighbour sends can evict only its own stamps (ADR 2026-10.f5zs).
+Kotlin keeps one memo of 1024 per link.
 
 ## Custody
 

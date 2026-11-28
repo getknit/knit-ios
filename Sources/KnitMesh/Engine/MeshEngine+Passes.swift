@@ -109,8 +109,12 @@ extension MeshEngine {
     /// row's (`MeshManager.kt` `rewantMissingBlobs`).
     ///
     /// A blocked person's photo is never wanted for their row (knit-ios #37), and a want of ours an older pass made for it
-    /// is withdrawn first (``withdrawBlockedPhotos()``). The block list is read once, outside a store unit: a failed read
-    /// blocks nobody, which wants their photo as before the block, until the next pass.
+    /// is withdrawn first (``withdrawBlockedPhotos()``). Nor does this pass name a blocked sender as the author of a
+    /// message's photo: the author is the sender of the earliest row nobody blocked sent, or nobody, and the photo is still
+    /// wanted for a blocked sender's row (knit-next `9f11ce754`). A want an earlier pass armed keeps its author until it
+    /// is armed afresh (`recordWant`), as in Kotlin.
+    /// The block list is read once, outside a store unit: a failed read blocks nobody, which wants their photo and names
+    /// them as before the block, until the next pass.
     ///
     /// Each is a want of our own, and its deadline is re-derived from the rows that name it (`wantAll`'s `until`,
     /// `PullThroughGate`, knit-next ADR 2026-10.2drc): a DM's custody window from its latest row, none for a group's or a
@@ -137,7 +141,11 @@ extension MeshEngine {
             }
         }
         for (hash, named) in rows.sorted(by: { $0.key < $1.key }) where missing.contains(hash) {
-            wanted.append(BlobExchange.OwnWant(hash: hash, author: named.first?.senderId, reach: PullThroughGate.reach(named)))
+            // Never a blocked sender as the holder asked first (`RequestHold.askedFirst`, `RequestHold.kt:59-63` at knit-next
+            // `main`, its ADR 2026-11.qu98's 2026-11-14 amendment): a DM thread accepted before the block stays accepted, so
+            // their row still fetches the photo, with no holder named when it is the only one. The deadline folds every row.
+            let author = named.first { !blocked.contains($0.senderId) }?.senderId
+            wanted.append(BlobExchange.OwnWant(hash: hash, author: author, reach: PullThroughGate.reach(named)))
         }
         // The groups' photos after the rows' (ADR 2026-11.ra3t), in the same step so their queries share one frame.
         wanted += rearmGroupPhotos(besides: Set(wanted.map(\.hash)))

@@ -669,6 +669,11 @@ Kotlin wins.
     `settleOpened`'s sites, and `onRatchetFailure`'s reopen. Node-local: no wire, vector, capability or schema change,
     and Android needed nothing from this port. Two differences are this port's own, both in em74: a spool copy whose
     bytes custody already holds settles unopened, and the floored reset's backlog arms no guard. The pin stays.
+  - **Mirrored ahead of the pin, after `f018bc8ce`** (P8b, ADR 2026-10.f5zs and ADR 2026-11.y793, amended): `07aadfe06`,
+    an inbound crossing only for a relayed frame (`LinkCrossings.marksInbound`, knit-next ADR 2026-09.6nmy's 2026-11-23
+    amendment, which waited on this port), and the blocked half of `9f11ce754`, no blocked sender named as a re-wanted
+    photo's holder (`RequestHold.askedFirst`, knit-next ADR 2026-11.qu98's 2026-11-14 amendment). The tap half has no
+    counterpart here. No wire, vector, capability or schema change. The pin stays.
 - The `.agents/context/` files in this repo (`wire-format.md`, `ble-transport.md`, `crypto.md`,
   `custody.md`) were read at `02051b64`, and what moved was checked again at each pin since, last at `f018bc8ce`.
   Moving the pin means re-reading the files below and updating those four, in the same change, then running

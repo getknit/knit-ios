@@ -135,3 +135,12 @@ peer's own mail and its groups' frames ahead of the rest, and a not-kept memo on
 the peer declined. A fixed pace of one round every 2 s was tried first and dropped: the maintainer ruled that custody
 must not cap how fast linked phones sync. The consequence "A newcomer fills in slices" no longer holds: a newcomer below
 the cap fills in within one answer, as fast as the link writes.
+
+**Amended 2026-11-28, P8b (knit-next `07aadfe06`, knit-next ADR 2026-09.6nmy's 2026-11-23 amendment):** rule 2's
+inbound memo marks only a relayed frame (`wire.relay`, `LinkCrossings.kt:84` `marksInbound`). A `relay = false` copy,
+such as a key sent ahead of a custody backlog, never passed its sender's router, so marking it made our own custody round
+skip the same signed bytes back as an echo, and a carrier short of that profile stayed short for ten minutes. The
+outbound mark is unchanged, and the bound holds: an unmarked frame takes no slot. Rule 5's "a profile the link already
+carried" now means a relayed carry: a key-request answer to a neighbour that later sent us the same key ahead is
+written to it once more (one profile write, and at most one ring), as on Android. `LinkInboundCrossingTests` and
+`LinkPipeKeyAheadCrossingTests` hold it, beside rule 2's two.

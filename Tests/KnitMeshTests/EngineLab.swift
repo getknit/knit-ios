@@ -261,7 +261,8 @@ final class EngineLab {
         let receiver = nodes[direction.to].fixture.engine
         switch item {
         case .frame(let written):
-            if modelsCrossings, let key = FrameKey.ofSigned(written.wire) {
+            // Only a relayed frame marks its crossing on the way in, as ``LinkManager`` has it (#356).
+            if modelsCrossings, written.wire.relay, let key = FrameKey.ofSigned(written.wire) {
                 let to = nodes[direction.to]
                 to.crossings.arrived(link: sender, key: key, now: to.fixture.clock.monotonicMilliseconds())
             }

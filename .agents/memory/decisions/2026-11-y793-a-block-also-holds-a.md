@@ -112,3 +112,9 @@ serve and relay the same frames, so custody converges as before (ADR 2026-10.5wg
   `aBlockedSendersPhotoIsNotFetchedNorTheirProfilePhoto`, `MeshEngineRatchetInboundTests`'
   `aBlockedPeersSealedProfileDiesAtTheBlockedGate`, and
   KnitAppCore's `BlockTests`' `aBlockKeepsTheirNameAndShowsTheirInitial`.
+
+**Amended 2026-11-28, P8b (the blocked half of knit-next `9f11ce754`, knit-next ADR 2026-11.qu98's 2026-11-14
+amendment):** `rewantMissingBlobs` names no blocked sender as a message photo's author, so the blind ask goes first to
+a contact whose row names the same photo. A photo only a blocked sender's rows name is still wanted, with no holder
+named, and the deadline still folds every row. A want armed before the block keeps its author until it is re-armed
+fresh, as in Kotlin. `MeshEngineBlockedHolderTests` holds it.

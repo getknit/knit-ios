@@ -5,8 +5,13 @@
 /// anything skipped is a frame the far end would drop anyway. It is forgotten with the link: a new link to the
 /// same peer starts clean, because the peer may have restarted with an empty store.
 ///
+/// Only a frame the far end relayed (`relay = true`) is marked on the way in (Kotlin's `LinkCrossings.marksInbound`,
+/// `LinkCrossings.kt:84` at knit-next `main`, knit-next #356): a point-to-point one need not have passed its router, as
+/// a key sent ahead from its pin store has not, so its custody may lack the very signed bytes ours would serve back.
+/// The outbound mark is unchanged.
+///
 /// Kotlin keeps one memo per link for both directions. This port keeps two, what we wrote and what the link gave
-/// us, each with Kotlin's size and window, because every decodable inbound frame is stamped before the router or
+/// us, each with Kotlin's size and window, because every decodable relayed frame is stamped before the router or
 /// a signature has looked at it: a neighbour sending 1,025 junk frames with fresh ids would otherwise evict every
 /// outbound stamp, and with them the bound of one write per frame per link per window that custody re-serves lean
 /// on. An inbound stamp now evicts only an inbound one (ADR 2026-10.f5zs).
