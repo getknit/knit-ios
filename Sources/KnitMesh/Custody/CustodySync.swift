@@ -194,6 +194,32 @@ public struct CustodySync: Sendable {
         return true
     }
 
+    /// Seeds the early-receipt memo at start from the cleartext receipts custody still holds, `receipts` (P8d, this port's
+    /// own rule): each one as ``acknowledge(_:from:in:now:)`` would remember it, `ackId|acker` with the acker its verified
+    /// envelope's `senderId`, stamped `now`, and nothing more: no purge, no tombstone, and nothing for a frame that is not a
+    /// `.receipt` or does not decode as one. The memo and the tombstones live in memory, as knit-next's do
+    /// (`ForwardSync.kt:80`, `:85`), so without this a cold launch forgot that a recipient's clear ✓✓ purged its DM, and
+    /// the next copy, off a relay's heal or a radio neighbour, was carried back, bridged, and re-served on every link the
+    /// receipt had vaccinated. ``admits(_:in:now:)`` reads the memo against the DM's own recipient, so a receipt from
+    /// anyone else keeps nothing out, and an id custody still holds is refused as held before the memo is read.
+    ///
+    /// A receipt custody carries is one its door verified, so this applies the in-process rule to the same frames, no
+    /// wider. Bounded by custody's frame quota (``CustodyLimits/maxFrames``), below the memo's capacity; the oldest first,
+    /// so the memo's own eviction would take those. Answers how many it remembered.
+    @discardableResult
+    public mutating func seedEarlyReceipts(_ receipts: [CarriedFrame], now: Int64) -> Int {
+        var seeded = 0
+        for frame in receipts.sorted(by: { $0.envelope.sentAt < $1.envelope.sentAt }) where frame.envelope.type == .receipt {
+            guard let receipt = try? ReceiptContent(decoding: frame.envelope.payload) else {
+                continue
+            }
+            if earlyReceipts.insert(Self.earlyReceiptKey(receipt.ackId, frame.envelope.senderId), now: now) {
+                seeded += 1
+            }
+        }
+        return seeded
+    }
+
     /// Whether `frame` may enter custody. A DM whose recipient's receipt came first is refused and tombstoned, as
     /// the purge it missed would have left it. The memo is keyed on the acker, so a receipt from anyone but the DM's
     /// own recipient keeps nothing out, the same guard ``acknowledge(_:from:in:now:)`` applies.

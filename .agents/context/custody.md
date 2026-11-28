@@ -128,7 +128,10 @@ A node carries frames for people who are not in range yet. This is store-and-for
   acker)` for the tombstone's 24 h, in a set of at most 4096 (`earlyAcks`). A DM that arrives later, whatever its
   origin, is refused and tombstoned if its cleartext `recipientId` is that acker, before it is authenticated. The
   memo is keyed on the acker, so a receipt from anyone else keeps nothing out. It lives in memory, like the
-  tombstones. Two things make this order common. Back-fill serves a third party's mail newest-received first, so a
+  tombstones, and at start the engine seeds it again from the cleartext receipts custody holds
+  (`CustodySync.seedEarlyReceipts`, `MeshEngine.resumeCustody`, ADR 2026-11.adrq's P8d), so a restart does not
+  re-admit a DM its recipient's cleartext ✓✓ purged; the tombstones are not seeded, and `admits` tombstones such a DM
+  again when it refuses a copy. Android keeps both in memory alone. Two things make this order common. Back-fill serves a third party's mail newest-received first, so a
   receipt goes ahead of an older DM that is not for the asking peer. And a DM's recipient relays it onward like any
   frame, after the jitter, but sends its receipt at once, so its other neighbours hear the receipt first. Before the memo, such a DM was carried to its expiry
   and offered at every exchange to neighbours that refused it: in `iphone-soak` on 2026-09-28 each order left one

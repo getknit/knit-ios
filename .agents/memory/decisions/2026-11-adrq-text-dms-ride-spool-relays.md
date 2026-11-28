@@ -476,3 +476,18 @@ after its last `@`, so a row stored before the rule is titled with the host it w
 and `#` checks and the dial check stay, each as strict or stricter. A stored address the rule refuses stays listed,
 unusable and undialled, as any address the factory refuses (P6). `SpoolURLTests.aSpoolURLHasOneShapeWhateverSchemeItCarries`,
 `RelayInviteTests.aURLTheSheetWouldTitleWithAnotherHostIsRefused` and `everyShapeAnHonestRelayTakesStillParses` hold it.
+
+**Amended 2026-11-28 (P8d, this port's own rule):** a cold launch forgot custody's tombstones and early-receipt memo,
+which live in memory here as in knit-next (`ForwardSync.kt:80`, `:85`). So our own DM that its recipient's cleartext ✓✓
+had purged came back from a relay's heal as a first sight on a fresh router, and was carried again and bridged. Every
+neighbour the receipt had reached then refused it again on each new link, until its TTL. That is not the "late ones" cost
+P4a accepted, since such a DM is not late. Measured before the fix (`SpoolOwnAckedColdLaunchTests`): one bridge, two writes
+at the launch, and three more over two relinks. At start, after the sweep, the engine now reads custody's live index in one
+store unit, and the frames of its receipts alone, and remembers each cleartext receipt there as `acknowledge` would (`ackId|acker`, stamped at the launch;
+`CustodySync.seedEarlyReceipts`, `MeshEngine.resumeCustody`), so `admits` refuses that DM from the spool's door and from a
+radio copy alike. The seed purges and tombstones nothing, a receipt from anyone but the DM's recipient keeps nothing out,
+custody's frame quota bounds it, and a failed read seeds nothing and logs the kind alone. A sealed ✓✓ purges nothing (ADR
+2026-09.p6nb), and a wiped custody loses its receipts with its DMs, so both carry again as before: a DM custody let go after a
+sealed ✓✓ may come back once. The door rule that refused our own DM whose row reads ✓✓ was tried and dropped: it left a
+reinstalled phone's custody without DMs that p6nb keeps live across the mesh. knit-next has the same gap
+(knit/knit-next#372).
