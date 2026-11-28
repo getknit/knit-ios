@@ -9,6 +9,14 @@ private let scope = ScopeKeys(
     nonceKey: Hex.decode("1704dfd72d5f529e8491784d17ed69e10fa7cbc2236667c23c77638dfd645dbe") ?? []
 )
 
+/// §13's group scope at version 1, derived from `spool-v1.json`'s `Inputs` (`groupRoot`, `groupId`), whose keys
+/// `ScopeVectorTests` pins: a blob is tried under it as under the DM scope.
+private let groupScope = ScopeCrypto.groupScope(
+    groupRoot: Hex.decode("020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4db") ?? [],
+    groupId: "g-00112233445566778899aabb",
+    rootVersion: 1
+)
+
 /// Arbitrary bytes as a record from a spool, which is untrusted (ADR 2026-11.adrq), as a blob it serves, and as a pasted
 /// or opened text through the relay invite's parser and the spool URL rules. Nothing traps. A record that decodes encodes
 /// to bytes that decode to it again; a blob that opens seals back to the same bytes and id; an invite that parses carries
@@ -34,12 +42,7 @@ public func fuzzSpool(_ data: UnsafePointer<UInt8>, _ count: Int) -> CInt {
         break
     }
     for (blobId, blob) in served {
-        guard let scope, let opened = ScopeCrypto.open(scope, blobId: blobId, blob: blob) else {
-            continue
-        }
-        precondition(opened.sig.count == ScopeCrypto.signatureByteCount && !opened.signed.isEmpty, "an opened blob split wrong")
-        let resealed = ScopeCrypto.seal(scope, sig: opened.sig, signed: opened.signed)
-        precondition(resealed?.blob == blob && resealed?.blobId == blobId, "an opened blob sealed back to other bytes")
+        checkOpens(blobId: blobId, blob: blob)
     }
     if let record, let encoded = record.encoded {
         if case .hello(let hello) = record, let limits = hello.limits?.clamped() {
@@ -70,6 +73,19 @@ public func fuzzSpool(_ data: UnsafePointer<UInt8>, _ count: Int) -> CInt {
     _ = SpoolURL.host(text)
     checkDialledAddress(text)
     return 0
+}
+
+/// A blob under §13's DM scope and its group scope alike: one that opens splits into a signature and a frame, and seals
+/// back to the same bytes and id.
+private func checkOpens(blobId: [UInt8], blob: [UInt8]) {
+    for keys in [scope, groupScope].compactMap(\.self) {
+        guard let opened = ScopeCrypto.open(keys, blobId: blobId, blob: blob) else {
+            continue
+        }
+        precondition(opened.sig.count == ScopeCrypto.signatureByteCount && !opened.signed.isEmpty, "an opened blob split wrong")
+        let resealed = ScopeCrypto.seal(keys, sig: opened.sig, signed: opened.signed)
+        precondition(resealed?.blob == blob && resealed?.blobId == blobId, "an opened blob sealed back to other bytes")
+    }
 }
 
 /// The dialled address (P4b1): what the factory takes from `text` passes every rule, and prints no query, user info or

@@ -302,12 +302,21 @@ let typedFixtures: [TypedFixture] = [
         RatchetHeader(se: 2, ek: fixtureBytes(32, seed: 8), pe: 1, n: 5, initial: initial, flags: RatchetHeader.resetFlag)
     ),
     TypedFixture("prekeyInfo", prekey),
-    // The ratchet's sealed payloads (`Wire.kt:598-709`): the group seed and its distribution, the spool's root, and the
-    // sealed profile update (ADR 2026-10.5sk9). The two distributions that carry a root raw are `SealedPayloadTests`',
-    // outside this list: a `CBOR` value in a parameterized argument leaks under ASan (`scripts/lsan-suppressions.txt`).
+    // The ratchet's sealed payloads (`Wire.kt:598-709`): the group seed and its distribution, the spool's root alone and
+    // riding a distribution with the founding roster, and the sealed profile update (ADR 2026-10.5sk9).
     TypedFixture("groupSeed", groupSeed),
     TypedFixture("groupKeyPayload", GroupKeyPayload(groupId: "g-1", keys: [groupSeed])),
     TypedFixture("groupRootPayload", groupRoot),
+    TypedFixture("groupKeyPayloadRoot", GroupKeyPayload(groupId: "g-1", gr: groupRoot)),
+    TypedFixture(
+        "groupKeyPayloadRoster",
+        GroupKeyPayload(
+            groupId: "g-1",
+            keys: [groupSeed],
+            gr: groupRoot,
+            group: GroupInfo(id: "g-1", name: "Team", members: ["aa", "bb"], createdBy: "aa", departed: ["cc"])
+        )
+    ),
     TypedFixture("profilePayload", profileUpdate()),
     TypedFixture("profilePayloadNoAvatar", profileUpdate(status: "", avatarHash: nil)),
     TypedFixture("profilePayloadOpenToChat", profileUpdate(openToChat: true)),

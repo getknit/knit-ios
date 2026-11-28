@@ -255,6 +255,7 @@ enum StoreKind: CaseIterable, Sendable {
                 blobs: try SQLBlobStore(database, directory: blobs),
                 ratchet: ratchet,
                 groupRatchet: SQLGroupRatchetStore(database),
+                groupRoots: SQLGroupRootStore(database),
                 presenceKeys: SQLPresenceKeyStore(database),
                 transactor: database
             )
@@ -282,6 +283,7 @@ enum StoreKind: CaseIterable, Sendable {
             blobs: memory.blobs,
             ratchet: ratchet,
             groupRatchet: memory.groupRatchet,
+            groupRoots: memory.groupRoots,
             presenceKeys: memory.presenceKeys,
             transactor: memory.transactor
         )

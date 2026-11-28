@@ -22,6 +22,7 @@ enum RepositoryKind: CaseIterable, Sendable, CustomTestStringConvertible {
         var custody: any CustodyStore
         var ratchet: any RatchetStore
         var groupRatchet: any GroupRatchetStore
+        var groupRoots: any GroupRootStore
         var presenceKeys: any PresenceKeyStore
         var transactor: any StoreTransactor
     }
@@ -49,9 +50,10 @@ enum RepositoryKind: CaseIterable, Sendable, CustomTestStringConvertible {
             let custody = MemoryCustodyStore()
             let ratchet = MemoryRatchetStore()
             let groupRatchet = MemoryGroupRatchetStore()
+            let groupRoots = MemoryGroupRootStore()
             let presenceKeys = MemoryPresenceKeyStore()
             let transactor = MemoryTransactor(stores: [
-                peers, messages, conversations, blocks, groups, ownProfile, custody, ratchet, groupRatchet, presenceKeys,
+                peers, messages, conversations, blocks, groups, ownProfile, custody, ratchet, groupRatchet, groupRoots, presenceKeys,
             ])
             presenceKeys.commits(in: transactor)
             return Stores(
@@ -64,6 +66,7 @@ enum RepositoryKind: CaseIterable, Sendable, CustomTestStringConvertible {
                 custody: custody,
                 ratchet: ratchet,
                 groupRatchet: groupRatchet,
+                groupRoots: groupRoots,
                 presenceKeys: presenceKeys,
                 transactor: transactor
             )
@@ -79,6 +82,7 @@ enum RepositoryKind: CaseIterable, Sendable, CustomTestStringConvertible {
                 custody: SQLCustodyStore(database),
                 ratchet: SQLRatchetStore(database),
                 groupRatchet: SQLGroupRatchetStore(database),
+                groupRoots: SQLGroupRootStore(database),
                 presenceKeys: SQLPresenceKeyStore(database),
                 transactor: database
             )

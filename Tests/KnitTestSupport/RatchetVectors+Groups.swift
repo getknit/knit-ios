@@ -20,6 +20,30 @@ extension RatchetVectors {
         public let draws: [String: [TranscriptDraw]]
         /// The steps, in order.
         public let steps: [GroupStep]
+        /// What some parties hold at the start beyond their rows: the shared roots of the `groupRoot` scenario.
+        public let fixtures: GroupFixtures?
+    }
+
+    /// A transcript's stated fixtures (`fixtures`, `RatchetGroupVectors.kt:565-609` at knit-next `989abec66`).
+    public struct GroupFixtures: Decodable, Sendable {
+        /// The shared roots parties hold at the start: stated `fixtureBytes(32, seed)`, not draws.
+        public let roots: [GroupRootFixture]?
+    }
+
+    /// One shared root a party holds at the start (`fixtures.roots`).
+    public struct GroupRootFixture: Decodable, Sendable {
+        /// Who holds it, by party name.
+        public let holder: String
+        /// Its version.
+        public let version: Int
+        /// Who minted it, by party name.
+        public let minter: String
+        /// The fixture seed it was made from.
+        public let seed: Int
+        /// The root, hex.
+        public let root: String
+        /// When the holder took it, on its clock.
+        public let heldAt: Int64
     }
 
     /// One group-section step. A DM step (`seal`, `open`, `reset`) also decodes as the ``TranscriptStep`` it is, in
@@ -144,6 +168,20 @@ extension RatchetVectors {
         public let message: TranscriptMessage?
         /// A group frame's reaction.
         public let reaction: TranscriptReaction?
+        /// The root a group-key DM offered, and whether the receiver adopted it (`GroupRootPolicy.adoptable`).
+        public let groupRoot: GroupRootOffer?
+    }
+
+    /// The root a group-key DM offered (`applies.groupRoot`).
+    public struct GroupRootOffer: Decodable, Sendable {
+        /// Its version.
+        public let version: Int
+        /// Who minted it, by party name.
+        public let minter: String
+        /// SHA-256 of the root, hex.
+        public let rootSha256: String
+        /// Whether the receiver adopted it.
+        public let adopted: Bool
     }
 
     /// One seed a distribution carried, and what became of it.
@@ -168,8 +206,8 @@ extension RatchetVectors {
 
     /// A party's group state after a step (`GroupWorld.stateJson`, `GroupTranscript.kt:646-728` on the A9 branch): the
     /// roster it holds, its send chains newest epoch first, the receive chains by sender, epoch and mint, the skipped keys
-    /// by sender, epoch, mint and index, and the outbox by member. Secrets are SHA-256 hex; a retired chain's are `nil`.
-    /// The shared spool root it lists is not modelled: this port keeps `gr` raw and holds no root (ADR 2026-10.5sk9).
+    /// by sender, epoch, mint and index, the outbox by member, and the shared spool root. Secrets are SHA-256 hex; a retired
+    /// chain's are `nil`.
     public struct GroupState: Decodable, Sendable {
         /// Whose state, by party name.
         public let of: String
@@ -183,6 +221,31 @@ extension RatchetVectors {
         public let skippedKeys: [GroupSkippedKeyState]
         /// The seed outbox.
         public let outbox: [GroupOutboxState]
+        /// The shared spool root held, or `nil` for none.
+        public let root: GroupRootHeld?
+    }
+
+    /// The shared spool root a party holds after a step (`groupState.root`).
+    public struct GroupRootHeld: Decodable, Sendable, Equatable {
+        /// The live root's version.
+        public let version: Int
+        /// Who minted it, by party name.
+        public let minter: String
+        /// SHA-256 of the live root, hex.
+        public let rootSha256: String
+        /// The draining lineage's version, 0 with none.
+        public let prevVersion: Int
+        /// SHA-256 of the draining lineage's root, hex, or `nil` with none.
+        public let prevRootSha256: String?
+
+        /// A root as a state lists it, for a replay that builds one to compare.
+        public init(version: Int, minter: String, rootSha256: String, prevVersion: Int, prevRootSha256: String?) {
+            self.version = version
+            self.minter = minter
+            self.rootSha256 = rootSha256
+            self.prevVersion = prevVersion
+            self.prevRootSha256 = prevRootSha256
+        }
     }
 
     /// One send chain as a state lists it.

@@ -8,7 +8,11 @@ import Testing
 /// derivation against the RFC 5869 HKDF built on HMAC alone, the seal's determinism and scope binding, the digest's fold,
 /// and every way a hostile spool's blob is refused without a trap. §13's bytes are pinned in ``ScopeVectorTests``.
 ///
-/// Left out with what they test: `groupDerivationsBindGroupIdAndRootVersion`, `pairScopeIdIsSymmetric…`, the attachment
+/// The group half (`groupDerivationsBindGroupIdAndRootVersion`, `:50`, and the group line of
+/// `derivationsStayDomainSeparatedFromTheRatchetExports`, `:96`, at knit-next `989abec66`) follows, with what this port
+/// adds: a root that is not 32 bytes and a version outside `UInt32` derive nothing.
+///
+/// Left out with what they test: `pairScopeIdIsSymmetric…`, the attachment
 /// and chunk cases (`attachmentId…`, `chunkSeal…`, `chunkNonce…`, `frameAndChunkSealsCannotBeFedToEachOther`), and the
 /// commons and chunk halves of `malformedInputsAreRefusedBeforeAnyCipherRuns`.
 @Suite struct ScopeCryptoTests {
@@ -78,6 +82,67 @@ import Testing
         let keys = ScopeCrypto.dmScope(pairwiseRoot: root, idText: Self.nodeA, Self.nodeB)
         #expect(keys.id != RatchetCrypto.exportRoot(root))
         #expect(keys.sealKey != RatchetCrypto.exportRoot(root))
+    }
+
+    // MARK: The group half
+
+    /// Kotlin's `GROUP_ID` (`ScopeCryptoTest.kt:321`).
+    static let groupId = "g-00112233445566778899aabb"
+
+    static func groupKeys(_ root: [UInt8] = bytes(2), groupId: String = groupId, version: Int = 1) throws -> ScopeKeys {
+        try #require(ScopeCrypto.groupScope(groupRoot: root, groupId: groupId, rootVersion: version))
+    }
+
+    /// `groupDerivationsBindGroupIdAndRootVersion`: the id and both keys are the RFC 5869 reference over the spelled-out
+    /// info, `"knit/scope/v1/group/id" ‖ "<groupId>|" ‖ u32be(version)`, and the version and the group id each move them.
+    @Test func groupDerivationsBindGroupIdAndRootVersion() throws {
+        let root = Self.bytes(2)
+        let keys = try Self.groupKeys(root)
+        let context = Array("\(Self.groupId)|".utf8) + [0, 0, 0, 1]
+        #expect(keys.id == referenceHKDF(ikm: root, salt: zeroSalt, info: Array("knit/scope/v1/group/id".utf8) + context, count: 32))
+        let okm = referenceHKDF(ikm: root, salt: zeroSalt, info: Array("knit/scope/v1/seal".utf8) + context, count: 64)
+        #expect(keys.sealKey == Array(okm.prefix(32)) && keys.nonceKey == Array(okm.suffix(32)))
+        #expect(keys.id != (try Self.groupKeys(root, version: 2)).id)
+        #expect(keys.id != (try Self.groupKeys(root, groupId: "g-ffeeddccbbaa99887766554433")).id)
+        #expect(keys.sealKey != (try Self.groupKeys(root, version: 2)).sealKey)
+    }
+
+    /// The version is four bytes big-endian: one past a byte's range and the top of `UInt32` spell their bytes out.
+    @Test func theVersionIsFourBytesBigEndian() throws {
+        let root = Self.bytes(2)
+        for (version, spelled) in [(256, [0, 0, 1, 0] as [UInt8]), (Int(UInt32.max), [0xFF, 0xFF, 0xFF, 0xFF])] {
+            let info = Array("knit/scope/v1/group/id".utf8) + Array("\(Self.groupId)|".utf8) + spelled
+            #expect(try Self.groupKeys(root, version: version).id == referenceHKDF(ikm: root, salt: zeroSalt, info: info, count: 32))
+        }
+    }
+
+    /// A root that is not 32 bytes and a version outside `UInt32` derive nothing, and never trap.
+    @Test func aMisshapenRootOrVersionDerivesNothing() {
+        for count in [0, 31, 33, 64] {
+            #expect(ScopeCrypto.groupScope(groupRoot: Self.bytes(2, count: count), groupId: Self.groupId, rootVersion: 1) == nil)
+        }
+        for version in [-1, Int(UInt32.max) + 1, Int.min, Int.max] {
+            #expect(ScopeCrypto.groupScope(groupRoot: Self.bytes(2), groupId: Self.groupId, rootVersion: version) == nil)
+        }
+    }
+
+    /// The group line of `derivationsStayDomainSeparatedFromTheRatchetExports`: one root derives another id as a group's
+    /// than as a DM's, and the group's keys are none of the ratchet's exports.
+    @Test func theGroupDerivationsStayApartFromTheDMScopeAndTheExport() throws {
+        let root = Self.bytes(3)
+        let group = try Self.groupKeys(root)
+        let dm = ScopeCrypto.dmScope(pairwiseRoot: root, idText: Self.nodeA, Self.nodeB)
+        #expect(group.id != dm.id && group.sealKey != dm.sealKey && group.nonceKey != dm.nonceKey)
+        #expect(group.id != RatchetCrypto.exportRoot(root) && group.sealKey != RatchetCrypto.exportRoot(root))
+    }
+
+    /// A fresh root is 32 bytes from the system's generator, and derives a scope.
+    @Test func aFreshRootIsThirtyTwoRandomBytes() throws {
+        let one = ScopeCrypto.newGroupRoot()
+        let other = ScopeCrypto.newGroupRoot()
+        #expect(one.count == ScopeCrypto.groupRootByteCount && other.count == ScopeCrypto.groupRootByteCount)
+        #expect(one != other)
+        _ = try Self.groupKeys(one)
     }
 
     /// The keys are secrets: nothing that describes or reflects the value shows one.

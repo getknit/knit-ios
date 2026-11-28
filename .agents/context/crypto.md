@@ -322,7 +322,7 @@ Swift must count `utf16`, not `Character`s.
 | `ContactCard` (its `Body` and `Signed`), `ContactCards.mint`, `ContactImporter.import` and `AddContactViewModel.onScanned`'s pins, `MeshManager.importContact` less the intro | `ContactCard` (`parse`, `looksLikeCard`, `encode`), KnitWire's `ContactCardBody` and `ContactCardSigned`, `MeshEngine.addContact` and `ownContactLink` (ADR 2026-10.tpr5) |
 | `RatchetEngine` | `RatchetEngine`: `initiate`, `seal`, `open`, over `SessionState`, `OpenContext`, `OpenOutcome` and `OpenDelta` |
 | `RatchetSessions` | KnitMesh's `RatchetSessions`: `sealDm`, `open`, `noteUndecryptable`, `retiredBase`, `sealResetDm`, `sweep`, `forget`, `settle`, `confirmedPeers` (`exportedRoots`' filter) and `dmScopes` (`exportedRoots`, as scope keys); the reset's pure rules in `RatchetResetPolicy` (`isRetiredBase` among them) |
-| `ScopeCrypto` (the DM half), `SpoolPow`, `RatchetCrypto.exportRoot` | `ScopeCrypto`: `dmScope`, `seal`, `open`, `blobId`, `digest`, `fnv64`, `digestBytes`, `digestValue`, over `ScopeKeys`; `SpoolPow`: `utcDay`, `reusable`, `digest`, `leadingZeroBits`, `verify`, `mine`; and `RatchetCrypto.exportRoot` ("Spool scopes", below) |
+| `ScopeCrypto` (the DM half and the group scope), `SpoolPow`, `RatchetCrypto.exportRoot` | `ScopeCrypto`: `dmScope`, `groupScope`, `newGroupRoot`, `seal`, `open`, `blobId`, `digest`, `fnv64`, `digestBytes`, `digestValue`, over `ScopeKeys`; `SpoolPow`: `utcDay`, `reusable`, `digest`, `leadingZeroBits`, `verify`, `mine`; and `RatchetCrypto.exportRoot` ("Spool scopes", below) |
 | `InboundPipeline`'s ratchet arm, `sendSessionReset` | `MeshEngine.handleRatchetDirect` and `sendSessionReset`, over `RatchetInbound`'s pure rules; the replay of a failed open in `RatchetReplay` |
 | `FlooredResets`, `InboundPipeline.holdFlooredReset` and `dueFlooredResets`, `MeshManager.reopenFlooredResets` and `replayFlooredResetBacklog` | `FlooredResets`; `MeshEngine.holdFlooredReset`, `reopenFlooredResets` and `replayFlooredResetBacklog`; `RatchetSessions.rootGeneration(of:)` and `resetFloorOpen(for:now:)` (phase P9b) |
 | `MeshManager.sealEnvelopeFor`'s DM arm, `flushPendingFor`, `resealRecentDmsTo`, `resealSecondPass` | `MeshEngine.sendRatchet`, `flushPendingDirect`, `resealRecentDirectMessages` and `resealSecondPass` (`ResetReseal` records the pass owed), over `RatchetOutbound`'s pure rules; Android's seal counts in `RatchetSealCounts` |
@@ -408,6 +408,13 @@ ADR 2026-11.adrq carries text DMs through knit-next's spools; `.agents/context/s
 - **The seal** is deterministic (§4.3), so two members push one blob. `open` checks the blob's hash, then its length
   (at least 94 bytes, before any slice, where Kotlin leaves a short tag to `doFinal`), the version byte `0x01`, the
   AEAD under `"knit/scope/v1" ‖ scopeId`, and splits 64 bytes of signature from `signed`. Every failure is `nil`.
+- **A group scope** (ADR 2026-11.73y4, phases G1.1 and G1.2) derives from the group's own root: `ScopeCrypto.groupScope`
+  over `UTF8(groupId ‖ "|") ‖ u32be(version)`, a root of 32 bytes and a version inside `UInt32`, or nothing. A fresh root
+  is `ScopeCrypto.newGroupRoot()`, 32 bytes from the system's secure source. `group_roots` (v29) keeps each group's root,
+  its draining lineage and its two stamps; `GroupRootPolicy` orders roots by version, then the minter by UTF-16 code
+  unit, as the JVM compares strings, while equality and roster membership compare bytes. `MeshEngine.groupScopes(now:)`
+  reads a held, unleft group's live scope and, while `prevExpiresAt` is past `now`, its retiring one, in a unit of its
+  own, as `dmScopes` does; no root leaves the facade. Nothing calls it, adopts, mints or sends `gr` yet (G1.3 onward).
 - **The digest** is FNV-1a-64 over the raw blob ids, XORed; KnitWire's `StoreDigest` folds an id's UTF-8 text and is
   not reused.
 - **Proof of work** searches counters ascending from the caller's `from` (Kotlin's `startN`, 0 at first) up to 2^26
@@ -1030,7 +1037,7 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
   switch on (`InboundPipeline.kt:1440-1730`, `MeshManager.kt:1739-1830`):
   - A `CTL_GROUP_KEY` opened in a DM's unit adopts its seeds in that unit, for a group we hold, have not left, and whose
     effective roster has the sender, and only when it carries keys; a root-only one commits the advance alone, its `gr`
-    kept raw. Once the unit commits, the facade settles, each DM's open before the next opens, then a
+    typed and not yet acted on (ADR 2026-11.73y4). Once the unit commits, the facade settles, each DM's open before the next opens, then a
     `CTL_GROUP_KEY_ACK`, always v2, goes in a seal of its own, then the sender's group frames our custody holds open
     again. A `CTL_GROUP_KEY_ACK` moves the outbox's row in its own DM's unit. A key request commits the advance, and its
     first verdict is answered after the commit (phase P6b, below). Seeds and acks apply at every origin, the start's
@@ -1231,8 +1238,9 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
 
 ### What this port leaves out
 
-- **The spool's epoch export and its root gossip.** `gr` is decoded and kept raw, and never sent. Its cost is bounded
-  (ADR 2026-10.5sk9). The root's export is in, for DM scopes (ADR 2026-11.adrq, "Spool scopes" above).
+- **The group root's gossip, adoption and mint.** `gr` is typed as kotlinx types it (ADR 2026-11.73y4), and nothing
+  sends, adopts or mints it yet; its cost stays bounded (ADR 2026-10.5sk9). The root's export is in, for DM scopes (ADR
+  2026-11.adrq), and the group root's store, policy and scope are in, unwired ("Spool scopes" above).
 - **Sending contact-card intros** (`IntroSync`'s send half), deferred by the maintainer (ADR 2026-10.tpr5).
 - **`CTL_TRANSFER`.**
 - **Unsigned tick sends:** a signed tick costs 64 bytes and verifies the normal way.

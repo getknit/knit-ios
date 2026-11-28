@@ -45,6 +45,7 @@ import Testing
             blobs: memory.blobs,
             ratchet: memory.ratchet,
             groupRatchet: memory.groupRatchet,
+            groupRoots: memory.groupRoots,
             presenceKeys: refusing,
             transactor: counting
         )

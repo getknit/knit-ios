@@ -13,32 +13,41 @@ import Testing
         CBOR.Entry(key: .text(key), value: value)
     }
 
-    /// `groupKeyPayloadRoot` and `groupKeyPayloadRoster`, which `GoldenVectorTests` leaves to a plain test because their
-    /// root is a `CBOR` value: a root rides as received, and the founding roster beside it.
-    @Test func aDistributionCarryingARootEncodesAsAndroidsDoes() throws {
-        let rootOnly = GroupKeyPayload(groupId: "g-1", gr: root.cbor)
-        let pinnedRoot = GoldenVectors.bytes("groupKeyPayloadRoot")
-        #expect(rootOnly.encoded == pinnedRoot)
-        #expect(try GroupKeyPayload(decoding: pinnedRoot) == rootOnly)
-
-        let founding = GroupInfo(id: "g-1", name: "Team", members: ["aa", "bb"], createdBy: "aa", departed: ["cc"])
-        let roster = GroupKeyPayload(groupId: "g-1", keys: [seed], gr: root.cbor, group: founding)
-        let pinnedRoster = GoldenVectors.bytes("groupKeyPayloadRoster")
-        #expect(roster.encoded == pinnedRoster)
-        #expect(try GroupKeyPayload(decoding: pinnedRoster) == roster)
-    }
-
-    /// A root is kept exactly as it arrived, a key this build does not know included, and goes back out unchanged.
-    @Test func aRootIsKeptAsItArrived() throws {
+    /// A root takes kotlinx's rules (`Wire.kt:738-743`, `:766-772`): a key inside it this build does not know is dropped,
+    /// and the root goes back out as its three fields alone, in their order, as Android re-encodes it. The pinned
+    /// distributions that carry one are in `GoldenVectorTests`' typed list.
+    @Test func aRootDropsAKeyItDoesNotKnow() throws {
         guard case .map(let fields) = root.cbor else {
             Issue.record("a root is a map")
             return
         }
-        let grown = CBOR.map(fields + [entry("scope", .unsigned(1))])
-        let item = CBOR.map([entry("groupId", .text("g-1")), entry("gr", grown)])
-        let payload = try GroupKeyPayload(cbor: item)
-        #expect(payload.gr == grown)
-        #expect(payload.cbor == item)
+        let grown = CBOR.map([entry("scope", .unsigned(1))] + fields + [entry("later", .text("x"))])
+        let payload = try GroupKeyPayload(cbor: .map([entry("groupId", .text("g-1")), entry("gr", grown)]))
+        #expect(payload.gr == root)
+        #expect(payload.cbor == .map([entry("groupId", .text("g-1")), entry("gr", root.cbor)]))
+    }
+
+    /// A root of the wrong length still reads: refusing it is the root policy's, as on Android, not the decoder's.
+    @Test func aRootOfTheWrongLengthStillReads() throws {
+        let short = GroupRootPayload(root: fixtureBytes(31, seed: 13), version: 2, minter: "aa")
+        #expect(try GroupKeyPayload(decoding: GroupKeyPayload(groupId: "g-1", gr: short).encoded).gr == short)
+    }
+
+    /// A root and a seed are secrets: their descriptions name the version and minter, the epoch and mint, and nothing
+    /// reflects or prints their bytes, nor those of a payload that carries them.
+    @Test func noRootOrSeedBytesArePrinted() {
+        let payload = GroupKeyPayload(groupId: "g-1", keys: [seed], gr: root)
+        #expect(String(describing: root) == "GroupRootPayload(version: 2, minter: aa)")
+        #expect(String(describing: seed) == "GroupSeed(epoch: 3, mintedAt: 1234)")
+        #expect(Mirror(reflecting: root).children.isEmpty && Mirror(reflecting: seed).children.isEmpty)
+        var dumped = ""
+        dump(payload, to: &dumped)
+        for text in [String(describing: payload), String(reflecting: payload), "\(payload)", dumped] {
+            for secret in [root.root, seed.seed] {
+                #expect(!text.contains(Hex.encode(secret)))
+                #expect(!text.contains(secret.map(String.init).joined(separator: ", ")))
+            }
+        }
     }
 
     /// kotlinx types `gr`, so a root of the wrong shape fails the whole payload there, and here.

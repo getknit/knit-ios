@@ -48,7 +48,11 @@ public struct ScopeKeys: Sendable, CustomReflectable {
 /// takes them (``RatchetCrypto``'s helper). Every label sits under `knit/scope/v1/`, apart from the ratchet's
 /// `knit/dm/v2/` and HPKE's.
 ///
-/// Left out: pair, group and commons scopes, attachment chunks, casts and sigs (ADR 2026-11.adrq).
+/// The group half (`groupScopeId` and `groupSealKeys`, `ScopeCrypto.kt:208-224` at knit-next `989abec66`; §3.3) derives a
+/// group scope from the group's shared root (``groupScope(groupRoot:groupId:rootVersion:)``), and mints a root
+/// (``newGroupRoot()``).
+///
+/// Left out: pair and commons scopes, attachment chunks, casts and sigs (ADR 2026-11.adrq).
 public enum ScopeCrypto {
     /// A scope id's, a key's and a blob id's length (`SCOPE_ID_BYTES`, `KEY_BYTES`, `BLOB_ID_BYTES`, `:31-33`).
     public static let idByteCount = 32
@@ -63,6 +67,8 @@ public enum ScopeCrypto {
     public static let minimumBlobByteCount = 1 + nonceByteCount + tagByteCount + signatureByteCount + 1
     /// The digest's wire form: 8 bytes, big-endian (`DIGEST_BYTES`, `:35`).
     public static let digestByteCount = 8
+    /// A group root's length, the HKDF input a group scope derives from (`ROOT_BYTES`, `GroupRootPolicy.kt:46`).
+    public static let groupRootByteCount = 32
 
     static let nonceByteCount = 12
     static let tagByteCount = 16
@@ -70,6 +76,7 @@ public enum ScopeCrypto {
     static let sealOutputByteCount = 64
 
     private static let labelDMId = Array("knit/scope/v1/dm/id".utf8)
+    private static let labelGroupId = Array("knit/scope/v1/group/id".utf8)
     private static let labelSeal = Array("knit/scope/v1/seal".utf8)
     private static let labelNonce = Array("knit/scope/v1/nonce".utf8)
     private static let aadPrefix = Array("knit/scope/v1".utf8)
@@ -99,6 +106,40 @@ public enum ScopeCrypto {
         let id = RatchetCrypto.hkdf(pairwiseRoot, salt: RatchetCrypto.zeroSalt, info: labelDMId + context, count: idByteCount)
         let okm = RatchetCrypto.hkdf(pairwiseRoot, salt: RatchetCrypto.zeroSalt, info: labelSeal + context, count: sealOutputByteCount)
         return ScopeKeys(checkedId: id, sealKey: Array(okm.prefix(idByteCount)), nonceKey: Array(okm.dropFirst(idByteCount)))
+    }
+
+    /// A group's scope at one root version (`groupScopeId` and `groupSealKeys`, `ScopeCrypto.kt:208-224`; §3.3):
+    /// `HKDF(groupRoot, "knit/scope/v1/group/id" ‖ ctx, 32)` for the id, `HKDF(groupRoot, "knit/scope/v1/seal" ‖ ctx, 64)`
+    /// split into the seal key and the nonce key, with `ctx = UTF8(groupId ‖ "|") ‖ u32be(rootVersion)` (`groupContext`,
+    /// `:542-545`). The version is the scope's epoch (C-3.3-1): a re-mint moves it, so the id and both keys rotate together
+    /// and the old scope cannot be linked to the new one. Keyed by a root only members hold, so a spool that knows the
+    /// group id derives nothing.
+    ///
+    /// The group id is wire text, taken as it travels, as Kotlin takes it: every member derives from the id its frames
+    /// carry, and the `|` cannot occur in a `g-` hex id, so no other context can alias one. This port has no typed group id
+    /// to take instead (``GroupId/derive(_:)`` answers text), so one overload serves the engine and §13's fixtures alike.
+    ///
+    /// `nil` for a root that is not ``groupRootByteCount`` bytes, which ``newGroupRoot()`` never makes and the root policy
+    /// never adopts, and for a version outside `UInt32`, where Kotlin's `u32be` would wrap a negative `Int`: no adopted
+    /// version is outside 1…16.
+    public static func groupScope(groupRoot: [UInt8], groupId: String, rootVersion: Int) -> ScopeKeys? {
+        guard groupRoot.count == groupRootByteCount, let version = UInt32(exactly: rootVersion) else {
+            return nil
+        }
+        let shifts = stride(from: UInt32.bitWidth - UInt8.bitWidth, through: 0, by: -UInt8.bitWidth)
+        let versionBytes = shifts.map { UInt8(truncatingIfNeeded: version >> UInt32($0)) }
+        let context = Array(groupId.utf8) + [separator] + versionBytes
+        let id = RatchetCrypto.hkdf(groupRoot, salt: RatchetCrypto.zeroSalt, info: labelGroupId + context, count: idByteCount)
+        let okm = RatchetCrypto.hkdf(groupRoot, salt: RatchetCrypto.zeroSalt, info: labelSeal + context, count: sealOutputByteCount)
+        return ScopeKeys(checkedId: id, sealKey: Array(okm.prefix(idByteCount)), nonceKey: Array(okm.dropFirst(idByteCount)))
+    }
+
+    /// A fresh group root from the system's generator, never an injected one (`newRoot`, `GroupRootPolicy.kt:64-72`), as
+    /// ``GroupRatchetCrypto/newSeed()`` mints a seed: the root keys a group scope's outer seal for as long as the group
+    /// keeps it, so a seeded generator in a test must never reach one. A caller that needs a fixed root, a test or a
+    /// vector, takes a closure that defaults to this.
+    public static func newGroupRoot() -> [UInt8] {
+        secureRandomBytes(groupRootByteCount)
     }
 
     /// A custody frame sealed for a scope, and the blob's id (`seal` and `blobId`, `:268-284`, `:413`; §4.3):

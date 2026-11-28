@@ -683,6 +683,11 @@ Kotlin wins.
     `927eeba98`'s answer-only re-ack (`sealAnswer`, `declinesOwnInit`), which this file once listed among LoRa's
     commits: it is not LoRa's alone. The declined ✓✓'s hold is `MeshManager.heldTicks` and `flushHeldTicks`, read at
     `989abec66`. No wire, vector, capability or schema change. The pin stays.
+  - **Mirrored ahead of the pin, after `f018bc8ce`** (ADR 2026-11.73y4, group scopes' G1.1 and G1.2): the group root's
+    wire type (`Wire.kt:738-743`, `:766-772`), the group half of `ScopeCrypto.kt`, `GroupRootPolicy.kt`,
+    `GroupRootStore.kt`, `GroupRootRepository.kt`, `GroupRootDao.kt`, `GroupRootEntity.kt` and `MIGRATION_2_3`
+    (`KnitMigrations.kt:105-121`), read at `989abec66`, with `spool-v1.json`'s §13 group rows and `ratchet-v1.json`'s
+    `applies.groupRoot` as oracles. Nothing at runtime uses them yet. The pin stays.
 - The `.agents/context/` files in this repo (`wire-format.md`, `ble-transport.md`, `crypto.md`,
   `custody.md`) were read at `02051b64`, and what moved was checked again at each pin since, last at `f018bc8ce`.
   Moving the pin means re-reading the files below and updating those four, in the same change, then running

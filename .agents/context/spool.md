@@ -50,6 +50,12 @@ commons, attachments, TURN, tickets, casts and signals stay out.
   sessions only; a live `prevRoot` is a retiring scope. C-3.1-4's exception for our own unanswered reset (knit-next ADR
   2026-10.j67x rule 1) is taken since P9: the pair exports both scopes carrying the reset's init (`DMScopes.pendingResetInit`),
   and a pending reset past its drain exports nothing. The vector for the export is `ratchet-v1.json`'s `exportRoot`.
+- **Group scopes** (§3.2, §3.3; ADR 2026-11.73y4): a group's scope derives from a root of its own, 32 random bytes with a
+  version and its minter, `ctx = UTF8(groupId ‖ "|") ‖ u32be(version)`, the version being the scope's epoch. The constants
+  are Kotlin's: a 6 h grace before a member other than the preferred minter mints, a 48 h drain of a replaced root, a
+  version ceiling of 16 and a jump of at most 8. The wire field (`gr`), the crypto, the store (`group_roots`, v29), the
+  policy and the read-only facade (`MeshEngine.groupScopes(now:)`) are in; nothing adopts, mints, sends `gr` or gives a
+  group a scope in the table yet.
 - **The seal** (§4.3): `pt = sig(64) ‖ signed`; `nonce = HKDF(nonceKey, "knit/scope/v1/nonce" ‖ SHA-256(pt), 12)`;
   `blob = 0x01 ‖ nonce ‖ AES-256-GCM(sealKey, nonce, pt, aad = "knit/scope/v1" ‖ scopeId)`; `blobId = SHA-256(blob)`.
   Deterministic, so two members pushing one frame push one blob. The `WireEnvelope` (ttl, hops, relay) is never sealed.
@@ -154,6 +160,7 @@ The Kotlin suites to port, each with a doc naming the cases left to groups or Kn
 | P8d | a cold launch re-bridges none of our own acked DMs: the start re-seeds custody's early-receipt memo (adrq amended; knit/knit-next#372) | done 2026-11-28 |
 | P9a | the reset unit's export (knit-next ADR 2026-10.j67x rule 1): our pending reset's pair carries its init, a re-ack seals as an answer alone and a declined ✓✓ is held (5sk9 and adrq amended) | done 2026-11-28 |
 | P9b | the reset unit's plane half: the reset pushed into both of the pair's scopes, the pair's rank and room, a reshape's re-listing, and a relay's ✓✓ for a proven re-seal (adrq amended) | done 2026-11-28 |
+| G1.1–G1.2 | group scopes' root on the wire, the scope's crypto, the root's store (v29) and policy, unwired (ADR 2026-11.73y4) | done 2026-11-28; G1.3 onward waits for the maintainer |
 
 ### The connection as P3a left it (2026-11-16)
 

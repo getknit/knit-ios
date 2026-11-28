@@ -379,8 +379,7 @@ final class RefusingPresenceKeys: PresenceKeyStore, @unchecked Sendable {
 }
 
 extension MeshStores {
-    /// These stores with the presence keys' swapped for `presenceKeys`, a wrapper over the store the transactor was made
-    /// over, so a unit that is undone still puts it back.
+    /// These stores with `presenceKeys` swapped in, a wrapper over the transactor's own store, so an undone unit puts it back.
     func replacing(presenceKeys: any PresenceKeyStore) -> Self {
         MeshStores(
             custody: custody,
@@ -393,6 +392,7 @@ extension MeshStores {
             blobs: blobs,
             ratchet: ratchet,
             groupRatchet: groupRatchet,
+            groupRoots: groupRoots,
             presenceKeys: presenceKeys,
             transactor: transactor
         )

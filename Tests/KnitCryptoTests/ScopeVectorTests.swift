@@ -7,7 +7,10 @@ import Testing
 /// `spool-v1.json` (ADR 2026-11.adrq): the DM scope's id and keys, the deterministic seal and its blob id, the digest, and
 /// the proof-of-work stamp. Kotlin made the answers, so a match here is a match with Android and the spool daemon.
 ///
-/// Left out with what they pin: the group, pair and commons rows, the attachment chunk, and the typing sig.
+/// The group rows (`groupScopeIdV1`, `V2`, `groupSealKeyV1`, `groupNonceKeyV1`, `ScopeVectorTest.kt:56-65`, `:153-156` at
+/// knit-next `989abec66`) pin the group half.
+///
+/// Left out with what they pin: the pair and commons rows, the attachment chunk, and the typing sig.
 @Suite struct ScopeVectorTests {
     private static let powDay: Int64 = 20_680
     private static let powBits = 8
@@ -24,6 +27,40 @@ import Testing
         #expect(SpoolVectors.bytes("Inputs", "sig") == SpoolVectors.fixture(64, seed: 4))
         #expect(SpoolVectors.bytes("Inputs", "signed") == SpoolVectors.fixture(40, seed: 5))
         #expect(SpoolVectors.bytes("PoW", "scopeId") == SpoolVectors.fixture(32, seed: 9))
+    }
+
+    private var groupKeys: ScopeKeys? {
+        ScopeCrypto.groupScope(
+            groupRoot: SpoolVectors.bytes("Inputs", "groupRoot"), groupId: SpoolVectors.text("Inputs", "groupId"), rootVersion: 1)
+    }
+
+    @Test func theGroupInputsAreTheSpecsFixtures() {
+        #expect(SpoolVectors.bytes("Inputs", "groupRoot") == SpoolVectors.fixture(32, seed: 2))
+        #expect(SpoolVectors.text("Inputs", "groupId") == "g-00112233445566778899aabb")
+    }
+
+    /// The group scope at versions 1 and 2, and version 1's keys: a re-mint's version moves the id.
+    @Test func theGroupScopeIsPinned() throws {
+        let one = try #require(groupKeys)
+        #expect(one.id == SpoolVectors.bytes("Derivations", "groupScopeId v1"))
+        #expect(one.sealKey == SpoolVectors.bytes("Derivations", "groupSealKey v1"))
+        #expect(one.nonceKey == SpoolVectors.bytes("Derivations", "groupNonceKey v1"))
+        let two = try #require(
+            ScopeCrypto.groupScope(
+                groupRoot: SpoolVectors.bytes("Inputs", "groupRoot"), groupId: SpoolVectors.text("Inputs", "groupId"), rootVersion: 2))
+        #expect(two.id == SpoolVectors.bytes("Derivations", "groupScopeId v2"))
+    }
+
+    /// §13's frame sealed under the group scope opens under it alone: the DM scope's keys refuse it, as its aad differs.
+    @Test func aFrameSealedForTheGroupScopeOpensThereAlone() throws {
+        let group = try #require(groupKeys)
+        let sig = SpoolVectors.bytes("Inputs", "sig")
+        let signed = SpoolVectors.bytes("Inputs", "signed")
+        let sealed = try #require(ScopeCrypto.seal(group, sig: sig, signed: signed))
+        #expect(sealed.blob != SpoolVectors.bytes("Seal", "blob"))
+        let opened = try #require(ScopeCrypto.open(group, blobId: sealed.blobId, blob: sealed.blob))
+        #expect(opened.sig == sig && opened.signed == signed)
+        #expect(ScopeCrypto.open(keys, blobId: sealed.blobId, blob: sealed.blob) == nil)
     }
 
     @Test func theDMScopeIsPinned() {

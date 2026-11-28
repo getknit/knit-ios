@@ -196,6 +196,7 @@ import Testing
             blobs: base.blobs,
             ratchet: base.ratchet,
             groupRatchet: base.groupRatchet,
+            groupRoots: base.groupRoots,
             presenceKeys: base.presenceKeys,
             transactor: base.transactor
         )
@@ -223,6 +224,7 @@ import Testing
             blobs: FullBlobStore(),
             ratchet: memory.ratchet,
             groupRatchet: memory.groupRatchet,
+            groupRoots: memory.groupRoots,
             presenceKeys: memory.presenceKeys,
             transactor: memory.transactor
         )

@@ -101,6 +101,7 @@ import Testing
             blobs: memory.blobs,
             ratchet: memory.ratchet,
             groupRatchet: memory.groupRatchet,
+            groupRoots: memory.groupRoots,
             presenceKeys: memory.presenceKeys,
             transactor: memory.transactor
         )

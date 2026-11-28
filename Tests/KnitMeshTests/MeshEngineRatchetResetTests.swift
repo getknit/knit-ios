@@ -224,6 +224,7 @@ extension MeshStores {
             blobs: blobs,
             ratchet: ratchet,
             groupRatchet: groupRatchet,
+            groupRoots: groupRoots,
             presenceKeys: presenceKeys,
             transactor: transactor
         )

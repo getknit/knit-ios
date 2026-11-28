@@ -113,6 +113,7 @@ extension StoreKind {
             blobs: base.blobs,
             ratchet: base.ratchet,
             groupRatchet: refusing,
+            groupRoots: base.groupRoots,
             presenceKeys: base.presenceKeys,
             transactor: base.transactor
         )

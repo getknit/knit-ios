@@ -2192,3 +2192,8 @@ cleartext receipt as Kotlin's `CANNOT_SEAL` does. A first delivery's receipt sti
 path does. The hold is lost on a restart, as Kotlin's is. `receiptsHeld` counts the holds, and `receiptsHeldNow`, this port's own gauge,
 reads the hold's size; both are in the control surface's `ratchet` reply. `RatchetSessionsScopesTests+Reset`,
 `RatchetSessionsAnswerSealTests` and `MeshEngineReAckTests+Hold` hold it.
+
+**Amended 2026-11-28 (ADR 2026-11.73y4, group scopes' G1.1 and G1.2):** `gr` is no longer kept raw. It is a typed
+`GroupRootPayload?`, read as kotlinx reads it: unknown keys inside it dropped, a wrong type failing the payload, a root of
+the wrong length left for the policy to refuse. It is still never sent, adopted or minted; adoption and the gossip are
+G1.3's, the mint G1.4's. A root, once adopted or minted, lives in `group_roots` (v29), outside the ratchet's tables.

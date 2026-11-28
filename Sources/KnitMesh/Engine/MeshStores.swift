@@ -28,6 +28,10 @@ public struct MeshStores: Sendable {
     /// The group form's chains, skipped keys and seed outbox (ADR 2026-10.5sk9, phase P6a1), which ``GroupRatchetSessions``
     /// alone writes, inside ``transactor``'s units. Nothing reads or writes it with the switch off.
     public let groupRatchet: any GroupRatchetStore
+    /// Each group's shared spool root, its retired lineage and its two stamps (``GroupRootRecord``,
+    /// `docs/SPOOL_PROTOCOL.md` §3.2), read and written inside ``transactor``'s units. Nothing sends, mints or adopts a root
+    /// yet; the group scopes' reader (``MeshEngine/groupScopes(now:)``) derives from what it holds.
+    public let groupRoots: any GroupRootStore
     /// The presence keys peers handed us over ctl 11 (ADR 2026-11.sv5t), which a DM ratchet open writes inside its own unit
     /// and the presence key feed reads and prunes inside one of its own (``MeshEngine/feedPresenceKeys()``).
     public let presenceKeys: any PresenceKeyStore
@@ -47,6 +51,7 @@ public struct MeshStores: Sendable {
         blobs: any BlobStore,
         ratchet: any RatchetStore,
         groupRatchet: any GroupRatchetStore,
+        groupRoots: any GroupRootStore,
         presenceKeys: any PresenceKeyStore,
         transactor: any StoreTransactor
     ) {
@@ -60,6 +65,7 @@ public struct MeshStores: Sendable {
         self.blobs = blobs
         self.ratchet = ratchet
         self.groupRatchet = groupRatchet
+        self.groupRoots = groupRoots
         self.presenceKeys = presenceKeys
         self.transactor = transactor
     }
@@ -84,10 +90,11 @@ public struct MeshStores: Sendable {
         let memoryBlobs = MemoryBlobStore()
         let memoryRatchet = MemoryRatchetStore()
         let memoryGroupRatchet = MemoryGroupRatchetStore()
+        let memoryGroupRoots = MemoryGroupRootStore()
         let memoryPresenceKeys = MemoryPresenceKeyStore()
         let unit = MemoryTransactor(stores: [
             memoryCustody, memoryPeers, memoryMessages, memoryConversations, memoryBlocks, memoryGroups, ownProfileStore, memoryBlobs,
-            memoryRatchet, memoryGroupRatchet, memoryPresenceKeys,
+            memoryRatchet, memoryGroupRatchet, memoryGroupRoots, memoryPresenceKeys,
         ])
         memoryPresenceKeys.commits(in: unit)
         return Self(
@@ -101,6 +108,7 @@ public struct MeshStores: Sendable {
             blobs: memoryBlobs,
             ratchet: memoryRatchet,
             groupRatchet: memoryGroupRatchet,
+            groupRoots: memoryGroupRoots,
             presenceKeys: memoryPresenceKeys,
             transactor: unit
         )

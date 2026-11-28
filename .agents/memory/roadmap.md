@@ -712,7 +712,10 @@ explicit direction.** Update this file in the change that ships an item.
     proven re-seal (P9b);
   - the reclaim of an abandoned init after a race (knit-next ADR 2026-10.4mjm): done 2026-11-22 (phase P9a), so a pair
     split by a race and a restore meets on one root over the relay too;
-  - group scopes: the group root's mint, adoption, re-mint and gossip, the founding roster and the group frame-set rule;
+  - group scopes (ADR 2026-11.73y4): the root on the wire, the scope's crypto and the root's store and policy are in,
+    unwired (G1.1 and G1.2, 2026-11-28); the root's adoption and gossip, the mint and re-mint record, the group frame-set
+    rule and the plane's half follow (G1.3 to G1.5), after the maintainer's decisions on who mints, which groups earn a
+    scope and whether store builds send `gr`;
   - applying a received ctl 7, which matters once knit-next turns its `SPOOL_DIRECTORY` on and homes move off
     `public-1`;
   - background refresh, without which a relay DM waits until Knit is next open;

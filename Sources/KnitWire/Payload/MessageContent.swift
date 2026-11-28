@@ -256,14 +256,16 @@ public struct GroupKeyPayload: CBORRepresentable, Equatable {
     public var keys: [GroupSeed]
     /// The sender's epoch this acknowledges adopting.
     public var ackEpoch: Int?
-    /// The spool's shared group root (`GroupRootPayload`), kept exactly as received and never sent: this port has no
-    /// spool (ADR 2026-10.5sk9). It must read as a ``GroupRootPayload``, as kotlinx types it, or the payload fails.
-    public var gr: CBOR?
+    /// The spool's shared group root (`gr`, `Wire.kt:766-772` at knit-next `989abec66`), typed as kotlinx types it: a key
+    /// inside it this build does not know is dropped, `null` or absent is no root, and anything that does not read as a
+    /// ``GroupRootPayload`` fails the payload. A root of the wrong length still reads here; refusing it is the root
+    /// policy's (`adoptable`), as on Android. Omitted while `nil`, after ``ackEpoch``.
+    public var gr: GroupRootPayload?
     /// The group's founding roster: its id, members, departed, founder and name, never its photo.
     public var group: GroupInfo?
 
     /// Makes a group-key payload.
-    public init(groupId: String, keys: [GroupSeed] = [], ackEpoch: Int? = nil, gr: CBOR? = nil, group: GroupInfo? = nil) {
+    public init(groupId: String, keys: [GroupSeed] = [], ackEpoch: Int? = nil, gr: GroupRootPayload? = nil, group: GroupInfo? = nil) {
         self.groupId = groupId
         self.keys = keys
         self.ackEpoch = ackEpoch
@@ -277,7 +279,7 @@ public struct GroupKeyPayload: CBORRepresentable, Equatable {
         groupId = try fields.required("groupId", .text)
         keys = try fields.optional("keys", .list(of: GroupSeed.self)) ?? []
         ackEpoch = try fields.nullable("ackEpoch", .int32)
-        gr = try fields.nullable("gr", .checked(as: GroupRootPayload.self))
+        gr = try fields.nullable("gr", .object(GroupRootPayload.self))
         group = try fields.nullable("group", .object(GroupInfo.self))
     }
 
@@ -287,7 +289,7 @@ public struct GroupKeyPayload: CBORRepresentable, Equatable {
         writer.text("groupId", groupId)
         writer.list("keys", omittingEmpty: keys)
         writer.int("ackEpoch", optional: ackEpoch)
-        writer.raw("gr", optional: gr)
+        writer.object("gr", optional: gr)
         writer.object("group", optional: group)
         return writer.cbor
     }
@@ -295,6 +297,8 @@ public struct GroupKeyPayload: CBORRepresentable, Equatable {
 
 /// One group send-epoch seed (`GroupSeed` in knit-next's `Wire.kt:604-609`): the sender's epoch number, the raw
 /// 32-byte seed its chain derives from, and the stamp receivers key their rows by.
+///
+/// The seed is a secret, so the value shows only its epoch and mint: a description naming those alone, and an empty mirror.
 public struct GroupSeed: CBORRepresentable, Equatable {
     /// The sender's group epoch.
     public var epoch: Int
@@ -328,9 +332,22 @@ public struct GroupSeed: CBORRepresentable, Equatable {
     }
 }
 
-/// The spool's shared group root (`GroupRootPayload` in knit-next's `Wire.kt:622-627`). This port has no spool, so it
-/// only checks that ``GroupKeyPayload/gr`` has this shape, and never sends one (ADR 2026-10.5sk9).
-public struct GroupRootPayload: CBORRepresentable, CBORShape, Equatable {
+extension GroupSeed: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// The epoch and the mint, never the seed.
+    public var description: String { "GroupSeed(epoch: \(epoch), mintedAt: \(mintedAt))" }
+    /// As ``description``.
+    public var debugDescription: String { description }
+    /// Nothing: the seed is never reflected.
+    public var customMirror: Mirror { Mirror(self, children: [], displayStyle: .struct) }
+}
+
+/// The spool's shared group root (`GroupRootPayload` in knit-next's `Wire.kt:738-743` at `989abec66`;
+/// `docs/SPOOL_PROTOCOL.md` §3.2), which a group scope's id and keys derive from (`ScopeCrypto.groupScope`). kotlinx gives
+/// its fields no defaults, so all three are always encoded, in this order.
+///
+/// The root is a secret, so the value shows only its version and minter: a description naming those alone, and an empty
+/// mirror, so neither `dump` nor a log line interpolating it can show the root's bytes.
+public struct GroupRootPayload: CBORRepresentable, Equatable {
     /// The raw 32-byte root.
     public var root: [UInt8]
     /// Its version, which is also the spool scope's epoch.
@@ -361,4 +378,13 @@ public struct GroupRootPayload: CBORRepresentable, CBORShape, Equatable {
         writer.text("minter", minter)
         return writer.cbor
     }
+}
+
+extension GroupRootPayload: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// The version and the minter, never the root.
+    public var description: String { "GroupRootPayload(version: \(version), minter: \(minter))" }
+    /// As ``description``.
+    public var debugDescription: String { description }
+    /// Nothing: the root is never reflected.
+    public var customMirror: Mirror { Mirror(self, children: [], displayStyle: .struct) }
 }

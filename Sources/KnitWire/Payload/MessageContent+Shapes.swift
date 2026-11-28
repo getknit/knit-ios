@@ -66,7 +66,7 @@ extension MessageContent {
     }
 
     /// A scope's relays and bounds (`ScopeConfigPayload`, `Wire.kt:777-785` at knit-next `e63f15f4`), under ctl 7. This
-    /// port has no spool, so it only checks the shape: every field but `groupId` required.
+    /// port reads no scope config yet, so it only checks the shape: every field but `groupId` required.
     struct ScopeConfigPayload: CBORShape {
         init(cbor: CBOR) throws(WireDecodingError) {
             let fields = try CBORFields(cbor, type: "ScopeConfigPayload")

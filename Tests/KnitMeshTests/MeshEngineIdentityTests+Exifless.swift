@@ -179,6 +179,7 @@ extension MeshEngineIdentityTests {
             blobs: counted,
             ratchet: base.ratchet,
             groupRatchet: base.groupRatchet,
+            groupRoots: base.groupRoots,
             presenceKeys: base.presenceKeys,
             transactor: base.transactor
         )

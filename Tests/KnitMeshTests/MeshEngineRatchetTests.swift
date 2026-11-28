@@ -138,6 +138,7 @@ import Testing
             blobs: memory.blobs,
             ratchet: refusing,
             groupRatchet: memory.groupRatchet,
+            groupRoots: memory.groupRoots,
             presenceKeys: memory.presenceKeys,
             transactor: refusing.transactor
         )

@@ -526,3 +526,8 @@ Kotlin's `ResetOverRelayLabTest` case 3, `@Ignore`d there (knit-next #184), is a
 1, 2 and 4 are ported. Spool failures still stay out of the reset heuristic: rule 1 keeps the replaced era's scope
 subscribed for up to 48 h, so counting its tail would make evidence of nothing. `ScopeHealResetTests`,
 `SpoolResetLabTests`, `SpoolReSealReceiptTests` and its `+Rule` extension hold it.
+
+**Amended 2026-11-28 (group scopes):** "Not in this decision" no longer covers group scopes: they have a decision of their
+own, ADR 2026-11.73y4. Its first two phases, the root on the wire, the scope's crypto and the root's store and policy,
+are in, unwired; adoption and gossip, the mint and the plane's group half follow once the maintainer decides who mints,
+which groups earn a scope, and whether a store build sends `gr`.
