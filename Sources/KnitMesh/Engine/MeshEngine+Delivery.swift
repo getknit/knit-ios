@@ -9,21 +9,30 @@ extension MeshEngine {
     /// Stores a delivered message and acknowledges it (`InboundPipeline.deliverChat`). A re-served frame leaves the
     /// row as it was and is not announced again, and the receipt goes out every time. A photo the message carries is
     /// fetched at once unless its bytes are already here, as they are when they were carried for someone else: asked of
-    /// its author first, then of `hop`, the neighbour the frame came from, which `nil` leaves unnamed (knit-next ADR
-    /// 2026-10.f7gg).
+    /// its author first, then of the neighbour the frame came from (`route`'s hop), which our custody and a spool leave
+    /// unnamed (knit-next ADR 2026-10.f7gg). A new row records the plane `route` came by (``RatchetInbound/Route/plane``).
     ///
     /// Someone else's words are stored waiting for the content filter (ADR 2026-10.e4kz). Android classifies them
     /// before the row is written (`InboundPipeline.inboundModeration`); here the app screens them as it hears the
     /// event, off this actor, and nothing shows them until it has. A quote is judged against the original it names, and
     /// its words wait for the filter apart from the body's while it cannot be (knit-next ADR 2026-10.gpa3).
-    func deliverChat(_ envelope: RelayEnvelope, _ delivered: DeliveredChat, sender: NodeId, recipient: NodeId?, via hop: NodeId?) {
-        announce(storeDelivered(envelope, delivered, sender: sender, recipient: recipient), envelope, sender: sender, via: hop)
+    func deliverChat(
+        _ envelope: RelayEnvelope, _ delivered: DeliveredChat, sender: NodeId, recipient: NodeId?, route: RatchetInbound.Route
+    ) {
+        let stored = storeDelivered(envelope, delivered, sender: sender, recipient: recipient, plane: route.plane)
+        announce(stored, envelope, sender: sender, via: route.hop)
     }
 
-    /// The row half of ``deliverChat(_:_:sender:recipient:via:)``: the message stored unless its id is held, and what the
-    /// work after it needs. It reads and writes the message store and nothing else, so it may run inside a store unit:
+    /// The row half of ``deliverChat(_:_:sender:recipient:route:)``: the message stored unless its id is held, and what
+    /// the work after it needs. It reads and writes the message store and nothing else, so it may run inside a store unit:
     /// nothing here sends, announces, or reads or writes a blob.
-    func storeDelivered(_ envelope: RelayEnvelope, _ delivered: DeliveredChat, sender: NodeId, recipient: NodeId?) -> StoredDelivery {
+    ///
+    /// The row records `plane`, the plane this copy came by, and since the insert is exists-gated the first copy stored keeps
+    /// it (`InboundPipeline.kt:4586-4606`): a later crossing on another plane rewrites nothing. Our own message served back
+    /// records it too, with no tick; the receipt that flips the tick overwrites it (``MessageStore/markDelivered(_:via:)``).
+    func storeDelivered(
+        _ envelope: RelayEnvelope, _ delivered: DeliveredChat, sender: NodeId, recipient: NodeId?, plane: DeliveryPlane
+    ) -> StoredDelivery {
         // A group's thread is the group; a DM's and the room's follow from who sent it to whom.
         let conversation = envelope.group?.id ?? Conversations.id(sender: sender, recipient: recipient, me: nodeId)
         let isNew = !stores.messages.contains(envelope.id)
@@ -42,7 +51,8 @@ extension MeshEngine {
             replyTo: delivered.replyTo,
             // Only the mentions the kept body still holds: that bounds a peer's list, where Android keeps any
             // (`InboundPipeline.kt:2660`, ADR 2026-10.nbhj).
-            mentions: MessageMention.carried(delivered.mentions, in: body)
+            mentions: MessageMention.carried(delivered.mentions, in: body),
+            receivedVia: plane
         )
         if isNew, sender != nodeId {
             record = quoteOnArrival(record)
@@ -51,7 +61,7 @@ extension MeshEngine {
         return StoredDelivery(record: record, isNew: isNew)
     }
 
-    /// The half of ``deliverChat(_:_:sender:recipient:via:)`` after the row: a new message's quote, and the quotes of the
+    /// The half of ``deliverChat(_:_:sender:recipient:route:)`` after the row: a new message's quote, and the quotes of the
     /// replies waiting on it, are settled (``settleQuotes(after:)``), the sender's typing cue ends, a new message
     /// is announced as stored, what it carries is fetched or held, and the frame is acknowledged. For a ratchet DM it runs only once
     /// the unit that stored the row has committed, so the acceptance it reads is never read inside that unit.
@@ -251,7 +261,7 @@ internal struct Acquaintances {
     }
 }
 
-/// A message delivered to us and stored (``MeshEngine/storeDelivered(_:_:sender:recipient:)``): its row, and whether the
+/// A message delivered to us and stored (``MeshEngine/storeDelivered(_:_:sender:recipient:plane:)``): its row, and whether the
 /// row is new, for the work after the unit that stored it commits.
 internal struct StoredDelivery {
     /// The row as delivered, and as stored once its quote is settled.

@@ -176,7 +176,8 @@
         /// what the filter hides of it, and its reactions.
         private var value: String {
             let time = Date(milliseconds: message.sentAt).formatted(date: .omitted, time: .shortened)
-            let stamp = place.showsStamp ? [] : [time, message.status?.label]
+            let arrival = message.arrivedOverInternet ? Copy.Delivery.arrivedOverInternet : nil
+            let stamp = place.showsStamp ? [] : [time, arrival, message.status?.label]
             let hides = [
                 hidden.map { _ in Copy.Moderation.hiddenMessage },
                 covered ? Copy.Moderation.hiddenPhotoValue : nil,
@@ -292,7 +293,7 @@
                     ReactionStrip(message: message, react: react)
                 }
                 if place.showsStamp {
-                    Stamp(message: message)
+                    MessageStamp(message: message)
                 }
             }
         }
@@ -381,20 +382,4 @@
         }
     }
 
-    /// When a message was sent, and its tick when it is ours.
-    private struct Stamp: View {
-        let message: ChatMessage
-
-        var body: some View {
-            HStack(spacing: Layout.tight) {
-                Text(Date(milliseconds: message.sentAt), style: .time)
-                if let status = message.status {
-                    DeliveryTick(status: status)
-                        .accessibilityIdentifier(AccessibilityID.chatTick(message.id))
-                }
-            }
-            .font(.caption2)
-            .foregroundStyle(Palette.secondaryText)
-        }
-    }
 #endif

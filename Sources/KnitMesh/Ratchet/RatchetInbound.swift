@@ -103,6 +103,23 @@ internal enum RatchetInbound {
 
         /// Whether a spool served it.
         var isSpool: Bool { source == .spool }
+
+        /// The plane it came by, the one place a source becomes a ``DeliveryPlane`` (`planeOf`, `InboundPipeline.kt:787-811`
+        /// at knit-next `989abec66`): a spool's pull is the Internet, a link is Bluetooth, the port's only radio, as knit-next
+        /// ADR 2026-10.e42d names the radio, and our own custody, which keeps no plane, is unknown. Kotlin replays nothing
+        /// from its own custody, and records its fakes and lab transports as nearby; unknown sits in no short-range set, so
+        /// a replay is never read as a radio's evidence. What a row's first write or a tick's flip records is permanent, so
+        /// every delivery reads it here and no call site names a plane.
+        var plane: DeliveryPlane {
+            switch source {
+            case .spool:
+                .internet
+            case .link:
+                .bluetooth
+            case .custody:
+                .unknown
+            }
+        }
     }
 
     /// Whether `enc` is the DM form the ratchet arm takes: v2 or v3, both of which carry the header `r`

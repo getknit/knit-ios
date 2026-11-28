@@ -254,6 +254,26 @@ extension Copy {
             NSLocalizedString("delivery.delivered", bundle: .main, value: "Delivered", comment: "A message's status: a receipt came back")
         }
 
+        /// A receipt came back over an Internet relay: the receipt's last hop alone (ADR 2026-11.adrq, G4).
+        public static var deliveredOverInternet: String {
+            NSLocalizedString(
+                "delivery.delivered-over-internet",
+                bundle: .main,
+                value: "Delivered over the Internet",
+                comment: "A message's status: its receipt came back over an Internet relay (the last hop only)"
+            )
+        }
+
+        /// Someone else's message whose copy reached this phone over an Internet relay: the last hop alone.
+        public static var arrivedOverInternet: String {
+            NSLocalizedString(
+                "delivery.arrived-over-internet",
+                bundle: .main,
+                value: "Arrived over the Internet",
+                comment: "A received message's mark: its copy reached this phone over an Internet relay (the last hop only)"
+            )
+        }
+
         /// A DM waiting for its recipient's key.
         public static var waitingForKey: String {
             NSLocalizedString(

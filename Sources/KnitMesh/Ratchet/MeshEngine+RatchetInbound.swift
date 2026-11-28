@@ -7,7 +7,7 @@ import KnitWire
 /// `:1775-1856`).
 ///
 /// A DM-form v2 or v3 frame addressed to us opens through ``RatchetSessions`` in one store unit together with everything
-/// it carries: the message row and its inline acks, or what a ctl applies (``arrival(of:_:from:)``). That unit is the
+/// it carries: the message row and its inline acks, or what a ctl applies (``arrival(of:_:from:route:under:)``). That unit is the
 /// outermost and fails closed, so nothing is announced, fetched, acknowledged or sent before it commits, and after a
 /// failure nothing is at all: the copy that failed is kept and opened again at the next sweep (``RatchetReplay``).
 ///
@@ -274,7 +274,7 @@ extension MeshEngine {
         if parksSeeds, let seeds = GroupRatchetInbound.seeds(in: content), waitsForRoster(seeds, from: sender) {
             return .awaitsRoster(seeds)
         }
-        return .arrival(arrival(of: content, envelope, from: sender, origin: route.origin, under: opened.under))
+        return .arrival(arrival(of: content, envelope, from: sender, route: route, under: opened.under))
     }
 
     /// Whether `seeds` from `sender` must wait for a roster, read inside the open's unit, so a store that cannot answer fails

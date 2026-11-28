@@ -10,13 +10,17 @@ public enum DeliveryStatus: Sendable, Equatable {
     case sent
     /// A receipt came back: for a DM its recipient has it, for a room post or a group message someone does (✓✓).
     case delivered
+    /// A receipt came back, and the first one reached this phone over an Internet relay (`receivedVia` Internet; ADR
+    /// 2026-11.adrq, G4). It says the receipt's last hop alone: a ✓✓ without it may still have crossed a relay.
+    case deliveredOverInternet
 
     /// The status a stored message of ours implies. A waiting key outranks the tick, which cannot be set yet.
     public init(_ message: MessageRecord) {
         if message.pendingKey {
             self = Conversations.isGroup(message.conversationId) ? .waitingForMembersKeys : .waitingForKey
         } else if message.delivered {
-            self = .delivered
+            // Our own row's plane means nothing until the receipt that flips it writes one.
+            self = message.receivedVia == .internet ? .deliveredOverInternet : .delivered
         } else {
             self = .sent
         }
@@ -33,6 +37,13 @@ public enum DeliveryStatus: Sendable, Equatable {
             Copy.Delivery.sent
         case .delivered:
             Copy.Delivery.delivered
+        case .deliveredOverInternet:
+            Copy.Delivery.deliveredOverInternet
         }
+    }
+
+    /// Whether a receipt came back, over any plane.
+    public var isDelivered: Bool {
+        self == .delivered || self == .deliveredOverInternet
     }
 }

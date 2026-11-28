@@ -34,13 +34,14 @@ extension MeshEngine {
         if envelope.type.isCustodial, frame.wire.relay || envelope.type == .profile {
             carryDelivered(frame, from: source) // `deliverGuarded` repeats this half for a guarded chat: change both.
         }
+        let route = RatchetInbound.Route(arriving: frame) // A chat opens along it; a receipt's tick records its plane.
         switch envelope.type {
         case .chat:
-            handleChat(envelope, route: RatchetInbound.Route(arriving: frame))
+            handleChat(envelope, route: route)
         case .profile:
             handleProfile(frame.wire, envelope)
         case .receipt:
-            handleReceipt(envelope)
+            handleReceipt(envelope, plane: route.plane)
         case .keyRequest:
             handleKeyRequest(envelope, from: frame.from)
         case .groupUpdate:
@@ -149,11 +150,10 @@ extension MeshEngine {
     }
 
     /// A chat frame (`InboundPipeline.handleChat` and `decryptAndDeliver`): a room post, a DM addressed to us, or a
-    /// group message (``handleGroupChat(_:group:sender:via:origin:)``). Someone else's DM is only relayed. `route` is where
-    /// it came from (a link, our custody or a spool, kept into the ratchet's replay so a spool's failures feed no reset, ADR
-    /// 2026-11.adrq), whether it came signed (not the v3 tick ``verify(_:)`` admits) and whether this is its first verdict.
+    /// group message (``handleGroupChat(_:group:sender:route:)``). Someone else's DM is only relayed. `route` is where it
+    /// came from (a link, our custody or a spool: what a spool's failures may feed, ADR 2026-11.adrq, and the plane a row
+    /// records), whether it came signed (not the v3 tick ``verify(_:)`` admits) and whether this is its first verdict.
     func handleChat(_ envelope: RelayEnvelope, route: RatchetInbound.Route) {
-        let (hop, signed, origin) = (route.hop, route.signed, route.origin)
         guard let sender = NodeId(envelope.senderId) else {
             return
         }
@@ -165,7 +165,7 @@ extension MeshEngine {
         }
         // A group message names no recipient, so it is told apart before the DM check would take it for the room.
         if let group = envelope.group {
-            handleGroupChat(envelope, group: group, sender: sender, via: hop, origin: origin)
+            handleGroupChat(envelope, group: group, sender: sender, route: route)
             return
         }
         let recipient = envelope.recipientId.flatMap(NodeId.init)
@@ -181,7 +181,7 @@ extension MeshEngine {
         }
         // The unsigned door's second half (`decryptAndDeliver`, `InboundPipeline.kt:933-941`): ahead of the clear branch
         // and the exists-gate, or anyone who overheard a DM's id on the air could make us acknowledge it.
-        guard signed || RatchetInbound.admitsUnsigned(chat.enc) else {
+        guard route.signed || RatchetInbound.admitsUnsigned(chat.enc) else {
             drop(.unsigned, envelope)
             return
         }
@@ -191,7 +191,7 @@ extension MeshEngine {
                 drop(.cleartextDirect, envelope)
                 return
             }
-            deliverRoomPost(envelope, chat, sender: sender, via: hop)
+            deliverRoomPost(envelope, chat, sender: sender, route: route)
             return
         }
         receiveSealed(envelope, enc, sender: sender, route: route)
@@ -201,7 +201,7 @@ extension MeshEngine {
     /// The room admits a picture, a card or a video (``RoomAttachments``, knit-ios #21): any other attachment is left off
     /// the row, and a post that was only that keeps no row and is acknowledged, as a blocked sender's post is. Here and not
     /// in `storeDelivered`, which the sealed paths share.
-    private func deliverRoomPost(_ envelope: RelayEnvelope, _ chat: ChatContent, sender: NodeId, via hop: NodeId?) {
+    private func deliverRoomPost(_ envelope: RelayEnvelope, _ chat: ChatContent, sender: NodeId, route: RatchetInbound.Route) {
         if RoomAttachments.dropsWhole(envelope, chat) {
             acknowledge(envelope, sender: sender)
             return
@@ -210,7 +210,7 @@ extension MeshEngine {
         if RoomAttachments.refuses(envelope, chat) {
             delivered.attachment = nil
         }
-        deliverChat(envelope, delivered, sender: sender, recipient: nil, via: hop)
+        deliverChat(envelope, delivered, sender: sender, recipient: nil, route: route)
     }
 
     /// A sealed chat that is no group's: a DM to us, or a sealed room post, which nothing opens (`decryptAndDeliver`,
@@ -237,7 +237,7 @@ extension MeshEngine {
         guard let content = open(enc, envelope), content.ctl == nil else {
             return
         }
-        deliverChat(envelope, Self.delivered(content), sender: sender, recipient: recipient, via: route.hop)
+        deliverChat(envelope, Self.delivered(content), sender: sender, recipient: recipient, route: route)
     }
 
     /// Opens a v1 envelope addressed to us (`InboundPipeline.decrypt`). Every v2 and v3 that reaches here is carried and
@@ -284,7 +284,7 @@ extension MeshEngine {
         )
     }
 
-    /// A mention as its sender wrote it. ``deliverChat(_:_:sender:recipient:via:)`` keeps it only while the body holds
+    /// A mention as its sender wrote it. ``deliverChat(_:_:sender:recipient:route:)`` keeps it only while the body holds
     /// its token, which bounds the name by the body's own limit.
     static func mention(_ mention: Mention) -> MessageMention {
         MessageMention(nodeId: mention.nodeId, name: mention.name)
@@ -299,7 +299,7 @@ extension MeshEngine {
     /// message is kept, quoting nothing. The author's name is kept as a record only, on one line and at a name's length,
     /// and is never drawn: the reader's own label for the author's id is (knit-next ADR 2026-10.gpa3). The words are cut
     /// to what a replier's composer ever writes. Whether the quote names a message held here is judged as it is stored
-    /// (``storeDelivered(_:_:sender:recipient:)``).
+    /// (``storeDelivered(_:_:sender:recipient:plane:)``).
     static func reply(_ ref: ReplyRef) -> MessageReply? {
         let admits = { (id: String) in !TextLimits.isBlank(id) && id.utf16.count <= maximumQuotedId }
         guard admits(ref.messageId), admits(ref.authorId) else {
@@ -339,15 +339,15 @@ extension MeshEngine {
         text.map { TextLimits.truncated($0, toUTF16: attachmentTextLimit) }
     }
 
-    /// A delivery receipt (`InboundPipeline.handleReceipt`). It flips ✓✓ on one of our messages only if it is a room
-    /// post or a group message, which any signed member's tick flips, or the receipt comes from the DM's recipient:
-    /// the forged-ack guard. The custody purge applies the same guard on its own.
-    func handleReceipt(_ envelope: RelayEnvelope) {
+    /// A delivery receipt off a link (`InboundPipeline.handleReceipt`), whose tick records `plane`. It flips ✓✓ on one of
+    /// our messages only if it is a room post or a group message, which any signed member's tick flips, or the receipt comes
+    /// from the DM's recipient: the forged-ack guard. The custody purge applies the same guard on its own.
+    func handleReceipt(_ envelope: RelayEnvelope, plane: DeliveryPlane) {
         guard let receipt = try? ReceiptContent(decoding: envelope.payload) else {
             drop(.undecodable, envelope)
             return
         }
-        if isOurs(receipt.ackId, acknowledgedBy: envelope.senderId), stores.messages.markDelivered(receipt.ackId) {
+        if isOurs(receipt.ackId, acknowledgedBy: envelope.senderId), stores.messages.markDelivered(receipt.ackId, via: plane) {
             events.append(.delivered(messageId: receipt.ackId))
         }
         if custody.acknowledge(receipt.ackId, from: envelope.senderId, in: stores.custody, now: clock.wallMilliseconds()) {

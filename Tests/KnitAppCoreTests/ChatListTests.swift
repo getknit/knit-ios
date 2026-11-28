@@ -56,7 +56,7 @@ import Testing
         #expect(model.state.rows[1].lastStatus == nil)
         let sent = await rig.session.send("Mine", in: AppRig.sam.nodeId.string)
         #expect(model.state.rows[1].lastStatus == .sent)
-        rig.stores.messages.markDelivered(sent?.id ?? "")
+        rig.stores.messages.markDelivered(sent?.id ?? "", via: .unknown)
         await rig.session.handle(.delivered(messageId: sent?.id ?? ""))
         #expect(model.state.rows[1].lastStatus == .delivered)
     }

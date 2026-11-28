@@ -168,7 +168,7 @@ public final class DemoDirector: Sendable {
                 }
                 latest = message
             case .heard:
-                if let latest, stores.messages.markDelivered(latest.id) {
+                if let latest, stores.messages.markDelivered(latest.id, via: .unknown) {
                     stage.announce(.delivered(messageId: latest.id))
                 }
             case .blocks(let slot):
@@ -197,7 +197,7 @@ public final class DemoDirector: Sendable {
             guard !Task.isCancelled else {
                 return
             }
-            if stores.messages.markDelivered(message.id) {
+            if stores.messages.markDelivered(message.id, via: .unknown) {
                 stage.announce(.delivered(messageId: message.id))
             }
             guard let sender = answerer(of: message, turn: spoken) else {

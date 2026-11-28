@@ -52,7 +52,7 @@ import Testing
         ours.pendingKey = true
         store.save(ours)
         store.clearPendingKey("ours")
-        store.markDelivered("ours")
+        store.markDelivered("ours", via: .unknown)
         #expect(store.message("ours")?.attachment == ours.attachment)
         ours.body = "a caption added"
         store.save(ours)

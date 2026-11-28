@@ -20,7 +20,8 @@ extension AppRig {
         arrivedAt: Int64 = 1000,
         replyTo: MessageReply? = nil,
         mentions: [MessageMention] = [],
-        attachment: MessageAttachment? = nil
+        attachment: MessageAttachment? = nil,
+        via: DeliveryPlane = .unknown
     ) async -> MessageRecord {
         var record = MessageRecord(
             id: id ?? "\(sender)-\(sentAt)-\(body)",
@@ -33,7 +34,8 @@ extension AppRig {
             attachment: attachment,
             moderation: sender == me || TextLimits.isBlank(body) ? .clear : .waiting,
             replyTo: replyTo,
-            mentions: mentions
+            mentions: mentions,
+            receivedVia: via
         )
         if let replyTo, sender != me {
             if let original = stores.messages.message(replyTo.messageId) {

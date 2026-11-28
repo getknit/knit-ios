@@ -58,7 +58,7 @@ import Testing
         ours.pendingKey = true
         store.save(ours)
         store.clearPendingKey("ours")
-        store.markDelivered("ours")
+        store.markDelivered("ours", via: .unknown)
         store.setModeration("ours", to: .flagged)
         #expect(store.message("ours")?.replyTo == quote)
         let other = MessageReply(messageId: "m9", authorId: bob.string, author: "Bo", snippet: "no")

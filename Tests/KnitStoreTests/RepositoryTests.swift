@@ -217,9 +217,9 @@ enum RepositoryKind: CaseIterable, Sendable, CustomTestStringConvertible {
     func saveReplacesAndDeliveryMarksOnce(kind: RepositoryKind) throws {
         let store = try kind.make().messages
         store.save(message("m1", from: alice, to: bob))
-        #expect(store.markDelivered("m1"))
-        #expect(!store.markDelivered("m1"), "already delivered")
-        #expect(!store.markDelivered("missing"))
+        #expect(store.markDelivered("m1", via: .unknown))
+        #expect(!store.markDelivered("m1", via: .unknown), "already delivered")
+        #expect(!store.markDelivered("missing", via: .unknown))
         var edited = message("m1", from: alice, to: bob)
         edited.body = "edited"
         store.save(edited)

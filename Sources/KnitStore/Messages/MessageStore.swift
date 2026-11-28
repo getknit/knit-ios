@@ -95,6 +95,11 @@ public struct MessageRecord: Sendable, Equatable {
     /// body's: the sender's words screened while the quote is unchecked, else the original's own verdict. Android's column
     /// holds 0 or 1; ``MessageModeration/waiting`` is this port's, as it is for the body.
     public var quoteModeration: MessageModeration
+    /// The plane its first evidence came by (`MessageEntity.receivedVia`, knit-next ADR 2026-10.e42d): for someone else's
+    /// message, the copy first stored, since ``MessageStore/insertIfAbsent(_:)`` keeps the first crossing; for ours, the
+    /// receipt that first flipped ``delivered`` (``MessageStore/markDelivered(_:via:)``), and until then whatever its
+    /// first stored copy came by, which means nothing while ``delivered`` is false. No save ever changes it on a row held.
+    public var receivedVia: DeliveryPlane
 
     /// Makes a record.
     public init(
@@ -113,7 +118,8 @@ public struct MessageRecord: Sendable, Equatable {
         replyTo: MessageReply? = nil,
         mentions: [MessageMention] = [],
         replyCheck: QuoteCheck = .unchecked,
-        quoteModeration: MessageModeration = .clear
+        quoteModeration: MessageModeration = .clear,
+        receivedVia: DeliveryPlane = .unknown
     ) {
         self.id = id
         self.senderId = senderId
@@ -131,6 +137,7 @@ public struct MessageRecord: Sendable, Equatable {
         self.mentions = mentions
         self.replyCheck = replyCheck
         self.quoteModeration = quoteModeration
+        self.receivedVia = receivedVia
     }
 }
 
@@ -148,12 +155,15 @@ public protocol MessageStore: MessageRetaining {
     @discardableResult
     func insertIfAbsent(_ message: MessageRecord) -> Bool
 
-    /// Stores `message`, replacing any row with its id.
+    /// Stores `message`, replacing any row with its id, except its ``MessageRecord/receivedVia``: a row held keeps the
+    /// plane its first evidence came by, which only ``markDelivered(_:via:)`` moves.
     func save(_ message: MessageRecord)
 
-    /// Marks our message `id` delivered, and answers whether that changed anything.
+    /// Marks our message `id` delivered by a receipt that came over `plane`, and answers whether that changed anything. Only
+    /// the receipt that flips the tick records its plane, so the first evidence wins and a later copy rewrites nothing
+    /// (`MessageDao.markReceived`, knit-next `MessageDao.kt:190-207`).
     @discardableResult
-    func markDelivered(_ id: String) -> Bool
+    func markDelivered(_ id: String, via plane: DeliveryPlane) -> Bool
 
     /// Our DMs to `recipient` still waiting for their key, oldest first.
     func pendingKey(to recipient: NodeId) -> [MessageRecord]

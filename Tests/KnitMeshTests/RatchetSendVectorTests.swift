@@ -321,7 +321,7 @@ private final class SendReplay {
             transcript.steps.compactMap { step in step.resealOf.flatMap { index in transcript.steps.first { $0.step == index }?.frameId } })
         for message in actor.stores.messages.messages(in: peer.nodeId.string)
         where message.senderId == actor.me.nodeId && !resealed.contains(message.id) {
-            actor.stores.messages.markDelivered(message.id)
+            actor.stores.messages.markDelivered(message.id, via: .unknown)
         }
     }
 

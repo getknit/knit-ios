@@ -216,18 +216,17 @@ extension MeshEngine {
     /// A group chat (`InboundPipeline.handleChat`, `:675-683`, and `decryptAndDeliver`). The roster is reconciled
     /// first, so a member's verified frame makes the group even when we cannot open it, then the message is opened
     /// and delivered into the group's thread: v1 here, and with the ratchet's switch on, the group form through its own
-    /// arm (``handleGroupRatchet(_:_:group:sender:via:)``, `InboundPipeline.kt:961-966`, phase P6a2).
+    /// arm (``handleGroupRatchet(_:_:group:sender:route:)``, `InboundPipeline.kt:961-966`, phase P6a2). Its row records the
+    /// plane its `route` came by.
     ///
-    /// Out of our own custody (`origin` ``RatchetInbound/Origin/startReplay``) its roster keeps the row on a tie, and a
+    /// Out of our own custody (the `route`'s origin ``RatchetInbound/Origin/startReplay``) its roster keeps the row on a tie, and a
     /// refusal or a blocked creator counts no drop again (phase P7a).
-    func handleGroupChat(
-        _ envelope: RelayEnvelope, group info: GroupInfo, sender: NodeId, via hop: NodeId?, origin: RatchetInbound.Origin
-    ) {
+    func handleGroupChat(_ envelope: RelayEnvelope, group info: GroupInfo, sender: NodeId, route: RatchetInbound.Route) {
         guard let chat = try? ChatContent(decoding: envelope.payload) else {
             drop(.undecodable, envelope)
             return
         }
-        guard reconcile(info, from: sender, envelope, seedPinning: nil, origin: origin) else {
+        guard reconcile(info, from: sender, envelope, seedPinning: nil, origin: route.origin) else {
             return
         }
         guard let enc = chat.enc else {
@@ -242,13 +241,13 @@ extension MeshEngine {
         }
         // v2 addressed to a group is the group form whatever headers it carries; off, it drops in `open` as it always has.
         if configuration.ratchet, enc.version == EncEnvelope.Version.ratchet {
-            handleGroupRatchet(envelope, enc, group: info, sender: sender, via: hop)
+            handleGroupRatchet(envelope, enc, group: info, sender: sender, route: route)
             return
         }
         guard let content = open(enc, envelope), content.ctl == nil else {
             return
         }
-        deliverChat(envelope, Self.delivered(content), sender: sender, recipient: nil, via: hop)
+        deliverChat(envelope, Self.delivered(content), sender: sender, recipient: nil, route: route)
     }
 
     /// A standalone roster frame, such as a rename (`handleGroupUpdate`, `:1976-1979`): reconciled, with no message to

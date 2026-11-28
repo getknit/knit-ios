@@ -105,7 +105,7 @@ extension MessageReplyTests {
         reply.moderation = .flagged
         reply.mentions = [MessageMention(nodeId: Self.ann.string, name: "Ann")]
         store.save(reply)
-        store.markDelivered(reply.id)
+        store.markDelivered(reply.id, via: .unknown)
         let settlement = QuoteSettlement(check: .mismatch, snippet: "", hasAttachment: false, moderation: .clear)
         #expect(store.settleQuote(reply.id, settlement))
         #expect(!store.settleQuote(reply.id, Self.settlement(reply, Self.original())), "once settled, never again")

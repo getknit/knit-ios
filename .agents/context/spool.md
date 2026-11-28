@@ -161,6 +161,7 @@ The Kotlin suites to port, each with a doc naming the cases left to groups or Kn
 | P9a | the reset unit's export (knit-next ADR 2026-10.j67x rule 1): our pending reset's pair carries its init, a re-ack seals as an answer alone and a declined ✓✓ is held (5sk9 and adrq amended) | done 2026-11-28 |
 | P9b | the reset unit's plane half: the reset pushed into both of the pair's scopes, the pair's rank and room, a reshape's re-listing, and a relay's ✓✓ for a proven re-seal (adrq amended) | done 2026-11-28 |
 | G1.1–G1.2 | group scopes' root on the wire, the scope's crypto, the root's store (v29) and policy, unwired (ADR 2026-11.73y4) | done 2026-11-28; G1.3 onward waits for the maintainer |
+| G4 | the "via Internet" mark: `messages.receivedVia` (v30), the plane threaded from the route, the globe and its words (knit-next ADR 2026-10.e42d; adrq amended) | done 2026-11-28 |
 
 ### The connection as P3a left it (2026-11-16)
 

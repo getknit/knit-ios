@@ -53,6 +53,8 @@ public final class MemoryMessageStore: MessageStore {
                     kept.voice = voice.isEmpty ? nil : voice
                     message.attachment = kept
                 }
+                // The plane its first evidence came by stays, as the SQL upsert leaves it out.
+                message.receivedVia = existing.record.receivedVia
                 rows[key] = Row(record: message, order: existing.order, unread: existing.unread)
             } else {
                 rows[key] = Row(record: message, order: nextOrder, unread: message.arrivesUnread)
@@ -129,13 +131,14 @@ public final class MemoryMessageStore: MessageStore {
     }
 
     @discardableResult
-    public func markDelivered(_ id: String) -> Bool {
+    public func markDelivered(_ id: String, via plane: DeliveryPlane) -> Bool {
         state.withLock { state in
             let key = ExactKey(id)
             guard let row = state.rows[key], !row.record.delivered else {
                 return false
             }
             state.rows[key]?.record.delivered = true
+            state.rows[key]?.record.receivedVia = plane
             return true
         }
     }

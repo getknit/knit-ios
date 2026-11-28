@@ -310,7 +310,7 @@ public final class ChatModel {
         let isMine = message.senderId == me
         let named = kind != .direct && !isMine
         let links = LinkText.links(in: message.body)
-        return ChatMessage(
+        var built = ChatMessage(
             id: message.id,
             body: message.body,
             sentAt: message.sentAt,
@@ -324,6 +324,8 @@ public final class ChatModel {
             links: links,
             card: card(of: message, links: links, inRoom: kind == .room, photos: photos)
         )
+        built.arrivedOverInternet = !isMine && message.receivedVia == .internet
+        return built
     }
 
     /// The card `message` carries when it is open and describes one of `links`, the web addresses in its words

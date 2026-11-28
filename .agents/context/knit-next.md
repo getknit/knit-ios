@@ -688,6 +688,11 @@ Kotlin wins.
     `GroupRootStore.kt`, `GroupRootRepository.kt`, `GroupRootDao.kt`, `GroupRootEntity.kt` and `MIGRATION_2_3`
     (`KnitMigrations.kt:105-121`), read at `989abec66`, with `spool-v1.json`'s §13 group rows and `ratchet-v1.json`'s
     `applies.groupRoot` as oracles. Nothing at runtime uses them yet. The pin stays.
+  - **Mirrored ahead of the pin, after `f018bc8ce`** (ADR 2026-11.adrq's G4 amendment): knit-next ADR 2026-10.e42d's
+    `receivedVia` (`DeliveryPlane.kt:23-46`, `MIGRATION_3_4` at `KnitMigrations.kt:124-134`, `planeOf` at
+    `InboundPipeline.kt:787-811`, the receipt's first-evidence write at `MessageDao.kt:190-207`) and the chat's two
+    lines and globe (`DeliveryStatus.kt:186-302`), read at `989abec66`. The port records its own replays as Unknown
+    where Kotlin's record nearby. The pin stays.
 - The `.agents/context/` files in this repo (`wire-format.md`, `ble-transport.md`, `crypto.md`,
   `custody.md`) were read at `02051b64`, and what moved was checked again at each pin since, last at `f018bc8ce`.
   Moving the pin means re-reading the files below and updating those four, in the same change, then running

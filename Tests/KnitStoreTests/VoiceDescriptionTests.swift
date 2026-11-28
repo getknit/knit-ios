@@ -143,7 +143,7 @@ import Testing
         #expect(store.message("b")?.attachment?.voice == nil)
         #expect(store.undescribedVoiceNotes(named: hash(3)).count == 1)
         // Every other write keeps it.
-        store.markDelivered("a")
+        store.markDelivered("a", via: .unknown)
         store.clearPendingKey("a")
         #expect(store.message("a")?.attachment?.voice == VoiceDescription(durationMs: 500, peaks: [9]))
     }

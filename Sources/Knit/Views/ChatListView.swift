@@ -363,19 +363,26 @@
         }
     }
 
-    /// The tick on one of our messages: a clock, one check, or a filled check. The glyph never carries the meaning
-    /// alone; its label is the status's words.
+    /// The tick on one of our messages: a clock, one check, or a filled check, with a globe ahead of it when the receipt
+    /// came back over an Internet relay (ADR 2026-11.adrq, G4). The glyphs never carry the meaning alone; their one label
+    /// is the status's words.
     internal struct DeliveryTick: View {
         let status: DeliveryStatus
 
         var body: some View {
-            Image(systemName: symbol)
-                .font(.caption)
-                .foregroundStyle(status == .delivered ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.secondaryText))
-                // Sent turning delivered morphs one glyph into the next.
-                .contentTransition(.symbolEffect(.replace))
-                .animation(.snappy, value: status)
-                .accessibilityLabel(status.label)
+            HStack(spacing: Layout.tight) {
+                if status == .deliveredOverInternet {
+                    Image(systemName: "globe")
+                }
+                Image(systemName: symbol)
+                    // Sent turning delivered morphs one glyph into the next.
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .font(.caption)
+            .foregroundStyle(status.isDelivered ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.secondaryText))
+            .animation(.snappy, value: status)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(status.label)
         }
 
         private var symbol: String {
@@ -384,7 +391,7 @@
                 "clock"
             case .sent:
                 "checkmark"
-            case .delivered:
+            case .delivered, .deliveredOverInternet:
                 "checkmark.circle.fill"
             }
         }

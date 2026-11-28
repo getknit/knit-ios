@@ -18,8 +18,10 @@ extension MeshEngine {
     /// A group-form frame from `sender` in the group `info` names (`decryptAndDeliverGroup`, `InboundPipeline.kt:1862-1914`),
     /// reconciled already, with no row yet. Malformed without its group header; our own frame, which custody serves back
     /// after a reinstall, opens nothing we hold and asks nobody; anything else opens in one unit with what it carries, and a
-    /// refusal that means a missing seed feeds the key-request heuristic.
-    func handleGroupRatchet(_ envelope: RelayEnvelope, _ enc: EncEnvelope, group info: GroupInfo, sender: NodeId, via hop: NodeId?) {
+    /// refusal that means a missing seed feeds the key-request heuristic. A row it stores records the plane `route` came by.
+    func handleGroupRatchet(
+        _ envelope: RelayEnvelope, _ enc: EncEnvelope, group info: GroupInfo, sender: NodeId, route: RatchetInbound.Route
+    ) {
         // The group form's AAD names the group's id as its thread (`:1878`), the bytes the envelope carries.
         let aad = MessageCrypto.header(id: envelope.id, senderId: envelope.senderId, sentAt: envelope.sentAt, thread: info.id)
         // Group-only and header-required: anything else is malformed by construction (`:1871-1877`).
@@ -41,11 +43,11 @@ extension MeshEngine {
             guard let content = RatchetInbound.content(of: opened.plaintext, v3: false) else {
                 return nil
             }
-            return groupArrival(of: content, envelope, from: sender)
+            return groupArrival(of: content, envelope, from: sender, plane: route.plane)
         }
         switch answer {
         case .settled(.opened(_, let arrival)):
-            finish(arrival, envelope, from: sender, via: hop)
+            finish(arrival, envelope, from: sender, via: route.hop)
         case .settled(.refused(let failure)):
             drop(GroupRatchetInbound.dropReason(for: failure), envelope)
             log.log(
@@ -79,10 +81,12 @@ extension MeshEngine {
     /// and a chain is swept only after 48 hours unused, by when every frame it opened has left custody (a day past its
     /// stamp), so a frame whose reaction committed drops as `DUPLICATE` at every later open, and the one that applies is
     /// its first.
-    private func groupArrival(of content: MessageContent, _ envelope: RelayEnvelope, from sender: NodeId) -> RatchetArrival {
+    private func groupArrival(
+        of content: MessageContent, _ envelope: RelayEnvelope, from sender: NodeId, plane: DeliveryPlane
+    ) -> RatchetArrival {
         var arrival = RatchetArrival()
         guard let ctl = content.ctl else {
-            arrival.message = storeDelivered(envelope, Self.delivered(content), sender: sender, recipient: nil)
+            arrival.message = storeDelivered(envelope, Self.delivered(content), sender: sender, recipient: nil, plane: plane)
             return arrival
         }
         if ctl == MessageContent.Control.reaction {

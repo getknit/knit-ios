@@ -244,7 +244,9 @@ store holds. When Knit is not running, copy
 `<dir>/Library/Application Support/Database/knit.sqlite` and its `-wal` out of the mount and open the copy with
 `sqlite3`. The mount is read-only, and SQLite needs to write the `-shm` file. Text columns are UTF-8 blobs, so
 cast them (`CAST(body AS TEXT)`). `messages.arrivedAt - sentAt` gives the delay across the air, and `delivered`
-is the tick.
+is the tick. `receivedVia`, the bridge's `via` on its `messages` and `message` lines, is the plane the first evidence came
+by, in Android's codes: 0 unknown (a replay from our own custody), 2 Internet (a spool relay), 3 Bluetooth. On someone
+else's message it is the copy's last hop; on ours, the receipt's, once `delivered` is true (ADR 2026-11.adrq, G4).
 
 Launch arguments, set in the scheme on the Mac (P7):
 

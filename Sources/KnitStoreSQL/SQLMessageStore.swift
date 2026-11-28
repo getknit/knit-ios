@@ -15,10 +15,11 @@ public final class SQLMessageStore: MessageStore {
         attachmentHash, attachmentMime, attachmentKey, attachmentName, attachmentSize, moderation, attachmentWidth, \
         attachmentHeight, attachmentAnimated, attachmentPlainHash, attachmentSourceHash, replyToId, replyToAuthorId, \
         replyToAuthor, replyToSnippet, replyToHasAttachment, mentions, attachmentExiflessHash, replyCheck, replyToFlagged, \
-        voiceDurationMs, voicePeaks
+        voiceDurationMs, voicePeaks, receivedVia
         """
     /// Writes a row with ``columns`` and `unread`, which no read takes and no save's update names: it is set once, when a
-    /// row is first stored (ADR 2026-10.frmj).
+    /// row is first stored (ADR 2026-10.frmj). No save's update names `receivedVia` either: a row held keeps the plane its
+    /// first evidence came by, which only ``markDelivered(_:via:)`` moves.
     private static let insert: String = {
         let placeholders = Array(repeating: "?", count: columns.split(separator: ",").count + 1).joined(separator: ", ")
         return "INSERT INTO messages (\(columns), unread) VALUES (\(placeholders))"
@@ -103,9 +104,13 @@ public final class SQLMessageStore: MessageStore {
     }
 
     @discardableResult
-    public func markDelivered(_ id: String) -> Bool {
+    public func markDelivered(_ id: String, via plane: DeliveryPlane) -> Bool {
+        // One statement gated on the tick, so only the receipt that flips it records its plane (`MessageDao.kt:190-207`).
         database.write(or: false) { db in
-            try db.execute(sql: "UPDATE messages SET delivered = 1 WHERE id = ? AND delivered = 0", arguments: [StoredText.bytes(id)])
+            try db.execute(
+                sql: "UPDATE messages SET delivered = 1, receivedVia = ? WHERE id = ? AND delivered = 0",
+                arguments: [plane.rawValue, StoredText.bytes(id)]
+            )
             return db.changesCount > 0
         }
     }
@@ -219,7 +224,7 @@ public final class SQLMessageStore: MessageStore {
             StoredText.bytes(reply?.author), StoredText.bytes(reply?.snippet), reply?.hasAttachment ?? false,
             mentionsValue(message.mentions), StoredText.bytes(attachment?.exiflessHash?.string), message.replyCheck.rawValue,
             message.quoteModeration.rawValue, attachment?.voice?.durationMs, attachment?.voice?.peaks.map { Data($0) },
-            message.arrivesUnread,
+            message.receivedVia.rawValue, message.arrivesUnread,
         ]
     }
 
@@ -241,7 +246,9 @@ public final class SQLMessageStore: MessageStore {
             replyTo: try reply(row),
             mentions: try mentions(row),
             replyCheck: QuoteCheck(rawValue: try row.decode(Int.self, forColumn: "replyCheck")),
-            quoteModeration: MessageModeration(rawValue: try row.decode(Int.self, forColumn: "replyToFlagged"))
+            quoteModeration: MessageModeration(rawValue: try row.decode(Int.self, forColumn: "replyToFlagged")),
+            // Any integer reads: a code this build does not know is `.unknown`, never a failed row.
+            receivedVia: DeliveryPlane(code: try row.decode(Int64.self, forColumn: "receivedVia"))
         )
     }
 }

@@ -49,19 +49,23 @@ extension MeshEngine {
     /// A presence key (11) applies at every origin, inside the unit, filed under the era the open committed (`under`,
     /// ``applyPresenceKey(_:from:under:)``): its verdict goes by the sender's own generations and the root's tag, never a
     /// stamp of ours, so one opened again changes nothing. A refusal never abandons the open, and the chain still advances.
+    ///
+    /// `route` is where it came from: its `origin`, and its plane (``RatchetInbound/Route/plane``), which the row records
+    /// and every tick it flips, a sealed receipt's or the inline acks of the DM that carried them.
     func arrival(
-        of content: MessageContent, _ envelope: RelayEnvelope, from sender: NodeId, origin: RatchetInbound.Origin,
-        under: OpenedUnder
+        of content: MessageContent, _ envelope: RelayEnvelope, from sender: NodeId, route: RatchetInbound.Route, under: OpenedUnder
     ) -> RatchetArrival {
+        let (origin, plane) = (route.origin, route.plane)
         var arrival = RatchetArrival()
         guard let ctl = content.ctl else {
-            arrival.message = storeDelivered(envelope, Self.delivered(content), sender: sender, recipient: nodeId)
-            arrival.delivered = applySealedReceipts(RatchetInbound.acknowledged(ack: nil, acks: content.acks), from: sender)
+            arrival.message = storeDelivered(envelope, Self.delivered(content), sender: sender, recipient: nodeId, plane: plane)
+            arrival.delivered = applySealedReceipts(RatchetInbound.acknowledged(ack: nil, acks: content.acks), from: sender, via: plane)
             return arrival
         }
         switch ctl {
         case MessageContent.Control.receipt:
-            arrival.delivered = applySealedReceipts(RatchetInbound.acknowledged(ack: content.ack, acks: content.acks), from: sender)
+            arrival.delivered = applySealedReceipts(
+                RatchetInbound.acknowledged(ack: content.ack, acks: content.acks), from: sender, via: plane)
         case MessageContent.Control.reaction where origin == .firstVerdict:
             (arrival.reacted, arrival.refusedReaction) = applySealedReaction(content.rp, from: sender, sentAt: envelope.sentAt)
         case MessageContent.Control.profile where origin == .firstVerdict:
@@ -89,7 +93,7 @@ extension MeshEngine {
 
     /// The work an opened frame left, once its unit has committed: the ticks it flipped and the reaction it applied are
     /// announced, a refused reaction counted, a moved profile's photo fetched or let go, a message delivered as
-    /// ``deliverChat(_:_:sender:recipient:via:)``'s second half delivers one, its acknowledgement included, a reset's
+    /// ``deliverChat(_:_:sender:recipient:route:)``'s second half delivers one, its acknowledgement included, a reset's
     /// first verdict answered with our unacked DMs sealed again and our group seeds sent again (`handleCtlDm`'s follow-up,
     /// `InboundPipeline.kt:1316-1324`), a key request answered (`:1339-1341`), and a seed worth acknowledging acknowledged,
     /// then the sender's frames in that group our custody holds opened again (`:1327-1332`). The group facade's floor moved
@@ -132,9 +136,10 @@ extension MeshEngine {
     /// Sealed receipts, inside the unit (`applySealedReceipt`, `InboundPipeline.kt:1669-1679`): each id flips our tick
     /// only under the forged-ack guard (``isOurs(_:acknowledgedBy:)``), and the ids whose tick moved are answered. A sealed
     /// receipt purges nothing, here or anywhere: a carrier cannot read it, so the delivered DM leaves every custody, ours
-    /// included, on its TTL (ADR 2026-09.p6nb, amended).
-    private func applySealedReceipts(_ ids: [String], from sender: NodeId) -> [String] {
-        ids.filter { isOurs($0, acknowledgedBy: sender.string) && stores.messages.markDelivered($0) }
+    /// included, on its TTL (ADR 2026-09.p6nb, amended). A tick that flips records `plane`, the one the frame that carried
+    /// the receipt came by; one already flipped keeps the plane of the receipt that flipped it (`MessageDao.kt:190-207`).
+    private func applySealedReceipts(_ ids: [String], from sender: NodeId, via plane: DeliveryPlane) -> [String] {
+        ids.filter { isOurs($0, acknowledgedBy: sender.string) && stores.messages.markDelivered($0, via: plane) }
     }
 
     /// A sealed reaction in DM form, inside the unit (`applySealedReaction`, `InboundPipeline.kt:1689-1701`): applied last

@@ -531,3 +531,22 @@ subscribed for up to 48 h, so counting its tail would make evidence of nothing. 
 own, ADR 2026-11.73y4. Its first two phases, the root on the wire, the scope's crypto and the root's store and policy,
 are in, unwired; adoption and gossip, the mint and the plane's group half follow once the maintainer decides who mints,
 which groups earn a scope, and whether a store build sends `gr`.
+
+**Amended 2026-11-28 (G4, the "via Internet" mark; knit-next ADR 2026-10.e42d):** the DM phases' "no schema change" no
+longer holds. Migration `v30-message-received-via` adds `messages.receivedVia`, one `INTEGER NOT NULL DEFAULT 0` column
+in Android's frozen codes (`DeliveryPlane.kt`): 0 unknown, 1 nearby, 2 Internet, 3 Bluetooth, 4 Wi-Fi Aware, 5 LoRa,
+6 direct link. It holds the code alone, never a relay's URL, a scope or a relay handle. Old rows read 0 and are never
+backfilled. The plane is the first evidence's last hop. An inbound row takes the plane its first copy crossed
+(`insertIfAbsent` is exists-gated). Our own takes the plane of the receipt that flips its tick, in one statement gated on
+`delivered = 0`, and `save` never rewinds it. One map, `Route.plane`, decides every call site: a spool's copy is
+Internet, a link's Bluetooth (the port's only radio, as e42d names radios), and every replay from our own custody
+Unknown. The custody replays are the start's replay, the floored reset's backlog and the group custody replays. Kotlin's
+replays record nearby; the port records Unknown on purpose, so a later port of Kotlin's attachment-defer policy reads no
+false radio evidence. The route itself travels down to the store calls, so no call site names a plane.
+
+The app says "Arrived over the Internet" on someone else's message whose copy came by a relay, and "Delivered over the
+Internet" on ours once its receipt did, with a globe ahead of the tick and the words in VoiceOver. Both describe the last
+hop only: no globe is no proof a relay was not involved, and nothing says "delivered nearby". The plane enters no log line
+and no notification. The debug bridge's `messages` and `message` lines carry it as `via`. No message-info view is ported.
+`DeliveryPlaneEngineTests`, `DeliveryPlaneTests`, `SchemaTests+V30`, `MeshControlPlaneTests` and `DeliveryPlaneMarkTests`
+hold it.

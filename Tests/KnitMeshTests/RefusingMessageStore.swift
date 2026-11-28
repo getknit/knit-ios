@@ -110,7 +110,7 @@ final class RefusingMessageStore: MessageStore {
         refuse()
     }
 
-    func markDelivered(_ id: String) -> Bool { held.markDelivered(id) }
+    func markDelivered(_ id: String, via plane: DeliveryPlane) -> Bool { held.markDelivered(id, via: plane) }
     func pendingKey(to recipient: NodeId) -> [MessageRecord] { held.pendingKey(to: recipient) }
     func pendingKey(in conversationId: String) -> [MessageRecord] { held.pendingKey(in: conversationId) }
     func clearPendingKey(_ id: String) { held.clearPendingKey(id) }

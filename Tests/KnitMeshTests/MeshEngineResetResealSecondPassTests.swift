@@ -49,7 +49,7 @@ import Testing
         #expect(ids.map { seals(iphone, $0) } == [2, 2, 2], "nothing before the window has passed")
 
         // Since the reset: one acked, and a new DM sent under the fresh session.
-        #expect(iphone.stores.messages.markDelivered(acked))
+        #expect(iphone.stores.messages.markDelivered(acked, via: .unknown))
         let afterReset = try #require(iphone.engine.sendDirectMessage("after the reset", to: alice.nodeId)).id
         tick(iphone, after: 1)
         #expect(seals(iphone, acked) == 2, "the acked one is left alone")
@@ -98,8 +98,8 @@ import Testing
         #expect(replaced.dueAt == firstDue + 60_000 && replaced.ids == [ExactKey(first), ExactKey(second)])
         #expect([seals(iphone, first), seals(iphone, second)] == [3, 2])
 
-        _ = iphone.stores.messages.markDelivered(first)
-        _ = iphone.stores.messages.markDelivered(second)
+        _ = iphone.stores.messages.markDelivered(first, via: .unknown)
+        _ = iphone.stores.messages.markDelivered(second, via: .unknown)
         iphone.engine.resealRecentDirectMessages(to: alice.nodeId)
         #expect(iphone.engine.resetReseal.pending[alice.nodeId] == replaced, "nothing unacked records nothing")
 

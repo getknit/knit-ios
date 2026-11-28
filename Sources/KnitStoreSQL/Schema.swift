@@ -46,6 +46,7 @@ internal enum Schema {
         ("v27-peer-last-seen", v27PeerLastSeen),
         ("v28-group-photo-shown", v28GroupPhotoShown),
         ("v29-group-roots", v29GroupRoots),
+        ("v30-message-received-via", v30MessageReceivedVia),
     ]
 
     /// Schema v1: custody, peers, messages, accepted conversations and our own profile.

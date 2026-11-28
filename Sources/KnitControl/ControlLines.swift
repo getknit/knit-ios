@@ -47,6 +47,9 @@ internal enum ControlLines {
             "kind": .int(Int64(record.kind.rawValue)),
             "attachmentHash": .text(record.attachment?.hash.string),
             "attachmentMime": .text(record.attachment?.mime),
+            // The `DeliveryPlane` code its first evidence came by (knit-next ADR 2026-10.e42d): the first copy stored of
+            // someone else's message, the receipt that flipped our tick. A code, never a relay or a scope.
+            "via": .int(record.receivedVia.rawValue),
         ]
         // The people it mentions, as it came or went (ADR 2026-10.nbhj), as Android's bridge reports them since A8.
         if !record.mentions.isEmpty {

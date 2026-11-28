@@ -65,7 +65,7 @@ import Testing
     func everyWriteKeepsTheVerdict(kind: RepositoryKind) throws {
         let store = try kind.make().messages
         store.save(message("m", .flagged))
-        store.markDelivered("m")
+        store.markDelivered("m", via: .unknown)
         store.clearPendingKey("m")
         #expect(!store.insertIfAbsent(message("m", .waiting)), "a re-served frame changes nothing")
         #expect(store.message("m")?.moderation == .flagged)

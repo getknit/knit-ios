@@ -66,7 +66,7 @@ import Testing
         ours.pendingKey = true
         store.save(ours)
         store.clearPendingKey("ours")
-        store.markDelivered("ours")
+        store.markDelivered("ours", via: .unknown)
         store.setModeration("ours", to: .flagged)
         #expect(store.message("ours")?.mentions == ann)
         #expect(!store.insertIfAbsent(message("ours", body: "hi @Bo", mentioning: [MessageMention(nodeId: bob.string, name: "Bo")])))

@@ -16,6 +16,9 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
     public var authorLabel: String?
     /// How far it got, when it is ours.
     public var status: DeliveryStatus?
+    /// Whether someone else's message reached this phone over an Internet relay (`receivedVia` Internet; ADR
+    /// 2026-11.adrq, G4): the copy's last hop alone. Always `false` on our own, whose plane is the receipt's.
+    public var arrivedOverInternet = false
     /// A status line's words, which the thread shows in place of a bubble; `nil` for a message.
     public var notice: String?
     /// The author's face, beside someone else's message in the room or a group; `nil` in a DM, for our own messages,

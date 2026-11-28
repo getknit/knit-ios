@@ -319,8 +319,8 @@ import Testing
 
     @Test func everyStatusHasItsWords() {
         #expect(
-            [DeliveryStatus.waitingForKey, .sent, .delivered].map(\.label) == [
-                Copy.Delivery.waitingForKey, Copy.Delivery.sent, Copy.Delivery.delivered,
+            [DeliveryStatus.waitingForKey, .sent, .delivered, .deliveredOverInternet].map(\.label) == [
+                Copy.Delivery.waitingForKey, Copy.Delivery.sent, Copy.Delivery.delivered, Copy.Delivery.deliveredOverInternet,
             ])
     }
 }
