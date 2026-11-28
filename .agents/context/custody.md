@@ -207,7 +207,12 @@ publish it honestly.
 ## Receipts and ticks
 
 - **Our DM receipt:** type `receipt`, `sentAt = now`, no `recipientId`, `relay = true`, custodied. It is sent
-  on every delivery, repeats included. With the ratchet's switch on, toward an author whose pinned profile carries
+  on a first delivery, and on a repeat only as the 8hn6 ledger allows (ADR 2026-10.2ehy). A repeat's receipt is sealed
+  as an answer alone (knit-next `927eeba98`'s `sealAnswer`, ADR 2026-10.5sk9's P9 amendment): during our own
+  unanswered reset, or with no session, it is declined, sends no frame, sealed or cleartext, and is held in memory (at
+  most 64 ids per author, 4,096 in all), then flushed as ticks of at most twelve ids once an open from that author
+  commits while the scopes' generation moved, and at every heal. Meanwhile the DM stays in every custody to its TTL, as
+  under a sealed receipt. With the ratchet's switch on, toward an author whose pinned profile carries
   `CAP_RATCHET` and a bundle, it is instead a sealed `CTL_RECEIPT` chat to the author, flooded and custodied for its
   day like any DM, carrying up to eleven of that author's room ticks; it purges nothing, ours included. A seal the
   facade cannot make sends the cleartext one in its place, and a store that fails sends neither, as Kotlin's throw

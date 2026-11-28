@@ -40,10 +40,75 @@ extension RatchetSessions {
         confirmedOnly: Bool = false
     ) -> Answer<Sealing> {
         let request = SealRequest(plaintext: plaintext, aad: aad, prekey: prekey, now: now, v3: v3)
+        return seal(request, to: peer, gate: confirmedOnly ? .confirmedOnly : .any)
+    }
+
+    /// Seals a ctl that answers the peer, a ✓✓ for a DM we already hold, only under a session the peer already holds: one we
+    /// hold as responder, or ours once it was answered (`sealAnswer`, knit-next `RatchetSessions.kt:413-437` at `989abec66`,
+    /// its `927eeba98`). Decided here, inside the seal's own unit, never by a caller's read before it. With no session it
+    /// starts none, whatever `prekey` says, and under our own unanswered init it answers ``Sealing/declined`` with nothing
+    /// changed (``declinesOwnInit(_:ridesOwnFirstContact:)``), which its caller holds and never sends in another form.
+    /// Under a session it may seal, a seal that still fails answers ``Sealing/unavailable`` or ``Sealing/refusedKey``, as
+    /// ``sealDm(to:prekey:plaintext:aad:now:v3:confirmedOnly:)`` does (`CannotSeal`).
+    ///
+    /// `ridesOwnFirstContact` is the exists-gate's re-ack alone: it may ride our own first-contact init, which carries an
+    /// init the peer already has in custody and starts no race (ADR 2026-10.8hn6's rule 5), never our reset.
+    public func sealAnswer(
+        to peer: PublicKeyBundle,
+        prekey: PeerPrekey?,
+        plaintext: [UInt8],
+        aad: [UInt8],
+        now: Int64,
+        v3: Bool = false,
+        ridesOwnFirstContact: Bool = false
+    ) -> Answer<Sealing> {
+        let request = SealRequest(plaintext: plaintext, aad: aad, prekey: prekey, now: now, v3: v3)
+        return seal(request, to: peer, gate: .answer(ridesOwnFirstContact: ridesOwnFirstContact))
+    }
+
+    /// Whether an answer's seal declines under `held`, a session we hold: only while our own init is unanswered, and with
+    /// `ridesOwnFirstContact` only while that init is a reset's, re-rooted, marked or an after-wipe one, its stamp set
+    /// (`declinesOwnInit`, knit-next `RatchetSessions.kt:438-451` at `989abec66`). A plain first seal's init leaves
+    /// `lastResetSentAt` 0, and so does a race-kept winner's: nothing on the row tells the two apart, and declining both
+    /// would turn rule 5 off again.
+    static func declinesOwnInit(_ held: RatchetEngine.SessionState, ridesOwnFirstContact: Bool) -> Bool {
+        held.weAreInitiator && !held.confirmed && (!ridesOwnFirstContact || held.lastResetSentAt > 0)
+    }
+
+    /// What a DM seal may ride: anything, a session `sealDm` would start included; a confirmed session alone (a ctl 11's);
+    /// or a session the peer holds (an answer's).
+    enum SealGate: Equatable {
+        case any
+        case confirmedOnly
+        case answer(ridesOwnFirstContact: Bool)
+    }
+
+    /// What `gate` answers, with nothing changed, under the session `held`, or `nil` when the seal may go on: a confirmed-only
+    /// seal finds no confirmed session (``Sealing/unavailable``), or an answer's no session the peer holds
+    /// (``Sealing/declined``).
+    static func refusal(by gate: SealGate, held: RatchetEngine.SessionState?) -> Sealing? {
+        switch gate {
+        case .any:
+            return nil
+        case .confirmedOnly:
+            return held?.confirmed == true ? nil : .unavailable
+        case .answer(let rides):
+            guard let held, !declinesOwnInit(held, ridesOwnFirstContact: rides) else {
+                return .declined
+            }
+            return nil
+        }
+    }
+
+    /// ``sealDm(to:prekey:plaintext:aad:now:v3:confirmedOnly:)`` and ``sealAnswer(to:prekey:plaintext:aad:now:v3:ridesOwnFirstContact:)``,
+    /// gated by `gate` on the session the unit reads.
+    private func seal(_ request: SealRequest, to peer: PublicKeyBundle, gate: SealGate) -> Answer<Sealing> {
+        let (prekey, now) = (request.prekey, request.now)
         var unsealed = Sealing.unavailable
         let unit = transactor.atomically { () -> Sealing? in
             let held = store.session(peer.nodeId).map(RatchetRecords.session)
-            if confirmedOnly, held?.confirmed != true {
+            if let refusal = Self.refusal(by: gate, held: held) {
+                unsealed = refusal
                 return nil
             }
             do {
@@ -60,7 +125,7 @@ extension RatchetSessions {
                 else {
                     return nil
                 }
-                let version = v3 ? EncEnvelope.Version.compactRatchet : EncEnvelope.Version.ratchet
+                let version = request.v3 ? EncEnvelope.Version.compactRatchet : EncEnvelope.Version.ratchet
                 // The tag of the root this seal committed under, out of its own result (ADR 2026-10.8hn6).
                 return .sealed(
                     Self.envelope(sealed, version: version, flags: sealed.header.flags), rootTag: RatchetCrypto.rootTag(sealed.session.root)
@@ -210,8 +275,8 @@ extension RatchetSessions {
     /// alone: we initiated, nobody has answered, so the init still rides, the init was minted by a reset's re-root
     /// (`lastResetSentAt == establishedAt`: `initiate` stamps the one and the re-root the other with the same `now`, a plain
     /// first seal leaves the reset stamp 0, and a mark stamps it past the init), and the re-root kept a root to drain. A reset
-    /// from no session has no `prevRoot` and is not one. The re-root's slot rule reads it today; the spool scopes of such a
-    /// reset (j67x's rule 1) are deferred (ADR 2026-11.adrq), and will read it too.
+    /// from no session has no `prevRoot` and is not one. The re-root's slot rule reads it, and so do the spool scopes of such
+    /// a reset (j67x's rule 1, ``exports(_:)`` and ``dmScopes(now:)``).
     static func pendingResetInit(_ session: RatchetEngine.SessionState) -> [UInt8]? {
         guard session.weAreInitiator, !session.confirmed, session.prevRoot != nil, session.lastResetSentAt > 0,
             session.lastResetSentAt == session.establishedAt

@@ -32,7 +32,9 @@ import Testing
             return
         }
         lab.pump()
-        #expect(lab.scopes(0).isEmpty, "alice's own reset took the pair's scopes out of her table in its turn")
+        #expect(
+            lab.scopes(0).contains { $0.retiring && $0.id == old.id } && lab.scopes(0).count == 2,
+            "alice's own reset moved the pair to the reset's two scopes in its turn (j67x's rule 1)")
         let resetId = try #require(lab[0].stores.custody.liveIds(now: lab[0].clock.wallMilliseconds()).first { !before.contains($0) })
         var injector = RawMember(lab.spool, scope: old.id)
         for id in [resetId, oldEra] {
@@ -76,11 +78,13 @@ import Testing
             return
         }
         lab.pump()
-        #expect(lab.scopes(1).isEmpty, "the peer's scopes left our table in the reset's turn")
+        // Phase P9a's state, which P9b rewrites as knit-next's case 1: the pair is on the reset's two scopes in the reset's
+        // turn (j67x's rule 1), and the retiring one is pulled, never refilled, until the plane reads the reset's init.
+        #expect(
+            lab.scopes(1).contains { $0.retiring && $0.id == old.id } && lab.scopes(1).count == 2,
+            "the pair moved to the reset's two scopes in the reset's turn")
         lab.run(6)
         #expect(lab.spool.liveIds(old.id) == held, "nothing reached the old scope")
-        let pushes = lab.sent[1].count { if case .push = $0 { true } else { false } }
-        #expect(pushes == 0, "nothing pushed under either scope")
         lab.radio.link(0, 1)
         lab.radio.unlink(0, 1)
         lab.run(2)

@@ -23,6 +23,14 @@ final class RefusingRatchetWrites: RatchetStore {
         set { refusing.withLock { $0 = newValue } }
     }
 
+    /// Whether a seal's write alone is refused now (``commitSend(_:newLocalEpoch:)``), while an open's still lands: a store
+    /// that fails what we send and not what we receive.
+    var refusesSends: Bool {
+        get { refusingSends.withLock { $0 } }
+        set { refusingSends.withLock { $0 = newValue } }
+    }
+    private let refusingSends = Lock(false)
+
     private func write(_ change: () -> Void) {
         guard refusesWrites else {
             change()
@@ -50,6 +58,10 @@ final class RefusingRatchetWrites: RatchetStore {
     }
 
     func commitSend(_ session: RatchetSessionRecord, newLocalEpoch: RatchetLocalEpochRecord?) {
+        guard !refusesSends else {
+            refuse()
+            return
+        }
         write { held.commitSend(session, newLocalEpoch: newLocalEpoch) }
     }
 

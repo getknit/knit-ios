@@ -161,13 +161,14 @@ extension RatchetSessions {
     }
 
     /// Whether an open moved what ``dmScopes(now:)`` derives from the row: its root, its previous root and that root's
-    /// drain, or its confirmation (ADR 2026-11.adrq, P4a).
+    /// drain, its confirmation, or our own pending reset's init (ADR 2026-11.adrq, P4a; Kotlin's `ScopeView`, knit-next
+    /// `RatchetSessions.kt:80-105` at `989abec66`).
     static func movesScopes(was: RatchetEngine.SessionState?, next: RatchetEngine.SessionState) -> Bool {
         guard let was else {
             return true
         }
         return was.root != next.root || was.confirmed != next.confirmed || was.prevRoot != next.prevRoot
-            || was.prevRootExpiresAt != next.prevRootExpiresAt
+            || was.prevRootExpiresAt != next.prevRootExpiresAt || pendingResetInit(was) != pendingResetInit(next)
     }
 
     /// Whether an open answered our own init: a session we initiated, unconfirmed, now confirmed and still ours, not a race

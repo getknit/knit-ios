@@ -125,8 +125,8 @@ import Testing
             let receipts = try #require(try await rig.send(#"{"cmd":"ratchet"}"#)["receipts"] as? [String: Int])
             #expect(
                 receipts == [
-                    "receiptsSealed": 0, "receiptsSealedFallback": 0, "receiptsReAckSkipped": 0, "receiptsCustodied": 0,
-                    "receiptsRidden": 0,
+                    "receiptsSealed": 0, "receiptsSealedFallback": 0, "receiptsReAckSkipped": 0, "receiptsHeld": 0,
+                    "receiptsHeldNow": 0, "receiptsCustodied": 0, "receiptsRidden": 0,
                 ],
                 "switch \(on)")
         }

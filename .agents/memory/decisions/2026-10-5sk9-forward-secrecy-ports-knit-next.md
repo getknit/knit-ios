@@ -2177,3 +2177,18 @@ minutes. A stale copy of the original between the two re-seal passes no longer d
 on every route, the spool's included, ahead of the floored-reset, era and retired-base gates, and never for the
 unsigned tick. A guarded copy counts toward no reset, and the floored reset's backlog arms no guard. The commit and the
 exists-gate's true answer settle it. `RatchetResealReachTests+Guard` holds it.
+
+**Amended 2026-11-28, phase P9 of ADR 2026-11.adrq (the reset unit; knit-next ADR 2026-10.j67x rule 1, `927eeba98`):** P9a's
+"Rule 1 stays out" no longer holds. `RatchetSessions.exports` takes a confirmed session or our own pending reset
+(`pendingResetInit`), so `dmScopes(now:)` exports the reset's new root live and the replaced one retiring, both carrying the
+reset's init, and a pending reset whose drain has closed exports nothing; `movesScopes` compares `pendingResetInit` too. The
+exists-gate's re-ack is sealed as an answer alone (`sealAnswer`, `declinesOwnInit`: `weAreInitiator && !confirmed && (!rides ||
+lastResetSentAt > 0)`): a first-contact init (stamp 0) still rides, as ADR 2026-10.8hn6's rule 5 needs, while our own reset, a
+mark or an after-wipe declines, and with no session it declines and starts none. A declined ✓✓ is never sent in the clear: it
+is held in memory (`HeldTicks`, Kotlin's `heldTicks`, 64 ids per author; this port also caps 4,096 in all) and flushed as
+ticks of at most twelve ids (`flushHeldTicks`) once an open commits while the scopes' generation moved, and at every heal,
+each id filed in the re-ack ledger under the root its tick committed under; a flush the author cannot read sends the
+cleartext receipt as Kotlin's `CANNOT_SEAL` does. A first delivery's receipt still seals through `sealDm`, as Kotlin's off-LoRa
+path does. The hold is lost on a restart, as Kotlin's is. `receiptsHeld` counts the holds, and `receiptsHeldNow`, this port's own gauge,
+reads the hold's size; both are in the control surface's `ratchet` reply. `RatchetSessionsScopesTests+Reset`,
+`RatchetSessionsAnswerSealTests` and `MeshEngineReAckTests+Hold` hold it.

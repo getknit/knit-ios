@@ -69,7 +69,8 @@ extension MeshEngine {
         case .sealed(let sealed):
             originateSealed(sealed)
             return sealed.frame.envelope.id
-        case .unreadable, .unsealable:
+        case .unreadable, .unsealable, .declined:
+            // Machinery is never asked as an answer, so it never declines.
             log.log(.info, "mesh no \(what) to \(peer): nothing to seal it with")
         case .failed, .joined:
             // Nothing opens a unit around these calls, so a joined seal cannot happen here.

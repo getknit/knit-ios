@@ -73,6 +73,11 @@ internal enum RatchetOutbound {
     /// Android's, so both platforms put the same ticks on the same receipt.
     static let maxReceiptRiders = 11
 
+    /// The most held ✓✓ ids one flushed tick carries (`DmAckCoalescer.MAX_LORA_TICK_ACKS`, knit-next `DmAckCoalescer.kt:399`
+    /// at `989abec66`, the chunk `flushHeldTicks` seals, `MeshManager.kt:4426`): Android's bound, so both platforms cut a
+    /// hold the same way.
+    static let maxHeldTickAcks = 12
+
     /// The most room ticks one of our DMs carries inline (`MAX_INLINE_ACKS`, `MeshManager.kt:123`).
     static let maxInlineAcks = 4
     /// What one inline ack costs inside a DM's ciphertext: a 22-character frame id and its CBOR header (`INLINE_ACK_BYTES`,

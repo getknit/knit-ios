@@ -180,7 +180,9 @@ struct ForeignSession {
             lab.radio.release(from: 1, to: 0)
         }
         lab.pump()
-        #expect(lab.scopes(1).isEmpty, "an unanswered reset exports no scope")
+        // Our unanswered reset over a confirmed session keeps the replaced root's scope, retiring, beside its own (knit-next
+        // ADR 2026-10.j67x's rule 1, phase P9a).
+        #expect(lab.scopes(1).count == 2 && lab.scopes(1).contains(where: \.retiring), "an unanswered reset exports both scopes")
         let due = try #require(aliceNode.engine.resetReseal.pending[Self.bob.nodeId]?.dueAt, "Alice adopted it and owes a second pass")
         timing.beforeConfirm?()
         let kept = Self.releaseHoldingBack(ids[2], dropping: originals, on: lab)

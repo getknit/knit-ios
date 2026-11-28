@@ -54,10 +54,7 @@ extension MeshEngine {
             return
         }
         let now = clock.wallMilliseconds()
-        // The peer's root generation before the open: a root change committed after it can only make a floored reset's hold
-        // stale, never let one outlive its era (`InboundPipeline.kt:1809`, `:2818-2820` at `f018bc8ce`).
-        let generation = ratchet.rootGeneration(of: sender)
-        let open = DirectOpen(envelope: envelope, header: frame.header, sender: sender, route: route, now: now, generation: generation)
+        let open = DirectOpen(envelope: envelope, header: frame.header, sender: sender, route: route, now: now, before: ratchet)
         var decided = DirectArrival.refused(.cannotOpen)
         // The inits of the peer's that a session of ours anchored, kept in the identity's item across a reinstall (ADR
         // 2026-10.wcex), and the one this open anchors, if it does.
@@ -134,6 +131,13 @@ extension MeshEngine {
         }
         // A root this commit moved to, or our init it answered, owes our presence keys a pass (ADR 2026-11.prsp).
         notePresenceRootMoved(sender)
+        // And the ✓✓ an answer's seal declined are sealed now, under the session this commit moved to (Kotlin's
+        // `rootChanges` collector, `MeshManager.kt:1670-1671` at knit-next `989abec66`, which flushes them first). The
+        // generation is any peer's, so it may move for another's settlement between the read and here: a flush it wakes
+        // early declines again, with nothing changed.
+        if ratchet.generation != open.scopes {
+            flushHeldTicks(for: sender)
+        }
     }
 
     /// An open its body abandoned: a seed waits for its roster, or the frame drops for the reason decided.
@@ -349,8 +353,27 @@ internal struct DirectOpen {
     let sender: NodeId
     let route: RatchetInbound.Route
     let now: Int64
-    /// The peer's root generation read before the open (``RatchetSessions/rootGeneration(of:)``).
+    /// The peer's root generation read before the open (``RatchetSessions/rootGeneration(of:)``): a root change committed
+    /// after it can only make a floored reset's hold stale, never let one outlive its era (`InboundPipeline.kt:1809`,
+    /// `:2818-2820` at `f018bc8ce`).
     let generation: Int
+    /// The facade's scope generation read before the open (``RatchetSessions/generation``): when the commit moved it, a
+    /// session's scopes may have moved, its answer among them.
+    let scopes: Int
+
+    /// The open of `envelope` from `sender` along `route` at `now`, with both generations read off `ratchet` before it.
+    init(
+        envelope: RelayEnvelope, header: RatchetHeader, sender: NodeId, route: RatchetInbound.Route, now: Int64,
+        before ratchet: RatchetSessions
+    ) {
+        self.envelope = envelope
+        self.header = header
+        self.sender = sender
+        self.route = route
+        self.now = now
+        generation = ratchet.rootGeneration(of: sender)
+        scopes = ratchet.generation
+    }
 }
 
 /// What a DM ratchet frame opened to inside its open's unit: its plaintext read, or `nil` when it will not decode or is newer

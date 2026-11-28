@@ -25,14 +25,17 @@ extension MeshEngine {
     /// originated one taken into our custody, all inside it (`sealDeliveryTickEnvelope`, `MeshManager.kt:1868-1905`;
     /// `sendCtlDm`, `:2922-2949`). A signature that fails abandons the unit.
     ///
-    /// A frame asked ``ControlFrame/confirmedOnly`` is sealed only under a confirmed session
-    /// (``RatchetSessions/sealDm(to:prekey:plaintext:aad:now:v3:confirmedOnly:)``). Every seal carries the tag of the root it
-    /// committed under, out of the seal's own result (``SealedControl/rootTag``; `sealDmTagged`, `RatchetSessions.kt:367-379`
-    /// at knit-next `cad69c77b`).
+    /// A frame asked ``ControlFrame/Gate/confirmedOnly`` is sealed only under a confirmed session
+    /// (``RatchetSessions/sealDm(to:prekey:plaintext:aad:now:v3:confirmedOnly:)``), and one asked ``ControlFrame/Gate/answer(ridesOwnFirstContact:)``
+    /// only under a session the peer holds (``RatchetSessions/sealAnswer(to:prekey:plaintext:aad:now:v3:ridesOwnFirstContact:)``),
+    /// which otherwise answers ``ControlSealing/declined``. Every seal carries the tag of the root it committed under, out of
+    /// the seal's own result (``SealedControl/rootTag``; `sealDmTagged`, `RatchetSessions.kt:367-379` at knit-next
+    /// `cad69c77b`).
     func sealControl(
         _ content: MessageContent, to peer: NodeId, in frame: ControlFrame, plan readPlan: () -> RatchetOutbound.ReceiptPlan?
     ) -> ControlSealing {
         var readable = false
+        var declined = false
         let unit = stores.transactor.atomically { () -> SealedControl? in
             guard let plan = readPlan() else {
                 return nil
@@ -44,11 +47,11 @@ extension MeshEngine {
             let now = clock.wallMilliseconds()
             let stamp = frame.sentAt ?? now
             let aad = MessageCrypto.header(id: id, senderId: nodeId.string, sentAt: stamp, thread: peer.string)
-            let sealing = seal(
-                content.sealBytes(v3: plan.readsCryptoV3), under: plan, aad: aad, now: now, confirmedOnly: frame.confirmedOnly)
+            let sealing = seal(content.sealBytes(v3: plan.readsCryptoV3), under: plan, aad: aad, now: now, gate: frame.gate)
             // Joined is the one answer a seal inside our unit gives that may go, once our unit commits. The facade's
-            // `unavailable` and `refusedKey` abandon it, and a store that failed has failed it already.
+            // `unavailable`, `refusedKey` and `declined` abandon it, and a store that failed has failed it already.
             guard case .joined(.sealed(let enc, let rootTag), let settlement) = sealing else {
+                declined = sealing == .settled(.declined)
                 return nil
             }
             let chat = ChatContent(attachmentHash: frame.attachmentHash, enc: enc)
@@ -70,22 +73,34 @@ extension MeshEngine {
         case .failed:
             return .failed
         case .abandoned:
-            return readable ? .unsealable : .unreadable
+            return declined ? .declined : readable ? .unsealable : .unreadable
         }
     }
 
-    /// `bytes` sealed by the facade under `plan`, joined to the caller's unit, at `now`.
+    /// `bytes` sealed by the facade under `plan`, joined to the caller's unit, at `now`, as `gate` allows.
     private func seal(
-        _ bytes: SealBytes, under plan: RatchetOutbound.ReceiptPlan, aad: [UInt8], now: Int64, confirmedOnly: Bool
+        _ bytes: SealBytes, under plan: RatchetOutbound.ReceiptPlan, aad: [UInt8], now: Int64, gate: ControlFrame.Gate
     ) -> RatchetSessions.Answer<RatchetSessions.Sealing> {
-        ratchet.sealDm(
+        let v3 = bytes.scheme == EncEnvelope.Version.compactRatchet
+        guard case .answer(let rides) = gate else {
+            return ratchet.sealDm(
+                to: plan.bundle,
+                prekey: plan.prekey,
+                plaintext: bytes.plaintext,
+                aad: aad,
+                now: now,
+                v3: v3,
+                confirmedOnly: gate == .confirmedOnly
+            )
+        }
+        return ratchet.sealAnswer(
             to: plan.bundle,
             prekey: plan.prekey,
             plaintext: bytes.plaintext,
             aad: aad,
             now: now,
-            v3: bytes.scheme == EncEnvelope.Version.compactRatchet,
-            confirmedOnly: confirmedOnly
+            v3: v3,
+            ridesOwnFirstContact: rides
         )
     }
 
@@ -111,13 +126,31 @@ internal struct ControlFrame {
     let sentAt: Int64?
     /// The hash that rides beside the seal in the clear, or `nil`.
     let attachmentHash: String?
-    /// Whether it is sealed only under a confirmed session, never one our seal would start or our unanswered init or reset
-    /// would carry: a ctl 11's (ADR 2026-11.prsp).
-    var confirmedOnly = false
+    /// What session it may be sealed under (``Gate``).
+    var gate = Gate.any
+
+    /// What session a ctl's seal may ride.
+    enum Gate: Equatable {
+        /// Any, one our seal would start included.
+        case any
+        /// A confirmed session alone, never one our seal would start or our unanswered init or reset would carry: a ctl
+        /// 11's (ADR 2026-11.prsp).
+        case confirmedOnly
+        /// A session the peer holds, never one our seal would start, our unanswered reset, or our unanswered first-contact
+        /// init unless `ridesOwnFirstContact`: a ✓✓ that answers (``RatchetSessions/sealAnswer(to:prekey:plaintext:aad:now:v3:ridesOwnFirstContact:)``).
+        case answer(ridesOwnFirstContact: Bool)
+    }
 
     /// A receipt's or a tick's (phase P5d): dated now, with nothing beside the seal.
     static func receipt(relay: Bool) -> Self {
         Self(relay: relay, sentAt: nil, attachmentHash: nil)
+    }
+
+    /// A ✓✓ sealed as an answer only (`sealAnswer`, knit-next `927eeba98`): originated, dated now, with nothing beside the
+    /// seal. The exists-gate's re-ack rides our own first-contact init (`ridesOwnFirstContact`); a held ✓✓'s flush does not
+    /// (`flushHeldChunk`'s `sealTick`, `MeshManager.kt:3589-3634` at knit-next `989abec66`).
+    static func answer(ridesOwnFirstContact: Bool) -> Self {
+        Self(relay: true, sentAt: nil, attachmentHash: nil, gate: .answer(ridesOwnFirstContact: ridesOwnFirstContact))
     }
 
     /// A reaction's (phase P5e): originated, and dated by its row's `stamp`, which last writer wins compares on both phones.
@@ -127,7 +160,7 @@ internal struct ControlFrame {
 
     /// A ctl 11's (ADR 2026-11.prsp): for the proven live link alone, signed `relay = false` and never carried, dated now,
     /// with nothing beside the seal (`sealPresenceKeys`, `MeshManager.kt:4924-4949` at knit-next `cad69c77b`).
-    static let presenceKeys = Self(relay: false, sentAt: nil, attachmentHash: nil, confirmedOnly: true)
+    static let presenceKeys = Self(relay: false, sentAt: nil, attachmentHash: nil, gate: .confirmedOnly)
 
     /// The group form's machinery (phase P6a2): a seed's ack and a key request, originated and dated now with nothing beside
     /// the seal, as Kotlin's `ackGroupSeed` and `maybeRequestGroupKey` originate theirs (`InboundPipeline.kt:1576-1584`,
@@ -149,6 +182,10 @@ internal enum ControlSealing {
     case unreadable
     /// The facade could not seal toward a peer who could read one, or the signature failed: nothing was written.
     case unsealable
+    /// An answer's seal found no session the peer holds (``RatchetSessions/Sealing/declined``): nothing was written, and
+    /// nothing goes in its place, cleartext or v1. Only a frame asked ``ControlFrame/Gate/answer(ridesOwnFirstContact:)``
+    /// answers it; its caller holds what it owes for the session's answer (``RatchetPresentationState/heldTicks``).
+    case declined
     /// The seal joined a unit its caller opened, and what it wrote stays in that unit: the chain's advance and, for an
     /// originated frame, its custody row. If that unit commits, an originated frame stands in our custody unflooded and
     /// unmarked, and the next custody exchange serves it, so it reaches the peer after all. A live-link tick, never

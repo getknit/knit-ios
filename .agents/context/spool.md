@@ -48,8 +48,8 @@ commons, attachments, TURN, tickets, casts and signals stay out.
   `scopeId = HKDF(pairwiseRoot, "knit/scope/v1/dm/id" ‖ ctx, 32)` and `HKDF(pairwiseRoot, "knit/scope/v1/seal" ‖ ctx,
   64)` split into the seal key and the nonce key. Every HKDF here is SHA-256 with a salt of 32 zero bytes. Confirmed
   sessions only; a live `prevRoot` is a retiring scope. C-3.1-4's exception for our own unanswered reset (knit-next ADR
-  2026-10.j67x) is deferred with the slot and race rules it needs (ADR 2026-11.adrq). The vector for the export is
-  `ratchet-v1.json`'s `exportRoot`.
+  2026-10.j67x rule 1) is taken since P9: the pair exports both scopes carrying the reset's init (`DMScopes.pendingResetInit`),
+  and a pending reset past its drain exports nothing. The vector for the export is `ratchet-v1.json`'s `exportRoot`.
 - **The seal** (§4.3): `pt = sig(64) ‖ signed`; `nonce = HKDF(nonceKey, "knit/scope/v1/nonce" ‖ SHA-256(pt), 12)`;
   `blob = 0x01 ‖ nonce ‖ AES-256-GCM(sealKey, nonce, pt, aad = "knit/scope/v1" ‖ scopeId)`; `blobId = SHA-256(blob)`.
   Deterministic, so two members pushing one frame push one blob. The `WireEnvelope` (ttl, hops, relay) is never sealed.
@@ -150,6 +150,8 @@ The Kotlin suites to port, each with a doc naming the cases left to groups or Kn
 | P7 | device trials over `public-1` ("What P7 showed"); the lab-relay trials still owed | done 2026-11-18, in part |
 | P8a | the reopen guard, knit-next `bfdbad276` (ADR 2026-11.em74): both re-seal limits closed | done 2026-11-28 |
 | P8c | a spool URL's one shape, knit-next `7f12da0f8` (ADR 2026-11.ut8g there; adrq amended here) | done 2026-11-28 |
+| P8d | a cold launch re-bridges none of our own acked DMs: the start re-seeds custody's early-receipt memo (adrq amended; knit/knit-next#372) | done 2026-11-28 |
+| P9a | the reset unit's export (knit-next ADR 2026-10.j67x rule 1): our pending reset's pair carries its init, a re-ack seals as an answer alone and a declined ✓✓ is held (5sk9 and adrq amended) | done 2026-11-28; P9b, the plane's half, next |
 
 ### The connection as P3a left it (2026-11-16)
 

@@ -492,7 +492,7 @@ Kotlin wins.
       check-then-write races (`2c39b2a56`, `4e06a6c41`), cancellation (`05b7c6ba2`) and orphan sweep (`a10394ee3`) have
       no counterpart in the `Mesh` actor.
     - **Nothing to mirror:** direct Internet links (`41e52bab4`, `aac6ee180` to `b26e4ced4`, `14ba47003`, `f8fa57c71`,
-      `555a3ead9`, `2b7f78812`, ADR a5yj; `linkSignal*` only round-trip here), LoRa (`b0e777f87`, `927eeba98` and
+      `555a3ead9`, `2b7f78812`, ADR a5yj; `linkSignal*` only round-trip here), LoRa (`b0e777f87` and
       the board work, `lora-direct-v1.json`, which `sync-vectors.py` does not copy), calls and walkie, translation and
       its models, i18n and emoji, Wear, the spool (`0f8049cb8`, `18ac2f0b8`, `50f0e3a69`), Wi-Fi Aware (`263c771d2`,
       `a79382f1e`), pinned messages (`42e8d6bf0`, `02c699301`), Android's UI, settings, demo, diagnostics, share and
@@ -678,6 +678,11 @@ Kotlin wins.
     shape (`SpoolUrl.isWellFormed` inside `isAcceptable`, knit-next ADR 2026-11.ut8g, `RELAY_INVITE.md` §2), and `host`
     read off the authority as OkHttp ends it. The ticket's `aud` (`hostname`), the card hints and `ScopeConfigPolicy`'s
     URL filter have no counterpart here yet. No wire, vector, capability or schema change. The pin stays.
+  - **Mirrored ahead of the pin, after `f018bc8ce`** (P9, ADR 2026-10.5sk9 and ADR 2026-11.adrq, amended): knit-next
+    ADR 2026-10.j67x's rule 1 (`RatchetSessions.exports` and `exportedRoots`, `ScopeRegistry.dmScopes`), and
+    `927eeba98`'s answer-only re-ack (`sealAnswer`, `declinesOwnInit`), which this file once listed among LoRa's
+    commits: it is not LoRa's alone. The declined ✓✓'s hold is `MeshManager.heldTicks` and `flushHeldTicks`, read at
+    `989abec66`. No wire, vector, capability or schema change. The pin stays.
 - The `.agents/context/` files in this repo (`wire-format.md`, `ble-transport.md`, `crypto.md`,
   `custody.md`) were read at `02051b64`, and what moved was checked again at each pin since, last at `f018bc8ce`.
   Moving the pin means re-reading the files below and updating those four, in the same change, then running

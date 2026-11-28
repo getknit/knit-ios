@@ -175,13 +175,14 @@ import Testing
     /// ADR 2026-10.5sk9's P5d amendment, decided at review). The DM stays in our custody, and our digest lists it, so its
     /// tick waits until a copy reaches us past the router's window: a back-fill once our quotas evict it, or a re-flood of
     /// a copy some node took from another holder before ours crossed to it, through whatever neighbour relays it. Such a
-    /// copy is acknowledged sealed once the store heals, and the tick rides it.
+    /// copy's receipt is an answer (knit-next `927eeba98`), and with no session the failed seal left, it is held for the
+    /// session's answer, never sealed as a fresh init nor sent in the clear, and the room tick stays in its hold.
     @Test(arguments: StoreKind.allCases)
     func aStoreThatFailsMidSealSendsNoReceiptAndGivesTheRiderBack(kind: StoreKind) throws {
         let directory = scratchDirectory("receipt-unit")
         defer { try? FileManager.default.removeItem(at: directory) }
         let (stores, refusing) = try kind.storesRefusingOpens(blobs: directory, failures: ReportedFailures().record)
-        let (fixture, android) = try rig(stores: stores)
+        let (fixture, _) = try rig(stores: stores)
         let posts = try roomTicksWaiting(1, in: fixture)
         let stamp = try #require(fixture.engine.ackSync.riding[alice.nodeId]?.first?.at)
         fixture.clock.advance(1000)
@@ -201,10 +202,11 @@ import Testing
 
         fixture.clock.advance(SeenSetWindow.milliseconds)
         fixture.deliver(frame, from: carol)
-        let content = try #require(fixture.sealedReceipts(to: android).first.flatMap { android.peek($0, from: me) })
-        #expect(content.ack == frameIdOf("v1-full") && content.acks == posts, "a later copy's receipt is sealed, and the tick rides it")
-        #expect(fixture.engine.ackSync.ridingFor(alice.nodeId) == 0)
-        #expect(fixture.engine.receipts == RatchetReceiptCounts(receiptsSealed: 1, receiptsRidden: 1))
+        #expect(fixture.transport.written(.chat).isEmpty && fixture.acknowledged.isEmpty, "a later copy's receipt is held")
+        #expect(stores.ratchet.records(of: alice.nodeId).session == nil, "an answer starts no session")
+        #expect(fixture.engine.presentation.heldTicks.count(for: alice.nodeId) == 1)
+        #expect(fixture.engine.ackSync.riding[alice.nodeId]?.count == posts.count, "the tick still waits for a ride")
+        #expect(fixture.engine.receipts == RatchetReceiptCounts(receiptsHeld: 1, receiptsHeldNow: 1))
     }
 
     /// The author's row read inside the seal's unit, over both store kinds: a read that fails fails the unit, so nothing goes
@@ -226,7 +228,7 @@ import Testing
         fixture.transport.clear()
 
         refusing.failsReads = true
-        #expect(fixture.engine.sendSealedReceipt(for: frameIdOf("v1-twice"), to: alice.nodeId) == .failed)
+        #expect(fixture.engine.sendSealedReceipt(for: frameIdOf("v1-twice"), to: alice.nodeId, answering: false) == .failed)
         fixture.engine.acknowledge(frame.envelope, sender: alice.nodeId)
         refusing.failsReads = false
         #expect(fixture.transport.written.isEmpty, "nothing on the air, sealed or cleartext")
@@ -246,7 +248,7 @@ import Testing
         _ = try roomTicksWaiting(1, in: fixture)
         var attempt: SealedReceiptAttempt?
         let outer = fixture.stores.transactor.atomically { () -> Void? in
-            attempt = fixture.engine.sendSealedReceipt(for: "dm-1", to: alice.nodeId)
+            attempt = fixture.engine.sendSealedReceipt(for: "dm-1", to: alice.nodeId, answering: false)
             return nil
         }
         guard case .abandoned = outer else {
@@ -273,7 +275,7 @@ import Testing
         let seen = fixture.engine.router.seenCount
         var attempt: SealedReceiptAttempt?
         let outer = fixture.stores.transactor.atomically { () -> Void? in
-            attempt = fixture.engine.sendSealedReceipt(for: "dm-1", to: alice.nodeId)
+            attempt = fixture.engine.sendSealedReceipt(for: "dm-1", to: alice.nodeId, answering: false)
             return ()
         }
         guard case .committed = outer else {

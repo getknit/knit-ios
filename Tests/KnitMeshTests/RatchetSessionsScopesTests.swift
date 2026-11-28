@@ -5,25 +5,23 @@ import Testing
 @testable import KnitCrypto
 @testable import KnitMesh
 
-/// The DM half of knit-next's `RatchetSessionsExportTest` (`mesh/crypto/ratchet/`, at `0832b8462`; ADR 2026-11.adrq),
-/// over two real session facades: which sessions hand the spool a scope, that both sides of a pair derive the same live
-/// and retiring scopes, when the retiring one ends, and that a store that cannot answer hands out `nil`, never an empty
-/// table.
+/// The DM half of knit-next's `RatchetSessionsExportTest` (`mesh/crypto/ratchet/`, at `989abec66`; ADR 2026-11.adrq),
+/// over two real session facades: which sessions hand the spool a scope, our own unanswered reset over a root it replaced
+/// among them (knit-next ADR 2026-10.j67x's rule 1, spec C-3.1-4), that both sides of a pair derive the same live and
+/// retiring scopes, when the retiring one ends, that the generation the plane reads moves with every write that starts,
+/// moves or ends a pending reset, and that a store that cannot answer hands out `nil`, never an empty table.
 ///
-/// Left out: `rootChanges`, which is not ported, and every case of our own unanswered reset that Kotlin exports
-/// (`ourResetOverAConfirmedSessionExports…`, `aResetRaceEnds…`, `aSecondResetOverOurUnansweredOne…`,
-/// `theReplacedErasOwnInit…`, `theReplacedErasInitSealedSinceOurReset…`, `thePendingResetRuleReadsTheRowAlone`): that
-/// exception, knit-next ADR 2026-10.j67x's rule 1, is deferred, so such a reset exports nothing here, as
-/// ``ourOwnUnansweredResetExportsNothingUntilItIsAnswered()`` pins. The slot and race rules it stands on, rules 2 and 3,
-/// are ported, and their cases are in `RatchetSessionsResetTests` and `RatchetEngineTests+Resets`. Also left out: the
-/// restore's `ownPendingResets` cases, and the scope config's confirmed-only seal (ctl 7 is never sent).
+/// Kotlin's `rootChanges` counts stand as ``RatchetSessions/generation`` here, which may also move where Kotlin's view does
+/// not (a reset from no session): the plane only reads the table again. Left out: the restore's `ownPendingResets` cases
+/// (no backups here), `theReplacedErasOwnInit…` and `theReplacedErasInitSealedSinceOurReset…`, which are rule 2's and in
+/// `RatchetSessionsResetTests`, and the scope config's confirmed-only seal (ctl 7 is never sent).
 @Suite struct RatchetSessionsScopesTests {
     static let t0: Int64 = 100_000_000
     static let t1 = t0 + 600_000
     static let drain = RatchetEngine.previousRootMilliseconds
 
     /// A session both sides confirmed at `t0`, the first side the initiator.
-    private func established() throws -> (RatchetSessionSide, RatchetSessionSide) {
+    func established() throws -> (RatchetSessionSide, RatchetSessionSide) {
         let (alice, bob) = try RatchetSessionSide.pair()
         #expect(plaintext(try bob.open(alice.seal("hello", now: Self.t0), now: Self.t0)) != nil)
         #expect(plaintext(try alice.open(bob.seal("hello back", now: Self.t0 + 1), now: Self.t0 + 1)) != nil)
@@ -31,11 +29,11 @@ import Testing
     }
 
     /// The scope `root` derives for the pair, independently of the facade.
-    private func scope(_ root: [UInt8], _ one: NodeId, _ other: NodeId) -> ScopeKeys {
+    func scope(_ root: [UInt8], _ one: NodeId, _ other: NodeId) -> ScopeKeys {
         ScopeCrypto.dmScope(pairwiseRoot: RatchetCrypto.exportRoot(root), one, other)
     }
 
-    private func only(
+    func only(
         _ scopes: [RatchetSessions.DMScopes]?,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> RatchetSessions.DMScopes {
@@ -44,7 +42,7 @@ import Testing
         return try #require(all.first, sourceLocation: sourceLocation)
     }
 
-    private func same(_ one: ScopeKeys, _ other: ScopeKeys) -> Bool {
+    func same(_ one: ScopeKeys, _ other: ScopeKeys) -> Bool {
         one.id == other.id && one.sealKey == other.sealKey && one.nonceKey == other.nonceKey
     }
 
@@ -81,31 +79,6 @@ import Testing
         alice.wipe()
         #expect(try sealedReset(alice.reset(now: Self.t1)).reRooted)
         #expect(alice.sessions.dmScopes(now: Self.t1)?.isEmpty == true)
-    }
-
-    /// Kotlin exports our own reset over a confirmed session while it waits (knit-next ADR 2026-10.j67x's rule 1); this
-    /// port defers rule 1 (ADR 2026-11.adrq), so the scope goes until the peer answers. The peer,
-    /// which adopts the reset, holds the new root as live and the replaced one as retiring, and once its answer opens here
-    /// both sides hold the same two.
-    @Test func ourOwnUnansweredResetExportsNothingUntilItIsAnswered() throws {
-        let (alice, bob) = try established()
-        let before = try #require(alice.session).root
-        let seal = try sealedReset(alice.reset(now: Self.t1))
-        #expect(seal.reRooted)
-        #expect(try #require(alice.session).confirmed == false)
-        #expect(alice.sessions.dmScopes(now: Self.t1)?.isEmpty == true, "our reset, unanswered")
-
-        #expect(plaintext(try bob.open(seal.envelope, now: Self.t1 + 1)) != nil)
-        let theirs = try only(bob.sessions.dmScopes(now: Self.t1 + 1))
-        let after = try #require(bob.session).root
-        #expect(after != before)
-        #expect(same(theirs.live, scope(after, alice.nodeId, bob.nodeId)))
-        #expect(same(try #require(theirs.retiring), scope(before, alice.nodeId, bob.nodeId)), "the replaced root drains")
-
-        #expect(plaintext(try alice.open(bob.seal("answer", now: Self.t1 + 2), now: Self.t1 + 2)) != nil)
-        let ours = try only(alice.sessions.dmScopes(now: Self.t1 + 2))
-        #expect(same(ours.live, theirs.live))
-        #expect(same(try #require(ours.retiring), try #require(theirs.retiring)))
     }
 
     /// The retiring scope lasts exactly while `prevRoot` opens frames: up to `prevRootExpiresAt` on our own clock, and
@@ -147,9 +120,10 @@ import Testing
         #expect(inside.map { $0 == nil } == true, "inside a caller's unit it answers nil")
     }
 
-    /// The rule alone, over rows: a confirmed session exports whatever its role, and an unconfirmed one never, our own
-    /// reset included.
-    @Test func theExportRuleIsConfirmedAlone() {
+    /// The rule alone, over rows: a confirmed session exports whatever its role, an unconfirmed one only while it is our
+    /// own reset over a root it replaced (``RatchetSessions/pendingResetInit(_:)``), and the row-level rule agrees with that
+    /// predicate on every variant (`thePendingResetRuleReadsTheRowAlone`, `:492`).
+    @Test func theExportRuleIsConfirmedOrOurPendingReset() {
         let peer = IdentityKeys.generate().nodeId
         let root = [UInt8](repeating: 1, count: 32)
         for weAreInitiator in [false, true] {
@@ -171,7 +145,25 @@ import Testing
             initEphPub: [UInt8](repeating: 3, count: 32),
             lastResetSentAt: 5
         )
-        #expect(!RatchetSessions.exports(ownReset), "Kotlin's pendingResetInit exception is deferred")
+        #expect(RatchetSessions.exports(ownReset), "our reset, waiting over the root it replaced")
+        #expect(RatchetSessions.pendingResetInit(RatchetRecords.session(ownReset)) == [UInt8](repeating: 3, count: 32))
+        var variants: [(String, RatchetSessionRecord)] = []
+        func variant(_ name: String, _ change: (inout RatchetSessionRecord) -> Void) {
+            var row = ownReset
+            change(&row)
+            variants.append((name, row))
+        }
+        variant("answered") { $0.confirmed = true }
+        variant("a plain init") { $0.lastResetSentAt = 0 }
+        variant("a marker over a plain init") { $0.lastResetSentAt = 6 }
+        variant("no root replaced") { $0.prevRoot = nil }
+        variant("the peer's init") { $0.weAreInitiator = false }
+        for (name, row) in variants {
+            let pending = RatchetSessions.pendingResetInit(RatchetRecords.session(row)) != nil
+            #expect(RatchetSessions.exports(row) == (row.confirmed || pending), "\(name)")
+            #expect(!pending, "\(name) is no pending reset")
+        }
+        #expect(!RatchetSessions.exports(variants[3].1), "a reset from no session exports nothing")
     }
 
     /// The generation the spool plane reads (ADR 2026-11.adrq, P4a) moves with each settlement that may move a row's scopes,

@@ -25,9 +25,10 @@ import KnitWire
 ///   which counts an expired row the sweep has not reached: a receipt our quota or the TTL dropped is re-served by nobody,
 ///   so the re-delivery is the only way back to a ✓✓, and it re-seals.
 ///
-/// Only ``MeshEngine/sendSealedReceipt(for:to:)`` records, for the acked DM's own id, never the room ids riding along,
-/// which ``AckSync`` owns. A reinstalled author that lost its session now gets one `NO_SESSION` piece of reset evidence per
-/// floor from our re-acks, not one per copy; Kotlin has the same bound. In memory only, bounded oldest receipt first at
+/// Only ``MeshEngine/sendSealedReceipt(for:to:answering:)`` and a held ✓✓'s flush (``MeshEngine/flushHeldTicks(for:)``)
+/// record, for the acked DM's own ids, never the room ids riding along, which ``AckSync`` owns. A reinstalled author that
+/// lost its session now gets one `NO_SESSION` piece of reset evidence per floor from our re-acks, not one per copy; Kotlin
+/// has the same bound. In memory only, bounded oldest receipt first at
 /// custody's row cap and aged out custody's TTL after an entry's last receipt (by then that receipt has left custody, so it
 /// would re-seal anyway); a restart re-arms one receipt per held DM. Pure: the caller passes the wall clock, the one
 /// custody's `now` reads. Ids compare by their bytes (ADR 2026-09.jc2x).

@@ -77,12 +77,16 @@ extension MeshEngine {
         sweepUnnamedBlobs(storedBefore: clock.wallMilliseconds() - BlobExchange.wantMilliseconds)
     }
 
-    /// The 15-minute heal pass (`MeshManager.heal`): re-ask for missing keys, go over the ticks we owe, rotate our prekey
-    /// when due, republish a stale profile, and, with the ratchet's switch on, fan our sealed profile to the sessions that
-    /// confirmed since it last went (`broadcastSealedProfile`, `MeshManager.kt:974`, in Kotlin's order after the
-    /// republish) and seal again the DMs and group messages a store failure left waiting (phases P5b and P6b).
+    /// The 15-minute heal pass (`MeshManager.heal`): re-ask for missing keys, seal the ✓✓ held for a session's answer, go
+    /// over the ticks we owe, rotate our prekey when due, republish a stale profile, and, with the ratchet's switch on, fan
+    /// our sealed profile to the sessions that confirmed since it last went (`broadcastSealedProfile`, `MeshManager.kt:974`,
+    /// in Kotlin's order after the republish) and seal again the DMs and group messages a store failure left waiting (phases
+    /// P5b and P6b).
     func heal() {
         askForMissingKeys(to: neighborIds)
+        // The ✓✓ an answer's seal declined, sealed under any session answered since (`MeshManager.kt:2322` at knit-next
+        // `989abec66`), before the ledger's owed ticks as Kotlin's heal orders them.
+        flushAllHeldTicks()
         retryOwedTicks()
         syncPrekey(atStart: false)
         republishIfStale()

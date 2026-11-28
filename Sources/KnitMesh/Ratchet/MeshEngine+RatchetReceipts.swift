@@ -48,6 +48,7 @@ extension MeshEngine {
     public var receipts: RatchetReceiptCounts {
         var counts = receiptCounts
         counts.receiptsRidden = ackSync.ridden
+        counts.receiptsHeldNow = presentation.heldTicks.count
         return counts
     }
 
@@ -69,6 +70,9 @@ extension MeshEngine {
         case .sealed(let tick):
             ratchet.settle(tick.settlement)
             receiptCounts.receiptsSealed += 1
+            // Whatever this tick covers is answered now (`sealTick`'s release, `MeshManager.kt:3634` at knit-next
+            // `989abec66`).
+            presentation.heldTicks.release(ids, for: author)
             return tick.frame.wire
         case .unsealable:
             receiptCounts.receiptsSealedFallback += 1
@@ -76,7 +80,7 @@ extension MeshEngine {
         case .failed:
             log.log(.warning, "mesh tick to \(author) not sealed: a store failed, and it goes in the clear")
             return nil
-        case .unreadable, .joined:
+        case .unreadable, .joined, .declined:
             return nil
         }
     }
@@ -96,6 +100,7 @@ extension MeshEngine {
             originateSealed(tick)
             receiptCounts.receiptsSealed += 1
             receiptCounts.receiptsCustodied += 1
+            presentation.heldTicks.release(ids, for: author)
             return true
         case .unsealable:
             receiptCounts.receiptsSealedFallback += 1
@@ -103,7 +108,7 @@ extension MeshEngine {
         case .failed:
             log.log(.warning, "mesh tick batch to \(author) not sealed: a store failed, and it waits in the clear")
             return false
-        case .unreadable, .joined:
+        case .unreadable, .joined, .declined:
             return false
         }
     }
@@ -112,16 +117,22 @@ extension MeshEngine {
     /// with the room ticks waiting for a ride toward `author` beside it. It purges nothing, ours included: carriers cannot
     /// read it, so the DM leaves every custody on its TTL alike (ADR 2026-09.p6nb, amended). The author's row is read
     /// inside the seal's unit, so a read that fails fails the unit. A committed seal is filed in ``reAcks`` for the
-    /// exists-gate to read (ADR 2026-10.8hn6); nothing else is. Answers what it came to: only
-    /// ``SealedReceiptAttempt/unsealed`` asks the caller for the cleartext receipt.
-    func sendSealedReceipt(for ackId: String, to author: NodeId) -> SealedReceiptAttempt {
+    /// exists-gate to read (ADR 2026-10.8hn6), and an id held for it released (``RatchetPresentationState/heldTicks``).
+    /// Answers what it came to: only ``SealedReceiptAttempt/unsealed`` asks the caller for the cleartext receipt.
+    ///
+    /// `answering` seals it as an answer only (``ControlFrame/answer(ridesOwnFirstContact:)``, knit-next `927eeba98`): the
+    /// exists-gate's re-ack, which never starts a session and never rides our own unanswered reset, and rides our
+    /// first-contact init (`acknowledge(…, reDelivery = true, rideOwnFirstContact = true)`, `InboundPipeline.kt:1865` at
+    /// `989abec66`). A decline answers ``SealedReceiptAttempt/declined``, which its caller holds.
+    func sendSealedReceipt(for ackId: String, to author: NodeId, answering: Bool) -> SealedReceiptAttempt {
         guard configuration.ratchet else {
             return .unsealed
         }
         // Taken before the unit, and settled within this call either way (`InboundPipeline.kt:2924`, `:2938`, `:2955`).
         let riders = ackSync.takeRiding(author, limit: RatchetOutbound.maxReceiptRiders)
         let content = RatchetOutbound.dmReceipt(acking: ackId, riders: riders)
-        let sealing = sealControl(content, to: author, in: .receipt(relay: true)) {
+        let frame = answering ? ControlFrame.answer(ridesOwnFirstContact: true) : .receipt(relay: true)
+        let sealing = sealControl(content, to: author, in: frame) {
             RatchetOutbound.receiptPlan(to: stores.peers.peer(author), ratchet: true)
         }
         guard case .sealed(let receipt) = sealing else {
@@ -133,8 +144,86 @@ extension MeshEngine {
         // Filed under the DM's own id alone, never the riders' (AckSync owns those), with the root this seal committed
         // under, out of its own result, once its unit committed (`sealDmReceipt`'s record, ADR 2026-10.8hn6).
         reAcks.record(acked: ackId, rootTag: receipt.rootTag, receiptId: receipt.frame.envelope.id, now: receipt.sealedAt)
+        presentation.heldTicks.release([ackId], for: author)
         ackSync.rode(riders, now: clock.monotonicMilliseconds())
         return .sent
+    }
+
+    /// Holds `ackId`'s ✓✓ for `author` after its answer's seal declined (`holdDeclinedTick`, `InboundPipeline.kt:5074` at
+    /// knit-next `989abec66`): no frame goes, sealed or cleartext, and the id waits for ``flushHeldTicks(for:)``.
+    func holdDeclinedReceipt(_ ackId: String, for author: NodeId) {
+        presentation.heldTicks.hold([ackId], for: author)
+        receiptCounts.receiptsHeld += 1
+    }
+
+    /// Seals the ✓✓ held for `author` (``RatchetPresentationState/heldTicks``), the ids no receipt answered meanwhile, as
+    /// answers only under the session found now (`flushHeldTicks` and `flushHeldChunk`, `MeshManager.kt:4414-4467` at
+    /// knit-next `989abec66`): one originated tick per ``RatchetOutbound/maxHeldTickAcks`` ids, carrying no riders, each id
+    /// filed in ``reAcks`` under the root that tick committed under. The hold is taken first and what does not settle goes
+    /// back: a decline (still no session the author holds), a store that failed, or a seal asked inside a caller's unit. An
+    /// id ``answeredInEra(_:author:)`` finds is settled with no frame. An author who can no longer read a sealed tick (no
+    /// pin, the ratchet bit gone), or one the facade cannot seal toward, gets the cleartext receipt, the only ✓✓ such a peer
+    /// reads, as Kotlin's `CANNOT_SEAL` branch sends it.
+    ///
+    /// An author who still reads a sealed tick but with whom we hold no session row is skipped at once, its hold whole: the
+    /// answer would decline, so one read (``RatchetSessions/rootTag(of:)``, a decision read) stands in for a ledger read and
+    /// a seal's unit per chunk. A store that cannot answer reads as no row, which keeps the hold, the safe side.
+    func flushHeldTicks(for author: NodeId) {
+        guard presentation.heldTicks.count(for: author) > 0,
+            !(canSealTick(to: author) && ratchet.rootTag(of: author) == nil)
+        else {
+            return
+        }
+        let ids = presentation.heldTicks.take(for: author)
+        var unsettled: [String] = []
+        for start in stride(from: 0, to: ids.count, by: RatchetOutbound.maxHeldTickAcks) {
+            let chunk = Array(ids[start..<min(start + RatchetOutbound.maxHeldTickAcks, ids.count)])
+            let unanswered = chunk.filter { !answeredInEra($0, author: author) }
+            guard !unanswered.isEmpty else {
+                continue
+            }
+            unsettled += flushHeldChunk(unanswered, to: author)
+        }
+        presentation.heldTicks.hold(unsettled, for: author)
+    }
+
+    /// Every author's held ✓✓, flushed: the heal's pass (`heal`'s `flushHeldReactions`, `MeshManager.kt:2322` at knit-next
+    /// `989abec66`).
+    func flushAllHeldTicks() {
+        for author in presentation.heldTicks.authors {
+            flushHeldTicks(for: author)
+        }
+    }
+
+    /// One chunk of held ✓✓ ids toward `author`, sealed as one answer and originated, and answers the ids left unsettled.
+    private func flushHeldChunk(_ ids: [String], to author: NodeId) -> [String] {
+        let sealing = sealControl(RatchetOutbound.tick(acking: ids), to: author, in: .answer(ridesOwnFirstContact: false)) {
+            RatchetOutbound.receiptPlan(to: stores.peers.peer(author), ratchet: true)
+        }
+        switch sealing {
+        case .sealed(let tick):
+            originateSealed(tick)
+            receiptCounts.receiptsSealed += 1
+            receiptCounts.receiptsCustodied += 1
+            // Each DM's own id filed under the root this tick committed under (`originateDeliveryTick`'s answer branch).
+            for id in ids {
+                reAcks.record(acked: id, rootTag: tick.rootTag, receiptId: tick.frame.envelope.id, now: tick.sealedAt)
+            }
+            return []
+        case .unreadable, .unsealable:
+            if case .unsealable = sealing {
+                receiptCounts.receiptsSealedFallback += 1
+            }
+            for id in ids {
+                sendReceipt(for: id)
+            }
+            return []
+        case .declined:
+            return ids
+        case .failed, .joined:
+            log.log(.warning, "mesh held ticks not sealed: a store failed, and they stay held")
+            return ids
+        }
     }
 
     /// Whether our re-delivered DM `dmId` from `author` is already answered by a sealed receipt of ours in the session's
@@ -162,6 +251,8 @@ extension MeshEngine {
         case .joined:
             log.log(.warning, "mesh receipt for \(ackId) held back: asked for inside a store unit")
             return .heldBack
+        case .declined:
+            return .declined
         case .failed:
             log.log(.warning, "mesh receipt for \(ackId) not sent: a store failed")
             return .failed
@@ -180,13 +271,17 @@ extension MeshEngine {
     }
 }
 
-/// What our sealed receipt for a DM came to (``MeshEngine/sendSealedReceipt(for:to:)``).
+/// What our sealed receipt for a DM came to (``MeshEngine/sendSealedReceipt(for:to:answering:)``).
 internal enum SealedReceiptAttempt: Equatable {
     /// Sealed, committed and flooded: nothing more is owed.
     case sent
     /// Not sealed, with the store working: the switch is off, the author cannot read a sealed receipt, or the facade could
     /// not seal. Nothing of it went, and the cleartext receipt goes in its place, with its self-purge.
     case unsealed
+    /// Asked as an answer, and declined: no session the author holds, or our own reset still unanswered. Nothing went, and
+    /// nothing goes in its place: the caller holds the id (``MeshEngine/holdDeclinedReceipt(_:for:)``) for the session's
+    /// answer, and never sends the cleartext receipt, which would purge the DM from every carrier.
+    case declined
     /// Asked for inside a caller's store unit, where no frame may go, so nothing goes now, sealed or cleartext, and the
     /// riders go back. Not "nothing sent" for good: the seal joined that unit (``ControlSealing/joined``), and if the unit
     /// commits, the receipt stands in our custody and goes at the next exchange, carrying the riders it also gave back,
@@ -223,17 +318,24 @@ public struct RatchetReceiptCounts: Sendable, Equatable {
     /// Re-delivered DMs to us that drew no new sealed receipt, since ours, sealed in the session's current era inside its
     /// re-arm floor, is still live in our custody (`receiptsReAckSkipped`, ADR 2026-10.8hn6): each one a receipt not minted.
     public internal(set) var receiptsReAckSkipped = 0
+    /// Re-acks whose answer's seal declined, so the ✓✓ was held for the session's answer rather than sent
+    /// (`onReceiptHeld`, knit-next `InboundPipeline.kt:5075` at `989abec66`): an aggregate, naming no peer.
+    public internal(set) var receiptsHeld = 0
+    /// The ids held for an answer right now, across every author (``HeldTicks``): a gauge, this port's own, naming no peer.
+    public internal(set) var receiptsHeldNow = 0
 
     /// Counts as stated, each zero unless given: nothing sealed yet.
     public init(
         receiptsSealed: Int = 0, receiptsSealedFallback: Int = 0, receiptsCustodied: Int = 0, receiptsRidden: Int = 0,
-        receiptsReAckSkipped: Int = 0
+        receiptsReAckSkipped: Int = 0, receiptsHeld: Int = 0, receiptsHeldNow: Int = 0
     ) {
         self.receiptsSealed = receiptsSealed
         self.receiptsSealedFallback = receiptsSealedFallback
         self.receiptsCustodied = receiptsCustodied
         self.receiptsRidden = receiptsRidden
         self.receiptsReAckSkipped = receiptsReAckSkipped
+        self.receiptsHeld = receiptsHeld
+        self.receiptsHeldNow = receiptsHeldNow
     }
 }
 

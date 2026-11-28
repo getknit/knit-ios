@@ -78,11 +78,13 @@ import Testing
         let frame = try android.dm("once", to: me, prekey: prekey, id: frameIdOf("v2-r"), sentAt: now)
         fixture.deliver(frame, from: android)
         // With the ratchet's rows gone, a copy that reached the engine would fail as NO_SESSION: the exists-gate answers
-        // before any crypto runs.
+        // before any crypto runs. Its receipt is an answer, and with no session it is held (knit-next `927eeba98`), where
+        // Kotlin's rig, pinning no ratchet bit, counts a cleartext one.
         fixture.stores.ratchet.deletePeer(alice.nodeId)
         fixture.deliverPastRouter(frame, from: alice)
         #expect(fixture.stores.messages.message(frameIdOf("v2-r"))?.body == "once")
-        #expect(fixture.acknowledged(by: android) == [frameIdOf("v2-r"), frameIdOf("v2-r")], "each copy is acknowledged")
+        #expect(fixture.acknowledged(by: android) == [frameIdOf("v2-r")], "the first copy is acknowledged")
+        #expect(fixture.engine.presentation.heldTicks.count(for: alice.nodeId) == 1, "and the second's held")
         #expect(fixture.engine.dropped[.ratchetNoSession] == nil)
         #expect(fixture.engine.dropped[.cannotOpen] == nil)
     }

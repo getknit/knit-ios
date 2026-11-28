@@ -292,7 +292,7 @@ extension MeshEngine {
     /// lets a commons post's escalate too, and no radio delivers one (``FrameType/commons``).
     ///
     /// With the ratchet's switch on, a DM's receipt goes sealed toward an author who can read one, and purges nothing
-    /// (``sendSealedReceipt(for:to:)``, phase P5d). Toward any other author, and when the facade cannot seal, it is the
+    /// (``sendSealedReceipt(for:to:answering:)``, phase P5d). Toward any other author, and when the facade cannot seal, it is the
     /// cleartext receipt, which purges the DM here as at every carrier. A store that fails sends neither, and purges
     /// nothing, as Kotlin's throw does. Kotlin's LoRa hold of a DM's receipt (`DmAckCoalescer`, `:2836-2845`) is not this
     /// port's: every receipt goes at once. It runs only in a delivery's second half, after the unit that stored the row, as
@@ -306,6 +306,11 @@ extension MeshEngine {
     /// new root after a reset, a floor passed (the author may hold our receipt without ever having applied it), a receipt
     /// our quota or the TTL dropped (nobody re-serves it). A first delivery, a room post and a group message are never
     /// gated, and neither is a cleartext receipt, which purges the DM and ends the loop by itself. No LoRa exemption: no plane.
+    ///
+    /// A re-delivery's receipt is sealed as an answer only (knit-next `927eeba98`, `acknowledge`'s `answer`,
+    /// `InboundPipeline.kt:4760-4787` at `989abec66`): never a session our seal would start, never under our own reset still
+    /// unanswered, while it rides our first-contact init. A decline sends nothing, sealed or cleartext, and holds the id
+    /// until the session's answer (``holdDeclinedReceipt(_:for:)``, ``flushHeldTicks(for:)``).
     func acknowledge(_ envelope: RelayEnvelope, sender: NodeId) {
         acknowledge(envelope, sender: sender, reDelivery: false)
     }
@@ -320,8 +325,13 @@ extension MeshEngine {
             receiptCounts.receiptsReAckSkipped += 1
             return
         }
-        if sendSealedReceipt(for: envelope.id, to: sender) == .unsealed {
+        switch sendSealedReceipt(for: envelope.id, to: sender, answering: reDelivery) {
+        case .unsealed:
             sendReceipt(for: envelope.id)
+        case .declined:
+            holdDeclinedReceipt(envelope.id, for: sender)
+        case .sent, .heldBack, .failed:
+            break
         }
     }
 

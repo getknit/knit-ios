@@ -12,16 +12,16 @@ import Testing
 /// the root we hold now, inside its floor, and is still live in our custody; it draws exactly one otherwise. Not ported,
 /// as the LoRa plane's: `aReServedDmOverLoraStillTakesTheCoalescer`.
 @Suite struct MeshEngineReAckTests {
-    private let me = TestPeer(seed: 1)
-    private let alice = TestPeer(seed: 2)
-    private let carol = TestPeer(seed: 3)
-    private let dave = TestPeer(seed: 4)
-    private var now: Int64 { EngineFixture.start }
-    private var floor: Int64 { DmReAckLedger.floorMilliseconds }
+    let me = TestPeer(seed: 1)
+    let alice = TestPeer(seed: 2)
+    let carol = TestPeer(seed: 3)
+    let dave = TestPeer(seed: 4)
+    var now: Int64 { EngineFixture.start }
+    var floor: Int64 { DmReAckLedger.floorMilliseconds }
 
     /// The iPhone with the switch on, Alice an Android phone pinned with its prekey and the ratchet's bits, Carol linked as
     /// the neighbour copies come through, and nothing recorded yet.
-    private func rig(stores: MeshStores = .inMemory()) throws -> (EngineFixture, AndroidPeer) {
+    func rig(stores: MeshStores = .inMemory()) throws -> (EngineFixture, AndroidPeer) {
         let fixture = try EngineFixture.ratcheting(me, stores: stores)
         let android = try AndroidPeer(alice)
         try fixture.pin(android)
@@ -32,24 +32,24 @@ import Testing
     }
 
     /// A canonical frame id, which the compact layout carries as 16 raw bytes.
-    private func canonicalId(_ seed: UInt64) -> String {
+    func canonicalId(_ seed: UInt64) -> String {
         var generator = SeededGenerator(seed: seed)
         return FrameId.generate(using: &generator)
     }
 
     /// Alice's v3 DM to us, sealed against our prekey.
-    private func dm(_ body: String, _ android: AndroidPeer, _ fixture: EngineFixture, id: String, at: Int64? = nil) throws -> TestFrame {
+    func dm(_ body: String, _ android: AndroidPeer, _ fixture: EngineFixture, id: String, at: Int64? = nil) throws -> TestFrame {
         try android.dm(body, to: me, prekey: try fixture.ourPrekey(), id: id, sentAt: at ?? now, v3: true)
     }
 
     /// A copy of `frame` through Carol once the router's window has passed: the re-delivery the exists-gate answers.
-    private func copy(_ frame: TestFrame, into fixture: EngineFixture, after milliseconds: Int64 = SeenSetWindow.milliseconds) {
+    func copy(_ frame: TestFrame, into fixture: EngineFixture, after milliseconds: Int64 = SeenSetWindow.milliseconds) {
         fixture.clock.advance(milliseconds)
         fixture.deliver(frame, from: carol)
     }
 
     /// Our sealed receipts to Alice's phone, in the order they went.
-    private func receiptIds(_ fixture: EngineFixture, _ android: AndroidPeer) -> [String] {
+    func receiptIds(_ fixture: EngineFixture, _ android: AndroidPeer) -> [String] {
         fixture.sealedReceipts(to: android).map(\.envelope.id)
     }
 
@@ -138,8 +138,11 @@ import Testing
     }
 
     /// `aReServedDmAfterAResetDrawsExactlyOneReceiptInTheNewEra`, through our own facade: a reset re-roots the pair, so the
-    /// receipt sealed under the old root may be unreadable to an author that dropped that era. The next copy seals exactly
-    /// one under the new root, which starts its own floor, and a copy after that is answered by it.
+    /// receipt sealed under the old root may be unreadable to an author that dropped that era. While our reset is
+    /// unanswered, the next copy's receipt is an answer with no session the author holds: it is held, never sealed under
+    /// the reset's init (which would ride it unflagged into Alice's hour-long floor, knit-next #90) and never sent in the
+    /// clear (knit-next `927eeba98`). Alice's answer confirms the new root and seals exactly one under it, which starts its
+    /// own floor, and a copy after that is answered by it.
     @Test func aReServedDmAfterAResetDrawsExactlyOneReceiptInTheNewEra() throws {
         let (fixture, android) = try rig()
         let id = canonicalId(1)
@@ -148,28 +151,33 @@ import Testing
         let oldTag = try #require(fixture.engine.ratchet.rootTag(of: alice.nodeId))
         #expect(fixture.engine.reAcks.entry(id)?.rootTag == oldTag)
 
-        let prekey = try #require(PeerPrekey(verifying: android.prekey.info, signedBy: alice.keys.bundle))
-        let reset = fixture.engine.ratchet.sealResetDm(
-            to: alice.keys.bundle,
-            prekey: prekey,
-            plaintext: RatchetSessions.resetPlaintext,
-            aad: Array("aad".utf8),
-            now: fixture.clock.wallMilliseconds()
-        )
-        guard case .settled(.sealed(_, let plan)) = reset, plan.action == .reRoot else {
-            Issue.record("expected a re-root: \(reset)")
-            return
-        }
+        let reset = try ourReset(fixture, android)
         let newTag = try #require(fixture.engine.ratchet.rootTag(of: alice.nodeId))
         #expect(newTag != oldTag)
+        let chatsBefore = fixture.transport.written(.chat).count
 
         copy(frame, into: fixture)
-        #expect(fixture.engine.receipts.receiptsSealed == 2, "one receipt for the new era")
+        #expect(fixture.transport.written(.chat).count == chatsBefore, "nothing sealed under our unanswered reset")
+        #expect(fixture.transport.written(.receipt).isEmpty, "and nothing in the clear")
+        #expect(fixture.engine.receipts == RatchetReceiptCounts(receiptsSealed: 1, receiptsHeld: 1, receiptsHeldNow: 1))
+        #expect(fixture.engine.presentation.heldTicks.count(for: alice.nodeId) == 1, "held for the answer")
+
+        try adopt(reset, android, now: fixture.clock.wallMilliseconds())
+        let answer = try android.dm(
+            "answer", to: me, prekey: try fixture.ourPrekey(), id: canonicalId(2), sentAt: fixture.clock.wallMilliseconds())
+        fixture.deliver(answer, from: android)
+        #expect(fixture.engine.ratchet.session(of: alice.nodeId)?.confirmed == true, "her answer confirmed the new root")
+        #expect(fixture.engine.presentation.heldTicks.count(for: alice.nodeId) == 0)
+        let flushed = try #require(fixture.sealedReceipts(to: android).last)
+        #expect(android.receiptAcks(flushed, from: me) == [id], "one tick for the held id")
         #expect(fixture.engine.reAcks.entry(id)?.rootTag == newTag)
+        #expect(fixture.engine.reAcks.entry(id)?.receiptId == flushed.envelope.id)
         #expect(fixture.engine.reAcks.entry(id)?.step == 0, "a new era starts its own floor")
+        #expect(fixture.engine.receipts.receiptsSealed == 3, "the DM's first, the answer's own, and the held one")
+        #expect(fixture.transport.written(.receipt).isEmpty)
 
         copy(frame, into: fixture)
-        #expect(fixture.engine.receipts.receiptsSealed == 2, "and only one")
+        #expect(fixture.engine.receipts.receiptsSealed == 3, "and only one")
         #expect(fixture.engine.receipts.receiptsReAckSkipped == 1)
     }
 

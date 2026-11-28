@@ -32,6 +32,12 @@ extension RatchetSessions {
         /// X25519 refused the peer's identity key or prekey, which a peer signs as it likes: nothing changed, handled as
         /// ``unavailable``, and nothing counts toward a reset.
         case refusedKey
+        /// An answer's seal (``RatchetSessions/sealAnswer(to:prekey:plaintext:aad:now:v3:ridesOwnFirstContact:)``) found no
+        /// session the peer holds: none at all, or our own init still unanswered. Nothing changed, and nothing may go in its
+        /// place: never a cleartext or v1 form, since a sealed tick is never downgraded, and never dropped for good either.
+        /// It waits for the session to be answered (`AnswerSeal.Declined`, knit-next `RatchetSessions.kt:390-403` at
+        /// `989abec66`).
+        case declined
     }
 
     /// An open's result (`peekOpen` and `commitOpen`, `RatchetSessions.kt:161-221`, in one phase).
@@ -176,8 +182,11 @@ extension RatchetSessions {
         }
 
         /// Whether the session row's scopes may have moved (``RatchetSessions/dmScopes(now:)``): a replacement or reset
-        /// adopted, our reset sealed, our init answered, a row moved, or every row forgotten. What bumps
-        /// ``RatchetSessions/generation`` once the unit commits.
+        /// adopted (a race lost among them), our reset sealed (a re-root, which starts or moves our pending reset and its
+        /// drain, or a mark, which ends it), our init answered (which ends it), a row moved (``movedRow``: its root, previous
+        /// root, drain, confirmation or pending reset's init, a race we won while our reset waits among them), or every row
+        /// forgotten. What bumps ``RatchetSessions/generation`` once the unit commits. A drain that runs out moves no row: the
+        /// plane's own timer reads the table again at ``RatchetSessions/DMScopes/retiringUntil``.
         var movesScopes: Bool {
             movedRow || replacementAdoptedAt != nil || initAnsweredAt != nil || resetSealedAt != nil || clearsConfirmedAt
         }

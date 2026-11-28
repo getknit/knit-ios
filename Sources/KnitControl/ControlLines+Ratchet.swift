@@ -51,12 +51,16 @@ extension ControlLines {
 
     /// How our receipts and ticks were sealed and how many room ticks rode, under the names of Android's metrics
     /// (`MeshMetrics.Receipts`, `MeshMetrics.kt:1616-1626` at knit-next `afdd37204`): the five this port counts, the re-acks
-    /// the exists-gate skipped among them (ADR 2026-10.8hn6).
+    /// the exists-gate skipped among them (ADR 2026-10.8hn6), and the re-acks an answer's seal declined and held
+    /// (`receiptsHeld`, Android's `onReceiptHeld`; knit-next `927eeba98`), an aggregate naming no peer, with the ids held right
+    /// now (`receiptsHeldNow`, a gauge of this port's own).
     static func describe(_ receipts: RatchetReceiptCounts) -> JSONValue {
         [
             "receiptsSealed": .int(Int64(receipts.receiptsSealed)),
             "receiptsSealedFallback": .int(Int64(receipts.receiptsSealedFallback)),
             "receiptsReAckSkipped": .int(Int64(receipts.receiptsReAckSkipped)),
+            "receiptsHeld": .int(Int64(receipts.receiptsHeld)),
+            "receiptsHeldNow": .int(Int64(receipts.receiptsHeldNow)),
             "receiptsCustodied": .int(Int64(receipts.receiptsCustodied)),
             "receiptsRidden": .int(Int64(receipts.receiptsRidden)),
         ]

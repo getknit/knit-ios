@@ -56,7 +56,9 @@ extension MeshEngine {
         case .unreadable, .unsealable:
             seals.reactionsSealedFallback += 1
             originateCleartext(reaction)
-        case .failed:
+        case .failed, .declined:
+            // A reaction is never asked as an answer, so `.declined` cannot come; were it to, nothing goes, as when a store
+            // fails.
             log.log(.warning, "mesh reaction on \(reaction.messageId) not sent: a store failed")
         case .joined:
             log.log(.warning, "mesh reaction on \(reaction.messageId) held back: asked for inside a store unit")
@@ -118,9 +120,9 @@ extension MeshEngine {
                 presentation.sealedProfileVersions[peer] = own.version
             case .failed:
                 log.log(.warning, "mesh sealed profile to \(peer) not sent: a store failed")
-            case .unreadable, .unsealable, .joined:
+            case .unreadable, .unsealable, .joined, .declined:
                 // Left owed for the next heal: a peer whose pinned profile dropped the bit, a seal the facade could not make,
-                // or a unit a caller opened.
+                // or a unit a caller opened. A profile is never asked as an answer, so it never declines.
                 continue
             }
         }
@@ -241,7 +243,8 @@ extension MeshEngine {
             log.log(.info, "mesh answered \(peer)'s init as \(sealed.frame.envelope.id)")
         case .unreadable:
             log.log(.info, "mesh answer to \(peer)'s init owed until its prekey pins")
-        case .unsealable:
+        case .unsealable, .declined:
+            // A profile is never asked as an answer, so it never declines.
             presentation.answers.unanswered(peer)
         case .failed:
             log.log(.warning, "mesh answer to \(peer)'s init owed: a store failed")
@@ -267,6 +270,9 @@ internal struct RatchetPresentationState {
     /// the fan-out's dedupe per peer and version (``MeshEngine/broadcastSealedProfile()``), seeded at start and marked by a
     /// sealed answer, where Kotlin's is marked by the fan-out alone.
     var sealedProfileVersions: [NodeId: Int64] = [:]
+    /// The ✓✓ an answer's seal declined, held per author for the session's answer (``HeldTicks``, knit-next `927eeba98`),
+    /// beside the rest of what our ctl seals keep in memory, as Kotlin keeps `heldTicks` beside `heldReactions`.
+    var heldTicks = HeldTicks()
     /// How our init answers went so far, which ``MeshEngine/answers`` reads.
     var counts = RatchetAnswerCounts()
 }

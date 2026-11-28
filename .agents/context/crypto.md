@@ -397,9 +397,10 @@ ADR 2026-11.adrq carries text DMs through knit-next's spools; `.agents/context/s
 - **`RatchetSessions.dmScopes(now:)`** is the only reader, in a unit of its own: per confirmed session, the live scope
   from `root` and, while `prevRootExpiresAt` is past `now`, the retiring one from `prevRoot`. No root or
   `pairwiseRoot` leaves `KnitMesh/Ratchet`. `nil` means a store could not answer, which a caller reads as no change.
-  Kotlin's exception for our own unanswered reset (knit-next ADR 2026-10.j67x's rule 1) is deferred, so such a reset
-  exports nothing; the slot and race rules it stands on, rules 2 and 3, are ported (ADR 2026-10.5sk9's P9a amendment,
-  `RatchetSessions.pendingResetInit`). Each scope pair says when its retiring scope's drain ends
+  Since phase P9 (2026-11-28) it also takes Kotlin's exception for our own unanswered reset (knit-next ADR 2026-10.j67x's
+  rule 1): while `RatchetSessions.pendingResetInit` holds, the pair exports the new root live and the replaced one
+  retiring, both carrying the reset's init, and a pending reset whose drain has closed exports nothing at all
+  (`ScopeRegistry.kt:192-208`); the slot and race rules it stands on, rules 2 and 3, came in ADR 2026-10.5sk9's P9a. Each scope pair says when its retiring scope's drain ends
   (`retiringUntil`), and `RatchetSessions.generation` moves at every settlement that may move a row's scopes
   (`Settlement.movesScopes`: a replacement adopted, our reset sealed, our init answered, a root, previous root or
   confirmation an open moved, every row forgotten), once the unit commits, so the plane reads `dmScopes` again only after
@@ -1166,8 +1167,9 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
   - The fallback is the cleartext receipt or tick, never v1. The cleartext receipt purges the DM from our custody;
     the sealed one purges nothing, ours included (ADR 2026-09.p6nb, amended).
   - The counts are Android's `MeshMetrics.Receipts` names, in the control surface's `ratchet` reply beside `seals`:
-    `receiptsSealed`, `receiptsSealedFallback`, `receiptsReAckSkipped`, `receiptsCustodied` and `receiptsRidden`
-    (`RatchetReceiptCounts`).
+    `receiptsSealed`, `receiptsSealedFallback`, `receiptsReAckSkipped`, `receiptsHeld` (Android's `onReceiptHeld`),
+    `receiptsCustodied` and `receiptsRidden` (`RatchetReceiptCounts`), with this port's own gauge `receiptsHeldNow`, the
+    ids held for an answer right now (P9). Each is an aggregate naming no peer.
   - A re-delivered DM to us draws a new sealed receipt only when the one we last sealed for its id was sealed under
     another session root than the one held now, has left our custody (`CustodyStore.frame(_:now:)`, never `contains`),
     or is older than its re-arm floor: 15 min, doubling per same-era re-seal to 4 h (ADR 2026-10.2ehy, knit-next ADR

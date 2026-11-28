@@ -491,3 +491,10 @@ custody's frame quota bounds it, and a failed read seeds nothing and logs the ki
 sealed ✓✓ may come back once. The door rule that refused our own DM whose row reads ✓✓ was tried and dropped: it left a
 reinstalled phone's custody without DMs that p6nb keeps live across the mesh. knit-next has the same gap
 (knit/knit-next#372).
+
+**Amended 2026-11-28 (P9a, the reset unit's export; ADR 2026-10.5sk9's P9 amendment):** "Our own unanswered reset exports
+nothing yet" no longer holds: while our reset waits, the pair's table carries the reset's new root live and the replaced root
+retiring, both with the reset's init, for as long as the replaced root drains (C-3.1-4). Until P9b lands the plane's half
+(`SpoolScope.resetInit`, `mayRefill` letting the reset alone into the retiring scope, the pending pair taking a relay's room
+together), the reset reaches a relay-only peer by the radios alone, as before. P9b also brings the ✓✓ proof for a peer's
+re-seal over a relay.
