@@ -16,6 +16,7 @@ final class RefusingMessageStore: MessageStore {
     private let refuse: @Sendable () -> Void
     private let refusing = Lock(false)
     private let failingReads = Lock(false)
+    private let failingRowReads = Lock(false)
     private let refusingSaves = Lock(false)
     private let failingThreads = Lock(false)
     private let failingAttachmentRows = Lock(false)
@@ -37,6 +38,12 @@ final class RefusingMessageStore: MessageStore {
     var failsReads: Bool {
         get { failingReads.withLock { $0 } }
         set { failingReads.withLock { $0 = newValue } }
+    }
+
+    /// Whether ``message(_:)`` fails now, failing its unit and answering no row, as `SQLMessageStore.message(_:)` falls back.
+    var failsMessageReads: Bool {
+        get { failingRowReads.withLock { $0 } }
+        set { failingRowReads.withLock { $0 = newValue } }
     }
 
     /// Whether a saved row is refused now: a status line's, such as a rename's in the roster's unit.
@@ -80,7 +87,13 @@ final class RefusingMessageStore: MessageStore {
         return false
     }
 
-    func message(_ id: String) -> MessageRecord? { held.message(id) }
+    func message(_ id: String) -> MessageRecord? {
+        guard failsMessageReads else {
+            return held.message(id)
+        }
+        refuse()
+        return nil
+    }
     func contains(_ id: String) -> Bool {
         guard failsReads else {
             return held.contains(id)

@@ -6,7 +6,8 @@ import KnitWire
 /// failed read as empty (ADR 2026-09.nyya), and an empty `blocked` would let a blocked peer's scope back in (ADR
 /// 2026-11.adrq, P4a).
 internal struct SpoolTableInputs {
-    /// The confirmed sessions' scopes (``RatchetSessions/dmScopes(now:)``, its own unit).
+    /// The exported sessions' scopes (``RatchetSessions/dmScopes(now:)``, its own unit): the confirmed ones, and our own
+    /// pending reset's pair, which moves to the reset's two scopes before the next heal input (ADR 2026-11.adrq, P9b).
     var dmScopes: [RatchetSessions.DMScopes]?
     /// The person's direct contacts before blocks (``DirectContacts/candidates(accepted:verified:authored:)``).
     var accepted: Set<NodeId>?

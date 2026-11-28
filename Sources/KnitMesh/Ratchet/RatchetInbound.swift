@@ -59,6 +59,10 @@ internal enum RatchetInbound {
         /// been deduplicated and counted nowhere. Its failure counts toward no reset, so a guard a spool's copy armed never
         /// makes a radio copy count either (ADR 2026-11.adrq, P4a). It may be adopted and delivered as any first verdict.
         var guarded = false
+        /// Whether the spool's door proved this copy the sender's own re-seal of a DM whose row we hold
+        /// (``MeshEngine/provesReSeal(_:claimed:held:)``): the one spool copy the exists-gate acknowledges (ADR 2026-11.adrq,
+        /// P9b). Only the spool's door sets it, and no radio path reads it; `false` everywhere else.
+        var provenReSeal = false
         /// The frame as it came, its signature over its signed bytes, by which a reset our replacement floor refused is
         /// held whole (``FlooredResets``, knit-next ADR 2026-11.sfms); `nil` on a route that kept the envelope alone, as
         /// Kotlin's `source` is null on such a path, and a reset is then not held.
@@ -166,7 +170,7 @@ internal enum RatchetInbound {
     /// may count only because the signature came first (knit-next `d1984ea9`); the unsigned tick never counts, or three
     /// forged frames with distinct ids would buy an attacker a reset per pair; and a start's replay never does, or the
     /// tail an era left in our custody would buy a reset at every restart past the 6 h floor. A frame from a spool is never
-    /// evidence for a reset (ADR 2026-11.adrq, P4a), until the deferred reset unit, and nor is the backlog a floored reset's
+    /// evidence for a reset (ADR 2026-11.adrq, P4a; kept so by the reset unit, P9b), and nor is the backlog a floored reset's
     /// re-open replays from our custody, which may hold such a frame (``Route/mayBeEvidence``).
     /// A copy the router delivered under a reopen guard is never evidence either (``Route/guarded``).
     static func countsTowardReset(_ failure: RatchetEngine.OpenOutcome.Failed, route: Route) -> Bool {

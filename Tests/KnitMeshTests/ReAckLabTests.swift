@@ -66,7 +66,7 @@ import Testing
         let dm = try delivered(lab)
         #expect(lab[1].stores.messages.message(dm)?.delivered == true, "Bob holds the tick")
         let sealed = lab[0].engine.receipts.receiptsSealed
-        let receipt = try #require(lab[0].engine.reAcks.entry(dm))
+        let receipt = try #require(lab[0].engine.reAcks.entry(dm, author: bob.nodeId.string))
 
         // Everyone apart, and past Alice's seen window for the DM.
         lab.unlink(0, 1)
@@ -82,7 +82,7 @@ import Testing
         cross(lab)
         lab.expectConverged(0, 1, atLeast: 1, "after the back-fill")
         #expect(lab[0].engine.receipts.receiptsSealed == sealed, "Alice sealed one receipt for Bob's DM in all")
-        #expect(lab[0].engine.reAcks.entry(dm) == receipt)
+        #expect(lab[0].engine.reAcks.entry(dm, author: bob.nodeId.string) == receipt)
     }
 
     /// The author resets while a carrier back-fills its delivered DM to the recipient. Alice's receipt for Bob's DM is
@@ -107,7 +107,7 @@ import Testing
         let sealed = lab[0].engine.receipts.receiptsSealed
         let dm = try delivered(lab)
         #expect(lab[0].engine.receipts.receiptsSealed == sealed + 1, "her first receipt, sealed in the first era")
-        let firstReceipt = try #require(lab[0].engine.reAcks.entry(dm))
+        let firstReceipt = try #require(lab[0].engine.reAcks.entry(dm, author: bob.nodeId.string))
         #expect(lab[1].stores.messages.message(dm)?.delivered == false, "and held from Bob")
 
         lab.unlink(0, 1)
@@ -128,7 +128,7 @@ import Testing
 
         daveBackFills(dm, in: lab)
         #expect(lab[0].engine.receipts.receiptsSealed == sealed + 2, "one receipt in the new era")
-        let fresh = try #require(lab[0].engine.reAcks.entry(dm))
+        let fresh = try #require(lab[0].engine.reAcks.entry(dm, author: bob.nodeId.string))
         #expect(fresh.rootTag == newTag && fresh.step == 0 && fresh.receiptId != firstReceipt.receiptId)
         lab.release(from: 0, to: 1) { items in
             items.filter { $0.id.map { ExactKey($0) != ExactKey(firstReceipt.receiptId) } ?? true }

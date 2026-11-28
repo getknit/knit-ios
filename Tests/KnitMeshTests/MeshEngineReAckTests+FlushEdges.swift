@@ -15,7 +15,7 @@ extension MeshEngineReAckTests {
         let (fixture, android) = try rig()
         let id = canonicalId(1)
         fixture.deliver(try dm("answered", android, fixture, id: id), from: android)
-        #expect(fixture.engine.reAcks.entry(id) != nil, "its receipt filed under the root held")
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string) != nil, "its receipt filed under the root held")
         fixture.engine.presentation.heldTicks.hold([id], for: alice.nodeId)
         let (written, sealed) = (fixture.transport.written.count, fixture.engine.receipts.receiptsSealed)
 
@@ -30,7 +30,7 @@ extension MeshEngineReAckTests {
         let (answered, open) = (canonicalId(1), canonicalId(2))
         fixture.deliver(try dm("answered", android, fixture, id: answered), from: android)
         fixture.deliver(try dm("receipt evicted", android, fixture, id: open, at: now + 1), from: android)
-        fixture.stores.custody.remove(try #require(fixture.engine.reAcks.entry(open)?.receiptId))
+        fixture.stores.custody.remove(try #require(fixture.engine.reAcks.entry(open, author: alice.nodeId.string)?.receiptId))
         fixture.engine.presentation.heldTicks.hold([answered, open], for: alice.nodeId)
 
         fixture.engine.heal()

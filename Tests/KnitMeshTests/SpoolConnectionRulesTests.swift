@@ -153,7 +153,10 @@ import Testing
         let wall = fixture.clock.wallMilliseconds()
         for (index, peer) in peers.enumerated() {
             try fixture.pin(peer)
-            guard let scope = SpoolScope.of(ScopeFixture.keys(100 + index), peer: peer.nodeId, retiring: false, retiringUntil: nil) else {
+            guard
+                let scope = SpoolScope.of(
+                    ScopeFixture.keys(100 + index), peer: peer.nodeId, retiring: false, retiringUntil: nil, resetInit: nil)
+            else {
                 Issue.record("a scope")
                 return
             }

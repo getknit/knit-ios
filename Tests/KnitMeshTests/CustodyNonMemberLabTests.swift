@@ -114,7 +114,7 @@ import Testing
     /// the bound, the live ids and the DM held nowhere are checked again there.
     @Test func aNonMemberMeetingPastTheSeenWindowDrawsNoSecondReceiptFromTheRecipient() throws {
         let (lab, dm) = try membersEvictedTheDm(crossings: true)
-        let receipt = try #require(lab[1].engine.reAcks.entry(dm), "bob filed his receipt for the DM")
+        let receipt = try #require(lab[1].engine.reAcks.entry(dm, author: alice.nodeId.string), "bob filed his receipt for the DM")
         let skipped = lab[1].engine.receipts.receiptsReAckSkipped
 
         lab.advance(SeenSetWindow.milliseconds)
@@ -126,7 +126,9 @@ import Testing
         #expect(lab.delivered(of: dm, from: 2, to: 1, since: since[2]) == 1, "carol served bob")
         expectWrittenOnce(lab, dm: dm, since: since, "at the meeting")
         #expect(lab[1].engine.receipts.receiptsReAckSkipped > skipped, "bob's exists-gate met carol's copy")
-        #expect(lab[1].engine.reAcks.entry(dm) == receipt, "and answered it with the receipt he holds: no second one")
+        #expect(
+            lab[1].engine.reAcks.entry(dm, author: alice.nodeId.string) == receipt,
+            "and answered it with the receipt he holds: no second one")
         #expect(lab[1].stores.messages.messages(in: alice.nodeId.string).count == 1, "delivered once")
 
         // Two more crossing windows, which are the routers' seen windows too, with a re-offer each minute.
@@ -135,7 +137,7 @@ import Testing
             lab.advance(reoffer)
         }
         expectWrittenOnce(lab, dm: dm, since: since, "two crossing windows on")
-        #expect(lab[1].engine.reAcks.entry(dm) == receipt, "and still no second receipt")
+        #expect(lab[1].engine.reAcks.entry(dm, author: alice.nodeId.string) == receipt, "and still no second receipt")
     }
 
     /// The link-level oracle: no link of the meeting wrote the DM more than once, the three custodies hold the same live

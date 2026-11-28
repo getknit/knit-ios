@@ -221,8 +221,8 @@ extension ScopeHeal {
     }
 
     /// Whether `held` passes every gate a push meets on this relay (`pushable` and `mayRefill`, `:2130-2174`): not
-    /// tombstoned, the rule's refill (never a retiring scope, never our own flagged reset), alive in a 48 h scope, and no
-    /// larger than the tighter of the spool's `maxBlob` and ours.
+    /// tombstoned, the rule's refill (our own flagged reset only into a scope that carries it, anything else only into a
+    /// live one), alive in a 48 h scope, and no larger than the tighter of the spool's `maxBlob` and ours.
     func pushable(_ held: HeldBlob, _ current: Step, session: SpoolSession, now: SpoolNow) -> Bool {
         !current.tombstones.contains(held.id) && ScopeFrames.mayRefill(held.envelope, me: me, scope: current.scope)
             && !ScopeFrames.deadOnArrival(held.envelope, ttl: ScopeFrames.ttlMilliseconds, now: now.wall)

@@ -104,7 +104,8 @@ extension ScopeHeal {
         var localFold: UInt64?
         /// Whether the next heal lists whatever the fold says: a candidate the engine could not take (``Settlement/notTaken``)
         /// left the spool's anchor folding a blob custody lacks only when a pull named it, and a live `event` moves no
-        /// anchor, so a fold equal to the anchor would never list it again (ADR 2026-11.adrq, P4a).
+        /// anchor, so a fold equal to the anchor would never list it again (ADR 2026-11.adrq, P4a); or the scope was
+        /// reshaped (``ScopeHeal/adopt(_:)``), and what its old shape left unpushable is judged again.
         var listOwed = false
     }
 
@@ -132,7 +133,8 @@ extension ScopeHeal {
             case held
         }
 
-        let scope: SpoolScope
+        /// The scope, as the table holds it now: ``ScopeHeal/adopt(_:)`` puts a reshaped one in, mid-step.
+        var scope: SpoolScope
         let held: [HeldBlob]
         let heldIds: Set<SpoolID>
         /// The anchor the LIST was sent against (#322): the re-anchor writes only over it.

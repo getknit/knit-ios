@@ -6,9 +6,10 @@ import Testing
 
 @testable import KnitMesh
 
-/// The DM frame rules (`ScopeFramesTest.kt` at knit-next `0832b8462`, the DM cases): the §4.4 set both ways, the refill
-/// rule with no reset exception (ADR 2026-11.adrq), the outward dead-on-arrival guard and the pull side's lateness, both
-/// overflow-safe, and `open`'s ordered checks down to a candidate that becomes a frame only through its signature.
+/// The DM frame rules (`ScopeFramesTest.kt` at knit-next `989abec66`, the DM cases): the §4.4 set both ways, the refill
+/// rule with our own unanswered reset's exception (knit-next ADR 2026-10.j67x rule 1, ADR 2026-11.adrq), the outward
+/// dead-on-arrival guard and the pull side's lateness, both overflow-safe, and `open`'s ordered checks down to a candidate
+/// that becomes a frame only through its signature.
 @Suite struct ScopeFramesTests {
     private typealias Fixture = ScopeFixture
     private let alice = ScopeFixture.alice.nodeId
@@ -60,18 +61,59 @@ import Testing
         #expect(!ScopeFrames.eligible(envelope, me: alice, peer: bob))
     }
 
-    @Test func ourOwnFlaggedResetIsPushedIntoNoScopeLiveOrRetiring() {
+    /// `a retiring scope our unanswered reset replaced takes that reset and nothing else` (`ScopeFramesTest.kt:357`).
+    @Test func aRetiringScopeOurUnansweredResetReplacedTakesThatResetAndNothingElse() {
         let reset = Fixture.dm(1, reset: true).envelope
-        let live = Fixture.scope(for: Fixture.alice)
+        let carrier = Fixture.scope(for: Fixture.alice, retiring: true, resetInit: Fixture.initEph(1))
+        #expect(ScopeFrames.ownResetInit(reset, me: alice, peer: bob) == Fixture.initEph(1))
+        #expect(ScopeFrames.mayRefill(reset, me: alice, scope: carrier), "the reset rides the scope its peer is still on")
+        // #90: every frame of the unanswered session carries the same init, but only the flagged one is adopted under the
+        // reset floor, and the peer needs nothing else from this scope.
+        let refused = [
+            ("unflagged", Fixture.dm(1, pendingInit: true).envelope),
+            ("an older reset", Fixture.dm(2, reset: true).envelope),
+            ("the peer's reset", Fixture.dm(3, from: Fixture.bob, to: Fixture.alice, reset: true).envelope),
+            ("no init", Fixture.dm(4, bareFlag: true).envelope),
+            ("not to the peer", Fixture.dm(1, to: Fixture.carol, reset: true).envelope),
+            ("plain", Fixture.dm(5).envelope),
+        ]
+        for (name, envelope) in refused {
+            #expect(!ScopeFrames.mayRefill(envelope, me: alice, scope: carrier), "\(name) must not refill a retiring scope")
+        }
+        // The init is compared by its bytes.
+        var near = Fixture.initEph(1)
+        near[31] ^= 1
+        #expect(!ScopeFrames.mayRefill(reset, me: alice, scope: Fixture.scope(for: Fixture.alice, retiring: true, resetInit: near)))
+    }
+
+    /// `a plain retiring scope is never refilled, and a live one takes every eligible frame but a reset we left`
+    /// (`ScopeFramesTest.kt:377`).
+    @Test func aPlainRetiringScopeIsNeverRefilledAndALiveOneTakesEveryEligibleFrameButAResetWeLeft() {
+        let reset = Fixture.dm(1, reset: true).envelope
         let retiring = Fixture.scope(for: Fixture.alice, retiring: true)
-        #expect(ScopeFrames.ownResetInit(reset, me: alice, peer: bob) != nil)
-        #expect(!ScopeFrames.mayRefill(reset, me: alice, scope: live))
-        #expect(!ScopeFrames.mayRefill(reset, me: alice, scope: retiring))
-        // The peer's reset is not ours, and an ordinary frame goes into a live scope alone (C-3.1-3).
-        let peers = Fixture.dm(2, from: Fixture.bob, to: Fixture.alice, reset: true).envelope
-        #expect(ScopeFrames.mayRefill(peers, me: alice, scope: live))
-        #expect(ScopeFrames.mayRefill(Fixture.dm(3).envelope, me: alice, scope: live))
+        #expect(!ScopeFrames.mayRefill(reset, me: alice, scope: retiring), "C-3.1-3: no pending reset, no refill")
         #expect(!ScopeFrames.mayRefill(Fixture.dm(3).envelope, me: alice, scope: retiring))
+        let live = Fixture.scope(for: Fixture.alice)
+        let peers = Fixture.dm(2, from: Fixture.bob, to: Fixture.alice, reset: true).envelope
+        for envelope in [Fixture.dm(3).envelope, Fixture.dm(4, pendingInit: true).envelope, peers] {
+            #expect(ScopeFrames.mayRefill(envelope, me: alice, scope: live), "rides a live scope")
+        }
+        let pending = Fixture.scope(for: Fixture.alice, resetInit: Fixture.initEph(1))
+        #expect(ScopeFrames.mayRefill(reset, me: alice, scope: pending), "the pending reset rides the new scope too")
+        #expect(ScopeFrames.mayRefill(Fixture.dm(3).envelope, me: alice, scope: pending), "and so does everything else of ours")
+    }
+
+    /// `a reset of ours that is no longer pending is pushed into no DM scope` (`ScopeFramesTest.kt:398`): the race we
+    /// lost on it, or a later reset of ours, leaves it in no scope, live or not, so a peer that already confirmed us never
+    /// adopts it as a replacement. This port has no pair scope (§3.5), so Kotlin's last line has no counterpart.
+    @Test func aResetOfOursThatIsNoLongerPendingIsPushedIntoNoDmScope() {
+        let stale = Fixture.dm(1, reset: true).envelope
+        #expect(!ScopeFrames.mayRefill(stale, me: alice, scope: Fixture.scope(for: Fixture.alice)), "a confirmed session's live scope")
+        let superseded = Fixture.initEph(6)
+        #expect(!ScopeFrames.mayRefill(stale, me: alice, scope: Fixture.scope(for: Fixture.alice, resetInit: superseded)))
+        #expect(
+            !ScopeFrames.mayRefill(stale, me: alice, scope: Fixture.scope(for: Fixture.alice, retiring: true, resetInit: superseded)),
+            "a later reset is the pending one")
     }
 
     @Test func aFlaggedHeaderWithNoInitIsNoResetAndRefillsALiveScope() {

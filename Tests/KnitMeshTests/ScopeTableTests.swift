@@ -6,7 +6,8 @@ import Testing
 @testable import KnitMesh
 
 /// The consent-gated, capped scope table (ADR 2026-11.adrq, amended 2026-11-16): accepted and unblocked peers alone, a
-/// failed read keeps the table, and at most 128 peers ranked by this phone's own activity with live scopes first.
+/// failed read keeps the table, and at most 128 peers ranked by this phone's own activity with live scopes first, our own
+/// pending reset's retiring scope beside its live one (`ScopeRegistryTest.kt` at knit-next `989abec66`, the DM cases).
 @Suite struct ScopeTableTests {
     private let relays = [SpoolRelayHandle(number: 1)]
 
@@ -22,8 +23,14 @@ import Testing
         return keys
     }
 
-    private func scopes(_ peer: NodeId, _ number: Int, retiring: Bool = false) -> RatchetSessions.DMScopes {
-        RatchetSessions.DMScopes(peerId: peer, live: keys(number), retiring: retiring ? keys(10_000 + number) : nil)
+    private func scopes(_ peer: NodeId, _ number: Int, retiring: Bool = false, reset: [UInt8]? = nil) -> RatchetSessions.DMScopes {
+        RatchetSessions.DMScopes(
+            peerId: peer,
+            live: keys(number),
+            retiring: retiring ? keys(10_000 + number) : nil,
+            retiringUntil: retiring ? 5000 : nil,
+            pendingResetInit: reset
+        )
     }
 
     private func table(
@@ -89,6 +96,67 @@ import Testing
         let firstRetiring = try #require(retiringAt)
         let liveFirst = capped.scopes[firstRetiring...].allSatisfy(\.retiring)
         #expect(liveFirst, "live scopes first")
+    }
+
+    /// `our unanswered reset keeps the scope it replaced, carrying the reset, beside the new one`
+    /// (`ScopeRegistryTest.kt:106`): both of the peer's scopes carry the reset's init.
+    @Test func ourUnansweredResetKeepsTheScopeItReplacedCarryingTheResetBesideTheNewOne() throws {
+        let eph = fixtureBytes(32, seed: 9)
+        guard case .table(let next) = table([scopes(peer(1), 1, retiring: true, reset: eph)], accepted: [peer(1)]) else {
+            Issue.record("a table")
+            return
+        }
+        #expect(next.scopes.count == 2)
+        let fresh = try #require(next.scopes.first)
+        let replaced = try #require(next.scopes.last)
+        #expect(fresh.id.bytes == keys(1).id && !fresh.retiring && fresh.resetInit == eph, "the new scope takes the reset too")
+        #expect(replaced.id.bytes == keys(10_001).id && replaced.retiring && replaced.resetInit == eph, "the replaced one takes it")
+        #expect(replaced.retiringUntil == 5000)
+    }
+
+    /// `a confirmed replacement's retiring scope carries no reset` (`ScopeRegistryTest.kt:226`).
+    @Test func aConfirmedReplacementsRetiringScopeCarriesNoReset() {
+        guard case .table(let next) = table([scopes(peer(1), 1, retiring: true)], accepted: [peer(1)]) else {
+            Issue.record("a table")
+            return
+        }
+        #expect(next.scopes.map(\.resetInit) == [nil, nil])
+    }
+
+    /// The port's own order (Kotlin has no cap): the retiring scope our pending reset rides goes right after its peer's
+    /// live scope, with the live ones, so a spool's `maxScopes` that keeps the new scope keeps the one the peer reads;
+    /// every other retiring scope comes after every live one.
+    @Test func thePendingResetsRetiringScopeRanksRightAfterItsLiveOne() {
+        let eph = fixtureBytes(32, seed: 9)
+        let entries = [scopes(peer(1), 1, retiring: true), scopes(peer(2), 2, retiring: true, reset: eph), scopes(peer(3), 3)]
+        let recent: [NodeId: Int64] = [peer(1): 300, peer(2): 200, peer(3): 100]
+        guard case .table(let next) = table(entries, accepted: [peer(1), peer(2), peer(3)], recent: recent) else {
+            Issue.record("a table")
+            return
+        }
+        let order = next.scopes.map { ($0.id.bytes, $0.retiring) }
+        let expected = [(keys(1).id, false), (keys(2).id, false), (keys(10_002).id, true), (keys(3).id, false), (keys(10_001).id, true)]
+        #expect(order.map(\.0) == expected.map(\.0) && order.map(\.1) == expected.map(\.1))
+    }
+
+    /// A scope's `==` reads its pending reset by the bytes (Kotlin's `pushShape`), so a reset sealed again, answered or
+    /// begun re-adopts the table, and it never prints: no log line puts a reset's ephemeral beside a scope.
+    @Test func aScopesEqualityMovesWithItsPendingResetWhichItNeverPrints() throws {
+        let eph = fixtureBytes(32, seed: 9)
+        var other = eph
+        other[0] ^= 1
+        guard case .table(let pending) = table([scopes(peer(1), 1, retiring: true, reset: eph)], accepted: [peer(1)]) else {
+            Issue.record("a table")
+            return
+        }
+        #expect(table([scopes(peer(1), 1, retiring: true, reset: eph)], accepted: [peer(1)], from: pending) == .unchanged)
+        #expect(table([scopes(peer(1), 1, retiring: true, reset: other)], accepted: [peer(1)], from: pending) != .unchanged)
+        #expect(table([scopes(peer(1), 1, retiring: true)], accepted: [peer(1)], from: pending) != .unchanged, "the answer")
+        let scope = try #require(pending.scopes.last)
+        let plain = try #require(SpoolScope.of(keys(10_001), peer: peer(1), retiring: true, retiringUntil: 5000, resetInit: nil))
+        #expect(scope.reshaped(from: plain) && !scope.reshaped(from: scope))
+        #expect("\(scope)" == "\(plain)" && String(reflecting: scope) == String(reflecting: plain))
+        #expect(Mirror(reflecting: scope).children.isEmpty)
     }
 
     @Test func rankingReadsOurOwnActivityNeverAPeersSentAt() {

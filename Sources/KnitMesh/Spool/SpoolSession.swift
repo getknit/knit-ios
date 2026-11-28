@@ -201,6 +201,12 @@ internal struct SpoolSession: Sendable {
         subscriptions[scope] != nil
     }
 
+    /// How many more scopes this connection may subscribe under the spool's `maxScopes`, at least one in all, as
+    /// ``subscribe(_:now:)`` counts it.
+    var subscriptionRoom: Int {
+        max(limits?.maxScopes ?? Int.max, 1) - subscriptions.count
+    }
+
     /// Asks for a subscribed scope's listing. Answers the request's `q`, or `nil` when nothing was sent.
     mutating func list(_ scope: SpoolID, now: Int64) -> Int64? {
         request(.list, scope, now: now) { request in SpoolList(request: request, scope: scope.bytes).encoded }

@@ -62,7 +62,8 @@ commons, attachments, TURN, tickets, casts and signals stay out.
   spool's latest `digest`: `list`, pull what custody lacks (at most `maxPull` ids a request), push what the spool lacks,
   then re-anchor over the digest the listing ran against. A listing past 512 live ids, or past `max(2 × maxFrames,
   1024)` tombstones, is refused whole. Never push a frame past `sentAt + ttlMs` (C-9.2-1), nor into a retiring scope
-  except our flagged reset (C-3.1-5).
+  except our own flagged reset, the one whose init the scope carries (C-3.1-5, `ScopeFrames.mayRefill`, bytes compared;
+  P9b). A push queued before the pair's shape changed is judged again before it leaves (`nextPush`, this port's own rule).
 - **The sets**, all in memory: per connection, the ids already handled (512 a scope, so a pull and an `event` never
   deliver one blob twice); per spool and scope, the invalid set (512, pulled blobs that failed, never an `event`) and
   the accounted set (512, delivered ids custody did not keep, which outlives a connection).
@@ -151,7 +152,8 @@ The Kotlin suites to port, each with a doc naming the cases left to groups or Kn
 | P8a | the reopen guard, knit-next `bfdbad276` (ADR 2026-11.em74): both re-seal limits closed | done 2026-11-28 |
 | P8c | a spool URL's one shape, knit-next `7f12da0f8` (ADR 2026-11.ut8g there; adrq amended here) | done 2026-11-28 |
 | P8d | a cold launch re-bridges none of our own acked DMs: the start re-seeds custody's early-receipt memo (adrq amended; knit/knit-next#372) | done 2026-11-28 |
-| P9a | the reset unit's export (knit-next ADR 2026-10.j67x rule 1): our pending reset's pair carries its init, a re-ack seals as an answer alone and a declined ✓✓ is held (5sk9 and adrq amended) | done 2026-11-28; P9b, the plane's half, next |
+| P9a | the reset unit's export (knit-next ADR 2026-10.j67x rule 1): our pending reset's pair carries its init, a re-ack seals as an answer alone and a declined ✓✓ is held (5sk9 and adrq amended) | done 2026-11-28 |
+| P9b | the reset unit's plane half: the reset pushed into both of the pair's scopes, the pair's rank and room, a reshape's re-listing, and a relay's ✓✓ for a proven re-seal (adrq amended) | done 2026-11-28 |
 
 ### The connection as P3a left it (2026-11-16)
 
@@ -200,8 +202,12 @@ any set. What P4 wires:
   `dmScopes`, `accepted` or `blocked` keeps the table. `accepted` is `DirectContacts.candidates` (the facts `Acquaintances`
   reads: accepted and authored DM threads, verified peers); `blocked` is every blocked node id with the device-tag blocks
   resolved, as `directContacts()` builds it. `recent` is this phone's own last activity per peer. At most 128 peers, live
-  scopes before retiring. A spool's `maxScopes` is not read here: each session holds its `sub`s to its own spool's cap,
-  in the table's order, so one spool's cap costs no other relay a scope or its heal state.
+  scopes before retiring, except the retiring scope our own pending reset rides, which ranks right after its peer's live
+  scope (P9b, this port's own order). A spool's `maxScopes` is not read here: each session holds its `sub`s to its own
+  spool's cap, in the table's order, so one spool's cap costs no other relay a scope or its heal state. Under that cap the
+  pending pair takes room together, both or neither, and a scope that waits on a stamp holds its room while it does, so
+  no later scope takes it; a scope given no room asks for no stamp. A new scope on a connection already at its cap waits
+  for that connection to end, as in Kotlin.
 - **`ScopeHeal`**, one per relay (`SpoolRelayHandle`, never a URL), outlives every `SpoolSession`. P4 calls `adopt` with
   the table's scopes, feeds every event the session drains to `handle(_:session:now:)`, calls `tick(session:now:)` at
   `nextDeadline(sessionReady:)`, and when `wantsRound(sessionReady:now:)` reads `CustodyStore.liveFrames` once, inside a
@@ -295,10 +301,15 @@ any set. What P4 wires:
   `.bridgeDeferred`, the router's `spoolAdmitted`, `spoolDeduplicated`, `spoolReopened` (copies under a guard),
   `spoolNonCanonical`, `spoolBridged`, and for both doors `reopenGuardsArmed`, `guardedDelivered`, `reopenedUnverified`,
   `reopenedSpent` and `reopenedUnread`. A copy is bridged only once it delivered.
-- **No reset evidence from a spool** (`.agents/context/crypto.md`, the reset heuristic). A relay's copy of a DM this phone
-  already holds is never acknowledged again; a first delivery over the relay is. Accepted limit: a peer's re-sealed copy
-  of a DM this phone already holds, reaching it only by a relay, earns no new ✓✓ until a radio copy arrives; it belongs to
-  the deferred reset unit.
+- **No reset evidence from a spool** (`.agents/context/crypto.md`, the reset heuristic). A first delivery over a relay is
+  acknowledged as any is. A relay's copy of a DM this phone already holds earns a re-ack only as a proven re-seal (P9b,
+  `Route.provenReSeal`, set by the spool door alone): custody holds a live copy under the id whose signed bytes differ
+  from the served ones, the copy is a `chat` to us, and its envelope's sender, its claimed sender, custody's copy's sender
+  and the stored row's sender all agree by their bytes; a read that cannot answer proves nothing. The re-ack ledger,
+  keyed by (author, id) as Kotlin's, bounds it to one receipt per era, as a radio copy. Two costs, pinned by
+  `SpoolReSealReceiptTests`: after a cold launch, at most one more receipt per re-sealed DM per relay per launch, past
+  the ledger's floor, until custody drops the original (at most 24 h); and a re-seal of a DM custody no longer holds
+  earns no ✓✓ over the relay. The radio branch of the exists-gate is unchanged.
 - **Closed in P8a, the two re-seal limits** (ADR 2026-11.em74): a spool's first sight and the radio's own reopen. Both
   were one shape, a copy that failed taking the mark the peer's re-seal then met; the reopen guard keeps the id unmarked
   until a copy opens, on both doors, as knit-next has since `bfdbad276`. The bytes memo the roadmap sketched was the
@@ -313,7 +324,8 @@ any set. What P4 wires:
   decides, and one that fails keeps the table without them.
 - **Custody changed** is called once, where `Mesh.settle` notices a custody revision change, beside the digest cue.
 - **Kotlin's cases left out of the lab**: `InternetPlaneLabTest`'s group, photo, file, ticket, commons and invite cases;
-  all six of `ResetOverRelayLabTest`, which wait for the deferred reset unit (`SpoolResetLabTests` names them).
+  `ResetOverRelayLabTest`'s case 3, `@Ignore`d in Kotlin (knit-next #184), a doc line in `SpoolResetLabTests`. Cases 1,
+  2 and 4 are ported (P9b); 5 and 6 are radio and covered elsewhere, and 7 is em74's.
 
 ### What P4b owes from P4a (2026-11-17)
 

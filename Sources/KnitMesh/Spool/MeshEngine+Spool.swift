@@ -14,8 +14,12 @@ extension MeshEngine {
         /// Already seen, and custody does not hold it: carry and deliver, never bridge.
         case unheld
         /// An id under a reopen guard, under bytes custody does not hold: the guard's sender's copy, a try left, is carried and
-        /// delivered, never marked or bridged (``pulledUnderGuard(_:now:wall:)``).
+        /// delivered, never marked or bridged (``pulledUnderGuard(_:proven:now:wall:)``).
         case guarded
+        /// Already seen, custody holds the id under other bytes, and the door proved this copy a re-seal
+        /// (``provesReSeal(_:claimed:held:)``): delivered to the exists-gate for its receipt, never carried (custody keeps the first
+        /// bytes under an id anyway), marked again or bridged.
+        case reSeal
         /// Settled now.
         case settled(ScopeHeal.Settlement)
     }
@@ -24,8 +28,16 @@ extension MeshEngine {
     enum HeldCopy: Equatable {
         /// Nothing live.
         case absent
-        /// A live frame, by its signed bytes.
-        case held(signed: [UInt8])
+        /// A live frame, by its signed bytes and its envelope's `senderId` as custody keeps them.
+        case held(signed: [UInt8], sender: String)
+
+        /// The signed bytes held, `nil` for none.
+        var signed: [UInt8]? {
+            guard case .held(let signed, _) = self else {
+                return nil
+            }
+            return signed
+        }
     }
 
     /// Verifies, delivers and settles one candidate `relay`'s heal loop raised, in one synchronous turn, in this order:
@@ -34,15 +46,19 @@ extension MeshEngine {
     /// 2. The signature, against ``verifierBundle(for:)``'s key (ours, a profile's own, the pinned one) read in a store unit
     ///    of its own, never through ``verify(_:)``: no key or a bad signature is `.unopenable`, with nothing marked seen, no
     ///    key request and nothing held in ``PendingInbound``; a unit that did not commit is `.notTaken`.
-    /// 3. What custody held under the id before, read in a unit of its own; a failed read is `.notTaken`.
+    /// 3. What custody held under the id before, read in a unit of its own; a failed read is `.notTaken`. From it and the
+    ///    row, the proof that this copy is the sender's re-seal of a DM we hold (``provesReSeal(_:claimed:held:)``), the one
+    ///    spool copy the exists-gate acknowledges.
     /// 4. The carry gate (``isCarriable(_:)``) and ``Router/admitPulled(envelope:now:)``: no ingress budget, no overhear
-    ///    (``pulledAdmission(_:held:served:)``). A copy the router already saw is carried and delivered when custody does not
-    ///    hold it, and settles `.delivered(keptLive: true)` with nothing else done when it does. A copy under a reopen guard
+    ///    (``pulledAdmission(_:held:served:proven:)``). A copy the router already saw is carried and delivered when custody
+    ///    does not hold it, and settles `.delivered(keptLive: true)` with nothing else done when it does. A copy under a reopen guard
     ///    settles the same way when custody holds its very bytes, which this node already judged, and is otherwise met as
-    ///    the radios' door meets it (``pulledUnderGuard(_:now:wall:)``).
-    /// 5. Custody's carry, then delivery through the shared core with no link: a chat's route is ``RatchetInbound/Route/Source/spool``
-    ///    and its hop `nil`. A custody write that failed is `.notTaken`, nothing delivered, and the router's mark taken back
-    ///    when this turn made it (``Router/reopenPulled(_:)``).
+    ///    the radios' door meets it (``pulledUnderGuard(_:proven:now:wall:)``). A copy already seen that is a proven re-seal
+    ///    goes to the exists-gate uncarried (``PulledAdmission/reSeal``).
+    /// 5. Custody's carry, then delivery through the shared core with no link: a chat's route is
+    ///    ``RatchetInbound/Route/Source/spool``, its hop `nil`, and ``RatchetInbound/Route/provenReSeal`` the proof. A custody
+    ///    write that failed is `.notTaken`, nothing delivered, and the router's mark taken back when this turn made it
+    ///    (``Router/reopenPulled(_:)``).
     /// 6. `keptLive`, read in a unit of its own; a failed read is `.notTaken`, the mark taken back as above.
     /// 7. The mark, which this turn's admission left: a ratchet open refused with a failure that would trigger a reset
     ///    reopens its id under a guard as a radio copy's does (``Router/reopen(_:sender:now:)``, knit-next `bfdbad276`), which takes
@@ -82,24 +98,22 @@ extension MeshEngine {
             return .notTaken
         }
         let heldBefore = held != .absent
+        let proven = provesReSeal(frame, claimed: candidate.claimedSender, held: held)
         let now = clock.monotonicMilliseconds()
         let admission = isCarriable(frame.envelope) ? router.admitPulled(envelope: frame.envelope, now: now) : nil
         if admission == .duplicate {
             spoolInbound.noteDuplicate()
         }
-        let pulled = Self.pulledAdmission(admission, held: held, served: frame.wire.signed)
-        if case .settled(let settled) = pulled {
+        let pulled = Self.pulledAdmission(admission, held: held, served: frame.wire.signed, proven: proven)
+        if let settled = settledApart(pulled, frame, proven: proven, now: now, wall: wall) {
             return settled
-        }
-        if pulled == .guarded {
-            return pulledUnderGuard(frame, now: now, wall: wall)
         }
         // `fresh`: this turn's admission marked the id, and it may be bridged once it delivers.
         let fresh = pulled == .new
         // A spool relay is no link peer: the frame has no source the ledger could count.
         let carry = custody.carrying(frame.carried, in: stores.custody, now: wall) { true }
         noteCustodyWrite(carry, of: frame.envelope, from: nil)
-        guard carry?.refusal != CustodyRefusal.writeFailed, case let delivered = deliverPulled(frame),
+        guard carry?.refusal != CustodyRefusal.writeFailed, case let delivered = deliverPulled(frame, proven: proven),
             let keptLive = custodyHolds(id, now: wall)
         else {
             // Only an insert this turn made is taken back.
@@ -115,6 +129,28 @@ extension MeshEngine {
         return .delivered(keptLive: keptLive)
     }
 
+    /// How `pulled` settles a copy that is neither a first sight nor one custody lacks, or `nil` for those two: a settlement
+    /// already decided, a copy under a reopen guard (``pulledUnderGuard(_:proven:now:wall:)``), or a proven re-seal the
+    /// router already saw, delivered to the exists-gate for its receipt and never carried, marked or bridged.
+    private func settledApart(
+        _ pulled: PulledAdmission, _ frame: ScopeFrame, proven: Bool, now: Int64, wall: Int64
+    ) -> ScopeHeal.Settlement? {
+        switch pulled {
+        case .settled(let settled):
+            return settled
+        case .guarded:
+            return pulledUnderGuard(frame, proven: proven, now: now, wall: wall)
+        case .reSeal:
+            _ = deliverPulled(frame, proven: true)
+            guard let keptLive = custodyHolds(frame.envelope.id, now: wall) else {
+                return .notTaken
+            }
+            return .delivered(keptLive: keptLive)
+        case .new, .unheld:
+            return nil
+        }
+    }
+
     /// A verified copy under a reopen guard whose bytes custody does not hold (knit-next `bfdbad276`, `MeshRouter.handleGuarded` at
     /// knit-next `main`, which a pull reaches through `ScopeSync.kt:3389`), never marked or bridged and never `.notTaken`,
     /// which would pull it again every round for the guard's 22 minutes:
@@ -122,10 +158,11 @@ extension MeshEngine {
     ///   carried, no try spent, `.delivered(keptLive:)` as custody stands;
     /// - the guarded sender's, its signature's tries spent: carried, since custody keeps the first bytes under an id and these
     ///   are authentic, and not delivered;
-    /// - delivered on a try, as any copy is, along a guarded spool route: marked only when it opens (``settleGuard(_:sender:route:)``).
+    /// - delivered on a try, as any copy is, along a guarded spool route carrying the door's proof: marked only when it opens
+    ///   or meets the row it names (``settleGuard(_:sender:route:)``).
     /// A custody write or read that fails is `.notTaken`, as anywhere at the door; the write comes before the try, so a
     /// failed one spends none.
-    private func pulledUnderGuard(_ frame: ScopeFrame, now: Int64, wall: Int64) -> ScopeHeal.Settlement {
+    private func pulledUnderGuard(_ frame: ScopeFrame, proven: Bool, now: Int64, wall: Int64) -> ScopeHeal.Settlement {
         let id = frame.envelope.id
         let check: Router.GuardedCheck =
             isGuardedShape(frame.wire, frame.envelope, now: now) ? .verified(signature: frame.wire.sig) : .unverified
@@ -145,6 +182,7 @@ extension MeshEngine {
             spoolInbound.beginDelivery()
             var route = RatchetInbound.Route(source: .spool, signed: true, origin: .firstVerdict, wire: frame.wire)
             route.guarded = true
+            route.provenReSeal = proven
             handleChat(frame.envelope, route: route)
             _ = spoolInbound.takeUndelivered(id)
         }
@@ -178,46 +216,98 @@ extension MeshEngine {
         return committed ? .some(frame) : nil
     }
 
-    /// What the router's answer `admission` leaves the door to do, given what custody `held` under the id before and the
-    /// candidate's `served` signed bytes: a first sight is delivered; a copy already seen is carried and delivered when
-    /// custody does not hold it, and settles kept when it does; a copy under a reopen guard settles kept when custody holds
+    /// What the router's answer `admission` leaves the door to do, given what custody `held` under the id before, the
+    /// candidate's `served` signed bytes and whether the door `proven` it a re-seal: a first sight is delivered; a copy
+    /// already seen is carried and delivered when custody does not hold it, goes to the exists-gate uncarried when it is a
+    /// proven re-seal, and settles kept otherwise; a copy under a reopen guard settles kept when custody holds
     /// those very bytes, which this node already judged, and is met as a guarded copy otherwise; and a refusal of the
     /// frame's own bytes (`nil` when the carry gate refused it, or an id not of its type's shape) is
     /// ``ScopeHeal/Settlement/refusedByCarry``, with nothing marked seen. The frame rule and the candidate's open make that
     /// last unreachable; it stays as defence.
-    static func pulledAdmission(_ admission: Router.Admission?, held: HeldCopy, served: [UInt8]) -> PulledAdmission {
+    static func pulledAdmission(_ admission: Router.Admission?, held: HeldCopy, served: [UInt8], proven: Bool) -> PulledAdmission {
         switch admission {
         case .new:
             .new
         case .duplicate, .refused:
-            held == .absent ? .unheld : .settled(.delivered(keptLive: true))
+            held == .absent ? .unheld : proven ? .reSeal : .settled(.delivered(keptLive: true))
         case .guarded:
             // The port's own saving: custody keeps the first bytes under an id, so these are the bytes that failed. A heal
             // settlement only, which never settles the guard, or a stale original would mark the id.
-            held == .held(signed: served) ? .settled(.delivered(keptLive: true)) : .guarded
+            held.signed == served ? .settled(.delivered(keptLive: true)) : .guarded
         case .nonCanonical, nil:
             .settled(.refusedByCarry)
         }
     }
 
-    /// The shared delivery core for a frame no link handed over: a profile as any is, and a chat along a spool's route, the
-    /// one other type the frame rule admits into a DM scope. Answers whether it delivered: `false` when its ratchet open
-    /// was refused with a typed failure or left for the replay (``SpoolInbound/takeUndelivered(_:)``).
-    private func deliverPulled(_ frame: ScopeFrame) -> Bool {
+    /// The shared delivery core for a frame no link handed over: a profile as any is, and a chat along a spool's route
+    /// carrying the door's proof, the one other type the frame rule admits into a DM scope. Answers whether it delivered:
+    /// `false` when its ratchet open was refused with a typed failure or left for the replay
+    /// (``SpoolInbound/takeUndelivered(_:)``).
+    private func deliverPulled(_ frame: ScopeFrame, proven: Bool) -> Bool {
         spoolInbound.beginDelivery()
         if frame.envelope.type == .profile {
             handleProfile(frame.wire, frame.envelope)
         } else {
-            handleChat(frame.envelope, route: RatchetInbound.Route(source: .spool, signed: true, origin: .firstVerdict, wire: frame.wire))
+            var route = RatchetInbound.Route(source: .spool, signed: true, origin: .firstVerdict, wire: frame.wire)
+            route.provenReSeal = proven
+            handleChat(frame.envelope, route: route)
         }
         return !spoolInbound.takeUndelivered(frame.envelope.id)
+    }
+
+    /// Whether `frame` is the sender's own re-seal of a DM to us whose row we hold (ADR 2026-11.adrq, P9b): the one spool
+    /// copy the exists-gate acknowledges, so a re-seal the peer sent after a reset earns its ✓✓ over the relay, bounded
+    /// per era by ``answeredInEra(_:author:)`` as a radio copy's is. Custody keeps the first bytes under an id, so custody
+    /// holding the id live under other bytes signed by the same sender is the re-seal, and the same bytes are our own
+    /// history served back (a cold launch's re-pull, a second relay), which earns nothing. The stored row's sender, the
+    /// held copy's and the copy's own all agree, by their bytes (ADR 2026-09.jc2x).
+    ///
+    /// `false` for anything else, and for any read that cannot answer: no live copy in custody (one it dropped included,
+    /// a limit recorded in ADR 2026-11.adrq), a row read whose unit failed, a frame not a DM to us. Knit for Android
+    /// acknowledges every copy at the exists-gate (`InboundPipeline.kt:1849-1869` at knit-next `989abec66`); this port's
+    /// accounted set and re-ack ledger live in memory, so that would seal one receipt per re-pulled DM at every cold launch.
+    func provesReSeal(_ frame: ScopeFrame, claimed: NodeId, held: HeldCopy) -> Bool {
+        let id = frame.envelope.id
+        return Self.reSealProven(frame, claimed: claimed, held: held, me: nodeId) {
+            let read = stores.transactor.atomically { () -> String?? in .some(stores.messages.message(id)?.senderId.string) }
+            guard case .committed(let row) = read else {
+                return .failed
+            }
+            return row.map(ReSealRow.sender) ?? .absent
+        }
+    }
+
+    /// What the proof's row read answered: the stored row's sender, no row, or a unit that failed.
+    enum ReSealRow: Equatable {
+        case sender(String)
+        case absent
+        case failed
+    }
+
+    /// ``provesReSeal(_:claimed:held:)``'s rule over its inputs, pure: the served `frame`, the `claimed` sender the copy
+    /// verified against, custody's `held` copy, this node `me`, and the row's sender, which `row` reads only once every
+    /// other part holds. Each part is required: custody holds other bytes, the frame is a chat to `me`, and the envelope's
+    /// sender, custody's copy's and the row's are `claimed`, all by their bytes.
+    static func reSealProven(_ frame: ScopeFrame, claimed: NodeId, held: HeldCopy, me: NodeId, row: () -> ReSealRow) -> Bool {
+        let envelope = frame.envelope
+        let sender = ExactKey(claimed.string)
+        guard case .held(let signed, let holder) = held, signed != frame.wire.signed, envelope.type == .chat,
+            envelope.recipientId.map({ ExactKey($0) }) == ExactKey(me.string), ExactKey(envelope.senderId) == sender,
+            ExactKey(holder) == sender
+        else {
+            return false
+        }
+        guard case .sender(let rowSender) = row() else {
+            return false
+        }
+        return ExactKey(rowSender) == sender
     }
 
     /// What custody holds under `id` live at `now`, read in a store unit of its own; `nil` when the unit failed, which a SQL
     /// store would otherwise answer as "not held" (ADR 2026-09.nyya).
     func custodyCopy(_ id: String, now: Int64) -> HeldCopy? {
         let read = stores.transactor.atomically { () -> HeldCopy? in
-            stores.custody.frame(id, now: now).map { .held(signed: $0.signed) } ?? HeldCopy.absent
+            stores.custody.frame(id, now: now).map { .held(signed: $0.signed, sender: $0.envelope.senderId) } ?? HeldCopy.absent
         }
         guard case .committed(let held) = read else {
             return nil

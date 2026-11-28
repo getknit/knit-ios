@@ -41,7 +41,7 @@ public enum SpoolSessionFuzz {
     public static func run(_ script: [UInt8], me: NodeId, peer: NodeId, keys: [ScopeKeys]) -> Int {
         let scopes = keys.enumerated().compactMap { index, key in
             let retiring = index == keys.count - 1
-            return SpoolScope.of(key, peer: peer, retiring: retiring, retiringUntil: retiring ? Fixture.drainEnd : nil)
+            return SpoolScope.of(key, peer: peer, retiring: retiring, retiringUntil: retiring ? Fixture.drainEnd : nil, resetInit: nil)
         }
         guard !scopes.isEmpty else {
             return 0

@@ -167,7 +167,9 @@ import Testing
         iphone.deliver(
             try android.dm(MessageContent(body: "hello"), to: me, prekey: prekey, id: id, sentAt: now, now: stamp + 1), from: android)
         #expect(iphone.engine.receipts.receiptsSealed == 2, "one receipt for the new era")
-        #expect(iphone.engine.reAcks.entry(id)?.rootTag == newTag && iphone.engine.reAcks.entry(id)?.step == 0)
+        #expect(
+            iphone.engine.reAcks.entry(id, author: alice.nodeId.string)?.rootTag == newTag
+                && iphone.engine.reAcks.entry(id, author: alice.nodeId.string)?.step == 0)
 
         // Her second pass, past our router's window and inside the receipt's floor.
         iphone.clock.advance(ResetReseal.secondPassMilliseconds)

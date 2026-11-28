@@ -212,7 +212,8 @@ publish it honestly.
   unanswered reset, or with no session, it is declined, sends no frame, sealed or cleartext, and is held in memory (at
   most 64 ids per author, 4,096 in all), then flushed as ticks of at most twelve ids once an open from that author
   commits while the scopes' generation moved, and at every heal. Meanwhile the DM stays in every custody to its TTL, as
-  under a sealed receipt. With the ratchet's switch on, toward an author whose pinned profile carries
+  under a sealed receipt. A relay's copy earns a repeat's receipt only as a proven re-seal (`spool.md`, "No reset
+  evidence from a spool"), bounded by the same ledger. With the ratchet's switch on, toward an author whose pinned profile carries
   `CAP_RATCHET` and a bundle, it is instead a sealed `CTL_RECEIPT` chat to the author, flooded and custodied for its
   day like any DM, carrying up to eleven of that author's room ticks; it purges nothing, ours included. A seal the
   facade cannot make sends the cleartext one in its place, and a store that fails sends neither, as Kotlin's throw

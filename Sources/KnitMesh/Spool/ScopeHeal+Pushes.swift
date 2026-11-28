@@ -3,12 +3,13 @@ import KnitWire
 /// A round's pushes (`pushMissing`, `ScopeSync.kt:2122-2153`, `:2236-2251`), one at a time, within the connection's send
 /// queue and the hour's upload budget (P4b1).
 extension ScopeHeal {
-    /// The frames this spool lacks and will take (`pushMissing`, `:2122-2153`), in custody's order. A retiring scope takes
-    /// none (C-3.1-3).
+    /// The frames this spool lacks and will take (`pushMissing`, `ScopeSync.kt:2446-2456` at knit-next `989abec66`), in
+    /// custody's order. A retiring scope takes none (C-3.1-3) unless our own unanswered reset rides it
+    /// (``SpoolScope/resetInit``, C-3.1-5), and then only what ``pushable(_:_:session:now:)``'s refill admits: that reset.
     mutating func beginPushes(_ session: inout SpoolSession, now: SpoolNow) {
         // Every caller holds a step.
         if var current = step, let state = states[current.scope.id] {
-            if !current.scope.retiring {
+            if !current.scope.retiring || current.scope.resetInit != nil {
                 current.pushes = current.held.filter { held in
                     !current.listedSet.contains(held.id) && !state.invalid.contains(held.id) && !state.unpushable.contains(held.id)
                         && !upload.storedRecently(held.id, now: now.monotonic) && pushable(held, current, session: session, now: now)
@@ -25,6 +26,11 @@ extension ScopeHeal {
     /// Two bounds of this port's own (P4b1): while the connection's send queue is at its cap (``outboundFull``) the pushes
     /// wait for it to drain, and a push that the hour's upload budget (``SpoolUpload``) cannot carry ends the scope's
     /// pushes for this round, counted, the frame left for a later hour.
+    ///
+    /// Each push is judged again against the scope as the table holds it now (``ScopeFrames/mayRefill(_:me:scope:)``),
+    /// this port's own rule: Kotlin builds the refill once (`pushMissing`, `ScopeSync.kt:2446-2456` at knit-next
+    /// `989abec66`), while here ``ScopeHeal/adopt(_:)`` can reshape the scope under a step in flight, and a reset answered
+    /// or superseded since the list was built must not go out. A push so dropped is left to the next listing.
     mutating func nextPush(_ session: inout SpoolSession, now: SpoolNow) {
         // Every caller holds a step.
         if var current = step {
@@ -42,6 +48,9 @@ extension ScopeHeal {
                     break
                 }
                 current.pushes.removeFirst()
+                guard ScopeFrames.mayRefill(held.envelope, me: me, scope: current.scope) else {
+                    continue
+                }
                 let stamp: PowStamp?
                 switch stampNeed(scope, session: session, now: now) {
                 case .unasked:

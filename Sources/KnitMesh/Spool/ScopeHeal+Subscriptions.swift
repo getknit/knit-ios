@@ -17,8 +17,19 @@ extension ScopeHeal {
     /// Subscribes every table scope not subscribed on this connection, not parked and not waiting on a stamp, at most one
     /// pass per ``ScopeHeal/healFloorMilliseconds`` (so a spool that refuses `internal` costs a `sub` per interval, not
     /// per record), in `sub`s of at most ``ScopeHeal/subBatch`` scopes. Scopes that left the table are forgotten on the
-    /// connection first. The session holds the batch to the spool's `maxScopes`, in the table's order, so a spool's cap
-    /// drops retiring scopes and the least recent peers first.
+    /// connection first.
+    ///
+    /// The pass holds itself to the spool's `maxScopes` (``SpoolSession/subscriptionRoom``) in the table's order, so a
+    /// spool's cap drops the other retiring scopes and the least recent peers first. The two scopes our own pending reset
+    /// rides (``SpoolScope/resetInit``) take the room as one: both or neither, and a pair that does not fit leaves the room
+    /// to the next scope, so no cap keeps the new scope, which the peer cannot read yet, and drops the one it reads. A
+    /// pair whose replaced scope is already subscribed needs room for the new one alone; on a connection already at its
+    /// cap, it waits for the connection to end, as a new scope does in Kotlin.
+    ///
+    /// A scope waiting on a stamp holds its room while it waits, a pair's member included: a proof-of-work spool refuses
+    /// the first `sub` of a scope it does not hold, and the new scope of a reset is always new, so a later scope must not
+    /// take the room its search holds, nor a stamp that lapsed at the UTC day's end split the pair. A scope given no room
+    /// asks no stamp.
     mutating func syncSubscriptions(_ session: inout SpoolSession, now: SpoolNow) {
         session.retainSubscriptions(Set(states.keys))
         guard session.isReady, subsWanted, now.monotonic >= nextSubAt else {
@@ -26,7 +37,21 @@ extension ScopeHeal {
         }
         var subs: [ScopeSub] = []
         var stamped: Set<SpoolID> = []
-        for scope in table where !session.isSubscribed(scope.id) && !isParked(scope.id, now: now.monotonic) {
+        var room = session.subscriptionRoom
+        var granted: Set<SpoolID> = []
+        for scope in table where wanted(scope, session: session, now: now) {
+            if !granted.contains(scope.id) {
+                // A pending pair's members this pass wants, a stamp's wait included, taken together; any other scope alone.
+                let unit =
+                    scope.resetInit == nil
+                    ? [scope.id]
+                    : table.filter { $0.resetInit != nil && $0.peer == scope.peer && wanted($0, session: session, now: now) }.map(\.id)
+                guard unit.count <= room else {
+                    continue
+                }
+                room -= unit.count
+                granted.formUnion(unit)
+            }
             switch stampNeed(scope.id, session: session, now: now) {
             case .unasked:
                 subs.append(ScopeSub(scope: scope.id.bytes, bounds: ScopeFrames.bounds))
@@ -51,6 +76,11 @@ extension ScopeHeal {
             }
             stampedSubs.formUnion(stamped.intersection(sent))
         }
+    }
+
+    /// Whether this pass takes room for `scope`: not subscribed here and not parked, whether or not it waits on a stamp.
+    private func wanted(_ scope: SpoolScope, session: SpoolSession, now: SpoolNow) -> Bool {
+        !session.isSubscribed(scope.id) && !isParked(scope.id, now: now.monotonic)
     }
 
     /// The spool refused a scope (a `sub`'s scoped `err`, or a batch's unscoped one), and the session forgot it

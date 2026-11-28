@@ -133,6 +133,14 @@ internal struct ScopeHeal: Sendable, CustomStringConvertible, CustomDebugStringC
     /// Takes the scope table (``ScopeTable/scopes``): a scope that left takes its state with it and its mining is
     /// cancelled; a new one is dirty and subscribed at the next chance. Its subscriptions go at the next input that holds
     /// the session.
+    ///
+    /// A scope that stayed but takes another push set (``SpoolScope/reshaped(from:)``: it retired, or our pending reset
+    /// began, moved or ended on it) heals at once (`adoptScopes`, `ScopeSync.kt:1334-1342` at knit-next `989abec66`): it is
+    /// dirty past its floor, and owes a listing whatever its fold says (``ScopeState/listOwed``, which a listing already
+    /// out does not clear), since the port's unpushable set would otherwise keep a frame its old shape refused, the reset
+    /// itself among them, out of a fold that already matches. A step in flight on it goes on under the new shape: the
+    /// listing it waits on and the push list built after it judge what the scope takes now, and ``nextPush(_:now:)``
+    /// judges each queued push again before it goes, so a push queued under the old shape never leaves.
     mutating func adopt(_ scopes: [SpoolScope]) {
         let ids = Set(scopes.map(\.id))
         for gone in states.keys where !ids.contains(gone) {
@@ -143,9 +151,15 @@ internal struct ScopeHeal: Sendable, CustomStringConvertible, CustomDebugStringC
                 outbox.append(.cancelMining(request))
             }
         }
-        for scope in scopes where states[scope.id] == nil {
-            states[scope.id] = ScopeState()
-            dirty.insert(scope.id)
+        for scope in scopes {
+            if states[scope.id] == nil {
+                states[scope.id] = ScopeState()
+                dirty.insert(scope.id)
+            } else if let was = scopesById[scope.id], scope.reshaped(from: was) {
+                states[scope.id]?.listOwed = true
+                states[scope.id]?.lastHealAt = nil
+                dirty.insert(scope.id)
+            }
         }
         table = scopes
         scopesById = [:]
@@ -153,13 +167,18 @@ internal struct ScopeHeal: Sendable, CustomStringConvertible, CustomDebugStringC
             scopesById[scope.id] = scope
         }
         round?.due.removeAll { !ids.contains($0) }
-        if let current = step, !ids.contains(current.scope.id) {
-            // A pull in flight gives back what its worst case did not use.
-            if case .pulling = current.phase {
-                intake.refund(bytes: current.pullReserved - min(current.pullReceived, current.pullReserved))
+        if var current = step {
+            if let now = scopesById[current.scope.id] {
+                current.scope = now
+                step = current
+            } else {
+                // A pull in flight gives back what its worst case did not use.
+                if case .pulling = current.phase {
+                    intake.refund(bytes: current.pullReserved - min(current.pullReceived, current.pullReserved))
+                }
+                // Its answer, when it comes, answers nothing; the next tick moves the round on.
+                step = nil
             }
-            // Its answer, when it comes, answers nothing; the next tick moves the round on.
-            step = nil
         }
         subsWanted = true
         nextSubAt = .min

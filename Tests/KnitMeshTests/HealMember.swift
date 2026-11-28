@@ -19,10 +19,10 @@ enum ScopeFixture {
         ScopeCrypto.dmScope(pairwiseRoot: fixtureBytes(32, seed: seed), alice.nodeId, bob.nodeId)
     }
 
-    /// `member`'s view of the pair's scope.
-    static func scope(for member: TestPeer, retiring: Bool = false, seed: Int = 40) -> SpoolScope {
+    /// `member`'s view of the pair's scope, carrying `resetInit` when our own reset waits on it.
+    static func scope(for member: TestPeer, retiring: Bool = false, seed: Int = 40, resetInit: [UInt8]? = nil) -> SpoolScope {
         let peer = member == alice ? bob : alice
-        guard let scope = SpoolScope.of(keys(seed), peer: peer.nodeId, retiring: retiring, retiringUntil: nil) else {
+        guard let scope = SpoolScope.of(keys(seed), peer: peer.nodeId, retiring: retiring, retiringUntil: nil, resetInit: resetInit) else {
             preconditionFailure("a derived scope id is 32 bytes")
         }
         return scope
@@ -39,7 +39,7 @@ enum ScopeFixture {
         _ number: Int, from: TestPeer = alice, to: TestPeer = bob, sentAt: Int64 = wall, version: Int = 2, reset: Bool = false,
         bareFlag: Bool = false, pendingInit: Bool = false, ratchet: Bool = true, padding: Int = 24, id: String? = nil
     ) -> TestFrame {
-        let initial = (reset || pendingInit) ? RatchetInit(eph: fixtureBytes(32, seed: 500 + number), pkid: 1, at: 0) : nil
+        let initial = (reset || pendingInit) ? RatchetInit(eph: initEph(number), pkid: 1, at: 0) : nil
         let header = RatchetHeader(
             se: 1, ek: fixtureBytes(32, seed: number), pe: 0, n: number, initial: initial, flags: reset || bareFlag ? 1 : 0)
         let enc = EncEnvelope(

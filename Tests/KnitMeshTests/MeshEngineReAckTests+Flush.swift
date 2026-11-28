@@ -101,8 +101,10 @@ extension MeshEngineReAckTests {
         fixture.engine.heal()
         let sealed = ticks(acking: ids, fixture, android)
         #expect(sealed.count == 2 && sealed.last?.acks == [id], "exactly one more, acking the held id")
-        #expect(fixture.engine.reAcks.entry(id)?.rootTag == fixture.engine.ratchet.rootTag(of: alice.nodeId), "under the new root")
-        #expect(fixture.engine.reAcks.entry(id)?.receiptId == sealed.last?.written.envelope.id)
+        #expect(
+            fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.rootTag == fixture.engine.ratchet.rootTag(of: alice.nodeId),
+            "under the new root")
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.receiptId == sealed.last?.written.envelope.id)
         #expect(fixture.engine.presentation.heldTicks.count(for: alice.nodeId) == 0)
         #expect(fixture.transport.written(.receipt).isEmpty)
     }

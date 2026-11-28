@@ -271,4 +271,14 @@ import Testing
         lab.run(4)
         #expect(alice.mineRequests.count == 1, "nothing asked before the day rolls")
     }
+
+    /// A `sub` past the spool's `maxRecord` cannot be sent: the session ends the connection as too large, and the pass sends
+    /// nothing more on it (``SpoolSession/subscribe(_:now:)``'s refusal, which room alone does not foresee).
+    @Test func aSubPastTheSpoolsMaxRecordEndsTheConnectionAndThePass() {
+        let limits = SpoolLimits(maxBlob: 65_536, maxRecord: 40, maxScopes: 64, maxPull: 64, maxFramesCap: 400, maxTtlMs: 604_800_000)
+        let lab = HealLab([Fixture.alice], spool: FakeSpool(limits: limits, now: Fixture.wall))
+        let alice = lab.members[0]
+        #expect(!alice.session.isReady, "the sub did not fit: the connection ended")
+        #expect(alice.subs.isEmpty && alice.heal.state(Fixture.scope(for: Fixture.alice).id) != nil)
+    }
 }

@@ -68,13 +68,16 @@ internal enum ScopeFrames {
         return header.initial?.eph
     }
 
-    /// Whether a frame the rule admits may be pushed into `scope` (`mayRefill`, `:134-141`; C-3.1-3, C-3.1-5). Kotlin
-    /// pushes our own reset only into a scope whose `resetInit` names it, and every scope's is `null` here (ADR
-    /// 2026-11.adrq: the exception is deferred with the ratchet rules it needs), so our own flagged reset is pushed
-    /// nowhere, into a live scope or a retiring one, and nothing else goes into a retiring one.
+    /// Whether a frame the rule admits may be pushed into `scope` (`mayRefill`, `ScopeFrames.kt:134-141` at knit-next
+    /// `989abec66`; C-3.1-3, C-3.1-5; knit-next ADR 2026-10.j67x rule 1). Our own flagged reset goes only into a scope
+    /// whose ``SpoolScope/resetInit`` is its init's ephemeral, by the bytes: the unanswered reset into both of the peer's
+    /// scopes, the retiring one the peer still reads among them, and a reset of ours that is no longer the unanswered one
+    /// (a race lost on it, or superseded) into none. Every other frame goes into a live scope alone. So a retiring scope
+    /// takes exactly one frame of ours, the pending reset, and only the flagged one: the peer adopts nothing else under
+    /// its one-minute reset floor, and once it adopts it derives the new scope, where everything else of ours went.
     static func mayRefill(_ envelope: RelayEnvelope, me: NodeId, scope: SpoolScope) -> Bool {
-        guard ownResetInit(envelope, me: me, peer: scope.peer) == nil else {
-            return false
+        if let reset = ownResetInit(envelope, me: me, peer: scope.peer) {
+            return reset == scope.resetInit
         }
         return !scope.retiring
     }

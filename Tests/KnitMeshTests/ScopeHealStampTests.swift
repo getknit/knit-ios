@@ -14,7 +14,7 @@ import Testing
 
     /// Alice's view of the pair's scope as a retiring one whose drain ends at `until`.
     private static func retiring(until: Int64) -> SpoolScope? {
-        SpoolScope.of(Fixture.keys(), peer: Fixture.bob.nodeId, retiring: true, retiringUntil: until)
+        SpoolScope.of(Fixture.keys(), peer: Fixture.bob.nodeId, retiring: true, retiringUntil: until, resetInit: nil)
     }
 
     /// Alice carrying `scope` alone on a spool that asks 8 bits, her searches held.

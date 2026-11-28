@@ -11,7 +11,7 @@ enum SpoolCandidates {
     /// `me`'s view of a scope shared with `peer`, from a fixed root.
     static func scope(_ me: TestPeer, _ peer: TestPeer, seed: Int = 40) -> SpoolScope {
         let keys = ScopeCrypto.dmScope(pairwiseRoot: fixtureBytes(32, seed: seed), me.nodeId, peer.nodeId)
-        guard let scope = SpoolScope.of(keys, peer: peer.nodeId, retiring: false, retiringUntil: nil) else {
+        guard let scope = SpoolScope.of(keys, peer: peer.nodeId, retiring: false, retiringUntil: nil, resetInit: nil) else {
             preconditionFailure("a derived scope id is 32 bytes")
         }
         return scope
@@ -236,15 +236,23 @@ enum SpoolCandidates {
 
     @Test func aRefusalOfTheFramesOwnBytesIsRefusedByCarryAndMarksNothing() {
         let bytes: [UInt8] = [1, 2]
-        let held = MeshEngine.HeldCopy.held(signed: bytes)
-        #expect(MeshEngine.pulledAdmission(nil, held: .absent, served: bytes) == .settled(.refusedByCarry), "the carry gate refused it")
-        #expect(MeshEngine.pulledAdmission(.nonCanonical, held: held, served: bytes) == .settled(.refusedByCarry))
-        #expect(MeshEngine.pulledAdmission(.new, held: .absent, served: bytes) == .new)
-        #expect(MeshEngine.pulledAdmission(.refused, held: .absent, served: bytes) == .unheld)
-        #expect(MeshEngine.pulledAdmission(.duplicate, held: held, served: [3]) == .settled(.delivered(keptLive: true)))
-        #expect(MeshEngine.pulledAdmission(.guarded, held: held, served: bytes) == .settled(.delivered(keptLive: true)), "judged")
-        #expect(MeshEngine.pulledAdmission(.guarded, held: held, served: [3]) == .guarded, "other bytes meet the guard")
-        #expect(MeshEngine.pulledAdmission(.guarded, held: .absent, served: bytes) == .guarded)
+        let held = MeshEngine.HeldCopy.held(signed: bytes, sender: "x")
+        typealias Copy = MeshEngine.HeldCopy
+        func admission(_ answer: Router.Admission?, _ held: Copy, _ served: [UInt8], proven: Bool = false) -> MeshEngine.PulledAdmission {
+            MeshEngine.pulledAdmission(answer, held: held, served: served, proven: proven)
+        }
+        #expect(admission(nil, .absent, bytes) == .settled(.refusedByCarry), "the carry gate refused it")
+        #expect(admission(.nonCanonical, held, bytes) == .settled(.refusedByCarry))
+        #expect(admission(.nonCanonical, held, [3], proven: true) == .settled(.refusedByCarry), "a proof opens no refused frame")
+        #expect(admission(.new, .absent, bytes) == .new)
+        #expect(admission(.refused, .absent, bytes) == .unheld)
+        #expect(admission(.duplicate, held, [3]) == .settled(.delivered(keptLive: true)))
+        #expect(admission(.duplicate, held, [3], proven: true) == .reSeal, "a proven re-seal goes to the exists-gate uncarried")
+        #expect(admission(.duplicate, .absent, [3], proven: true) == .unheld)
+        #expect(admission(.guarded, held, bytes) == .settled(.delivered(keptLive: true)), "judged")
+        #expect(admission(.guarded, held, [3]) == .guarded, "other bytes meet the guard")
+        #expect(admission(.guarded, held, [3], proven: true) == .guarded, "and a proof changes nothing there")
+        #expect(admission(.guarded, .absent, bytes) == .guarded)
         var inbound = SpoolInbound()
         inbound.note(.refusedByCarry)
         #expect(inbound.counts.refusedByCarry == 1)

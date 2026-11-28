@@ -18,7 +18,7 @@ extension SpoolSession {
         guard isReady else {
             return []
         }
-        var room = max(limits?.maxScopes ?? Int.max, 1) - subscriptions.count
+        var room = subscriptionRoom
         var batch: [(SpoolID, ScopeSub)] = []
         var named: Set<SpoolID> = []
         for sub in subs {

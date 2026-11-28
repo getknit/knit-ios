@@ -10,9 +10,12 @@ import KnitWire
 ///   the person accepts.
 /// - **Per scope, never per frame.** A scope is subscribed whole or not at all, so its local fold stays the spool's.
 /// - **A cap.** At most ``maxPeers`` peers, ranked by this phone's own record of activity with each (`recent`), never a
-///   peer's `sentAt`, which the peer writes. Live scopes come before retiring ones. A spool's `maxScopes` is not read
-///   here: each session holds its own `sub`s to its own spool's cap, in this order, so one spool's cap costs no other
-///   relay a scope.
+///   peer's `sentAt`, which the peer writes. Live scopes come before retiring ones, but for the retiring scope our own
+///   unanswered reset rides (``SpoolScope/resetInit``), which goes right after its peer's live scope: the peer reads only
+///   that one until it adopts the reset, so a cap must never keep the new scope and drop it (this port's own order;
+///   Kotlin has no cap). A spool's `maxScopes` is not read here: each session holds its own `sub`s to its own spool's
+///   cap, in this order, the pending pair both or neither (``ScopeHeal/syncSubscriptions(_:now:)``), so one spool's cap
+///   costs no other relay a scope.
 /// - **No change on a failed read.** `nil` for `dmScopes`, `accepted` or `blocked` keeps the table as it stands
 ///   (``Update/unchanged``), never an empty one that would drop every subscription on a passing store error.
 ///
@@ -29,7 +32,8 @@ internal struct ScopeTable: Sendable, Equatable {
         case unchanged
     }
 
-    /// The scopes, live ones by rank first, then retiring ones by rank.
+    /// The scopes, live ones by rank first, each followed by its retiring scope when our pending reset rides it, then the
+    /// other retiring ones by rank.
     private(set) var scopes: [SpoolScope] = []
     /// The relays every scope rides, in handle order.
     private(set) var relays: [SpoolRelayHandle] = []
@@ -61,10 +65,23 @@ internal struct ScopeTable: Sendable, Equatable {
             return left != right ? left > right : lhs.peerId < rhs.peerId
         }
         let kept = ranked.prefix(Self.maxPeers)
-        let live = kept.compactMap { SpoolScope.of($0.live, peer: $0.peerId, retiring: false, retiringUntil: nil) }
-        let retiring = kept.compactMap { entry in
-            entry.retiring.flatMap { keys in
-                SpoolScope.of(keys, peer: entry.peerId, retiring: true, retiringUntil: entry.retiringUntil)
+        var live: [SpoolScope] = []
+        var retiring: [SpoolScope] = []
+        for entry in kept {
+            // Both of the peer's scopes carry our pending reset's init (`ScopeRegistry.kt:205-206`).
+            let reset = entry.pendingResetInit
+            if let scope = SpoolScope.of(entry.live, peer: entry.peerId, retiring: false, retiringUntil: nil, resetInit: reset) {
+                live.append(scope)
+            }
+            guard let keys = entry.retiring,
+                let scope = SpoolScope.of(keys, peer: entry.peerId, retiring: true, retiringUntil: entry.retiringUntil, resetInit: reset)
+            else {
+                continue
+            }
+            if reset == nil {
+                retiring.append(scope)
+            } else {
+                live.append(scope)
             }
         }
         let next = Self(scopes: Self.unique(live + retiring), relays: Array(Set(relays)).sorted())

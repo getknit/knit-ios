@@ -31,7 +31,9 @@ import KnitWire
 /// has the same bound. In memory only, bounded oldest receipt first at
 /// custody's row cap and aged out custody's TTL after an entry's last receipt (by then that receipt has left custody, so it
 /// would re-seal anyway); a restart re-arms one receipt per held DM. Pure: the caller passes the wall clock, the one
-/// custody's `now` reads. Ids compare by their bytes (ADR 2026-09.jc2x).
+/// custody's `now` reads. An entry is keyed by the DM's author and its id together, as Kotlin's `Key(authorId, ackedId)`
+/// is (`DmReAckLedger.kt` at knit-next `989abec66`), so one author's receipt never touches another's entry or floor. Ids
+/// compare by their bytes (ADR 2026-09.jc2x).
 public struct DmReAckLedger: Sendable {
     /// One acked DM: the root its last receipt was sealed under, that receipt's frame id, when, and how many times it was
     /// re-sealed in this era.
@@ -64,9 +66,20 @@ public struct DmReAckLedger: Sendable {
     /// How long after its last receipt an entry ages out, custody's TTL (`DEFAULT_TTL_MS`).
     public let ttlMilliseconds: Int64
 
-    private var entries: [ExactKey: Entry] = [:]
-    /// The acked ids, oldest receipt first; a re-record moves an id to the end.
-    private var order: [ExactKey] = []
+    /// An acked DM: its author and its id, each by its bytes.
+    private struct Key: Hashable, Sendable {
+        let author: ExactKey
+        let acked: ExactKey
+
+        init(author: String, acked: String) {
+            self.author = ExactKey(author)
+            self.acked = ExactKey(acked)
+        }
+    }
+
+    private var entries: [Key: Entry] = [:]
+    /// The acked DMs, oldest receipt first; a re-record moves one to the end.
+    private var order: [Key] = []
 
     /// A ledger bounded as custody is: custody's row cap, 1000 entries, each aged out custody's TTL, 24 h, after its last
     /// receipt (`DEFAULT_MAX_ROWS`, `DEFAULT_TTL_MS`).
@@ -84,16 +97,16 @@ public struct DmReAckLedger: Sendable {
     /// How many acked DMs the ledger holds.
     public var count: Int { entries.count }
 
-    /// The entry for `ackedId`, for tests.
-    public func entry(_ ackedId: String) -> Entry? {
-        entries[ExactKey(ackedId)]
+    /// The entry for `ackedId` from `author`, for tests.
+    public func entry(_ ackedId: String, author: String) -> Entry? {
+        entries[Key(author: author, acked: ackedId)]
     }
 
-    /// Records that `receiptId`, sealed under the root `rootTag` names at `now`, acks `ackedId` (`record`). A re-seal in the
-    /// same era doubles the floor; one under another root starts that era's floor afresh. The id moves to the newest end,
-    /// and past the bound the oldest receipt's entry goes.
-    public mutating func record(acked ackedId: String, rootTag: Int64, receiptId: String, now: Int64) {
-        let key = ExactKey(ackedId)
+    /// Records that `receiptId`, sealed under the root `rootTag` names at `now`, acks `author`'s `ackedId` (`record`). A
+    /// re-seal in the same era doubles the floor; one under another root starts that era's floor afresh. The entry moves to
+    /// the newest end, and past the bound the oldest receipt's entry goes.
+    public mutating func record(acked ackedId: String, author: String, rootTag: Int64, receiptId: String, now: Int64) {
+        let key = Key(author: author, acked: ackedId)
         let previous = remove(key)
         let step = previous.map { $0.rootTag == rootTag ? min($0.step + 1, Self.maxStep) : 0 } ?? 0
         entries[key] = Entry(rootTag: rootTag, receiptId: receiptId, sealedAt: now, step: step)
@@ -103,7 +116,7 @@ public struct DmReAckLedger: Sendable {
         }
     }
 
-    /// The receipt that already answers a re-delivery of `ackedId` at `now` under the root `currentRootTag` names, or `nil`
+    /// The receipt that already answers a re-delivery of `author`'s `ackedId` at `now` under the root `currentRootTag` names, or `nil`
     /// when the re-delivery must re-seal (`heldReceipt`): never acked here (or aged out, or evicted), acked under another
     /// root or with no session held now (`nil`), or past the floor. The caller still re-seals when the receipt this answers
     /// is no longer live in its own custody.
@@ -111,8 +124,8 @@ public struct DmReAckLedger: Sendable {
     /// A negative age is our wall clock stepped back (a network fix after weeks offline): read as past the floor, and the
     /// entry dropped, or the jump would hold back the held-but-unapplied re-arm by its own size. An entry past the TTL is
     /// dropped too.
-    public mutating func heldReceipt(acked ackedId: String, currentRootTag: Int64?, now: Int64) -> String? {
-        let key = ExactKey(ackedId)
+    public mutating func heldReceipt(acked ackedId: String, author: String, currentRootTag: Int64?, now: Int64) -> String? {
+        let key = Key(author: author, acked: ackedId)
         guard let entry = entries[key] else {
             return nil
         }
@@ -128,7 +141,7 @@ public struct DmReAckLedger: Sendable {
     }
 
     @discardableResult
-    private mutating func remove(_ key: ExactKey) -> Entry? {
+    private mutating func remove(_ key: Key) -> Entry? {
         guard let entry = entries.removeValue(forKey: key) else {
             return nil
         }

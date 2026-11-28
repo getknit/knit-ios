@@ -51,7 +51,7 @@ struct MinerBench {
     static func scope(_ byte: UInt8, peer: UInt8) -> SpoolScope? {
         let filled = [UInt8](repeating: byte, count: 32)
         return ScopeKeys(id: filled, sealKey: filled, nonceKey: filled).flatMap { keys in
-            SpoolScope.of(keys, peer: Self.peer(peer), retiring: false, retiringUntil: nil)
+            SpoolScope.of(keys, peer: Self.peer(peer), retiring: false, retiringUntil: nil, resetInit: nil)
         }
     }
 

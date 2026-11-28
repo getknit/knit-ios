@@ -143,7 +143,8 @@ extension MeshEngine {
         receiptCounts.receiptsSealed += 1
         // Filed under the DM's own id alone, never the riders' (AckSync owns those), with the root this seal committed
         // under, out of its own result, once its unit committed (`sealDmReceipt`'s record, ADR 2026-10.8hn6).
-        reAcks.record(acked: ackId, rootTag: receipt.rootTag, receiptId: receipt.frame.envelope.id, now: receipt.sealedAt)
+        reAcks.record(
+            acked: ackId, author: author.string, rootTag: receipt.rootTag, receiptId: receipt.frame.envelope.id, now: receipt.sealedAt)
         presentation.heldTicks.release([ackId], for: author)
         ackSync.rode(riders, now: clock.monotonicMilliseconds())
         return .sent
@@ -207,7 +208,8 @@ extension MeshEngine {
             receiptCounts.receiptsCustodied += 1
             // Each DM's own id filed under the root this tick committed under (`originateDeliveryTick`'s answer branch).
             for id in ids {
-                reAcks.record(acked: id, rootTag: tick.rootTag, receiptId: tick.frame.envelope.id, now: tick.sealedAt)
+                reAcks.record(
+                    acked: id, author: author.string, rootTag: tick.rootTag, receiptId: tick.frame.envelope.id, now: tick.sealedAt)
             }
             return []
         case .unreadable, .unsealable:
@@ -236,7 +238,8 @@ extension MeshEngine {
             return false
         }
         let now = clock.wallMilliseconds()
-        guard let receiptId = reAcks.heldReceipt(acked: dmId, currentRootTag: ratchet.rootTag(of: author), now: now) else {
+        guard let receiptId = reAcks.heldReceipt(acked: dmId, author: author.string, currentRootTag: ratchet.rootTag(of: author), now: now)
+        else {
             return false
         }
         return stores.custody.frame(receiptId, now: now) != nil

@@ -498,3 +498,31 @@ retiring, both with the reset's init, for as long as the replaced root drains (C
 (`SpoolScope.resetInit`, `mayRefill` letting the reset alone into the retiring scope, the pending pair taking a relay's room
 together), the reset reaches a relay-only peer by the radios alone, as before. P9b also brings the ✓✓ proof for a peer's
 re-seal over a relay.
+
+**Amended 2026-11-28 (P9b, the reset unit's plane half; knit-next ADR 2026-10.j67x rule 1, C-3.1-4/5):** P4a's "Our own
+reset takes the pair's scopes out before the next heal input" now reads: our own reset moves the pair to the reset's two
+scopes before the next heal input. Both carry the reset's init (`SpoolScope.resetInit`, compared by bytes). Into the
+retiring scope goes the reset alone, the one whose init the scope carries (`ScopeFrames.mayRefill`, Kotlin's rule), and
+every other frame of ours into the live scope only. A pair whose shape changed is listed again at once (`adopt` sets
+`listOwed` and judges a step in flight under the new shape), and a push queued before the change is judged again
+before it leaves; both are this port's own, since its unpushable set would otherwise hide the reset. The table ranks
+the retiring scope our pending reset rides right after its peer's live scope. Under a spool's `maxScopes` the pending
+pair takes room together, both or neither, and a scope that waits on a stamp holds its room, so no later scope takes it
+while the search runs. Kotlin has no cap order, so these rules are this port's own. A new scope on a connection already
+at its cap waits for that connection to end, as in Kotlin.
+
+The ✓✓ limit P4a accepted narrows. A relay's copy of a DM this phone already holds earns a re-ack when it is a proven
+re-seal (`Route.provenReSeal`, set by the spool door alone, read by no radio path): custody holds a live copy under the
+id whose signed bytes differ from the served ones, the copy is a `chat` to us, and its senders (the envelope's, the
+claimed one, custody's copy's and the stored row's) all agree by their bytes. A read that cannot answer proves nothing.
+Kotlin acknowledges every copy at the exists-gate; this port cannot, since its accounted set and re-ack ledger live in
+memory and every cold launch would then seal one receipt per re-pulled DM. The ledger, now keyed by (author, id) as
+Kotlin's, bounds a proven copy to one receipt per era, as a radio copy. Two costs remain, pinned by
+`SpoolReSealReceiptTests`: after a cold launch, at most one more receipt per re-sealed DM per relay per launch, past the
+ledger's floor, until custody drops the original (at most 24 h), which a persisted accounted set would remove; and a
+re-seal of a DM custody no longer holds earns no ✓✓ over the relay. The radio branch of the exists-gate is unchanged.
+
+Kotlin's `ResetOverRelayLabTest` case 3, `@Ignore`d there (knit-next #184), is a doc line in `SpoolResetLabTests`; cases
+1, 2 and 4 are ported. Spool failures still stay out of the reset heuristic: rule 1 keeps the replaced era's scope
+subscribed for up to 48 h, so counting its tail would make evidence of nothing. `ScopeHealResetTests`,
+`SpoolResetLabTests`, `SpoolReSealReceiptTests` and its `+Rule` extension hold it.

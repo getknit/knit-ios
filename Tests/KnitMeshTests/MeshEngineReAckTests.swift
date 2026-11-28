@@ -70,8 +70,8 @@ import Testing
         #expect(fixture.transport.written(.receipt).isEmpty, "never a cleartext receipt")
         #expect(receiptIds(fixture, android) == [first], "one sealed receipt for both copies")
         #expect(fixture.engine.receipts == RatchetReceiptCounts(receiptsSealed: 1, receiptsReAckSkipped: 1))
-        #expect(fixture.engine.reAcks.entry(id)?.receiptId == first, "the memo names the first receipt")
-        #expect(fixture.engine.reAcks.entry(id)?.rootTag == fixture.engine.ratchet.rootTag(of: alice.nodeId))
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.receiptId == first, "the memo names the first receipt")
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.rootTag == fixture.engine.ratchet.rootTag(of: alice.nodeId))
     }
 
     /// `aReServedDmWhoseReceiptLeftOurCustodyReAcks`: our receipt gone from our custody (quota, a sweep) is re-served by
@@ -89,7 +89,7 @@ import Testing
         #expect(receipts.count == 2 && receipts.last != first, "a fresh receipt, under its own id")
         let second = try #require(receipts.last)
         #expect(fixture.stores.custody.contains(second), "and carried like the first")
-        #expect(fixture.engine.reAcks.entry(id)?.receiptId == second)
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.receiptId == second)
         #expect(fixture.engine.receipts == RatchetReceiptCounts(receiptsSealed: 2))
     }
 
@@ -108,7 +108,8 @@ import Testing
         #expect(fixture.stores.custody.contains(first), "unswept")
         #expect(fixture.stores.custody.frame(first, now: fixture.clock.wallMilliseconds()) == nil, "and expired")
         let tag = fixture.engine.ratchet.rootTag(of: alice.nodeId)
-        let held = fixture.engine.reAcks.heldReceipt(acked: id, currentRootTag: tag, now: fixture.clock.wallMilliseconds())
+        let held = fixture.engine.reAcks.heldReceipt(
+            acked: id, author: alice.nodeId.string, currentRootTag: tag, now: fixture.clock.wallMilliseconds())
         #expect(held == first, "inside the floor, under the root held: only custody tells")
         fixture.deliver(frame, from: carol)
         #expect(receiptIds(fixture, android).count == 2)
@@ -125,7 +126,7 @@ import Testing
 
         copy(frame, into: fixture, after: floor)
         #expect(fixture.engine.receipts.receiptsSealed == 2, "past 15 minutes, held or not")
-        #expect(fixture.engine.reAcks.entry(id)?.step == 1)
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.step == 1)
 
         copy(frame, into: fixture, after: floor)
         #expect(fixture.engine.receipts.receiptsSealed == 2, "inside the doubled 30-minute floor")
@@ -133,7 +134,7 @@ import Testing
 
         copy(frame, into: fixture, after: floor)
         #expect(fixture.engine.receipts.receiptsSealed == 3, "30 minutes on, past it")
-        #expect(fixture.engine.reAcks.entry(id)?.step == 2)
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.step == 2)
         #expect(Set(receiptIds(fixture, android)).count == 3, "each under an id of its own")
     }
 
@@ -149,7 +150,7 @@ import Testing
         let frame = try dm("before the reset", android, fixture, id: id)
         fixture.deliver(frame, from: android)
         let oldTag = try #require(fixture.engine.ratchet.rootTag(of: alice.nodeId))
-        #expect(fixture.engine.reAcks.entry(id)?.rootTag == oldTag)
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.rootTag == oldTag)
 
         let reset = try ourReset(fixture, android)
         let newTag = try #require(fixture.engine.ratchet.rootTag(of: alice.nodeId))
@@ -170,9 +171,9 @@ import Testing
         #expect(fixture.engine.presentation.heldTicks.count(for: alice.nodeId) == 0)
         let flushed = try #require(fixture.sealedReceipts(to: android).last)
         #expect(android.receiptAcks(flushed, from: me) == [id], "one tick for the held id")
-        #expect(fixture.engine.reAcks.entry(id)?.rootTag == newTag)
-        #expect(fixture.engine.reAcks.entry(id)?.receiptId == flushed.envelope.id)
-        #expect(fixture.engine.reAcks.entry(id)?.step == 0, "a new era starts its own floor")
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.rootTag == newTag)
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.receiptId == flushed.envelope.id)
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.step == 0, "a new era starts its own floor")
         #expect(fixture.engine.receipts.receiptsSealed == 3, "the DM's first, the answer's own, and the held one")
         #expect(fixture.transport.written(.receipt).isEmpty)
 
@@ -219,7 +220,7 @@ import Testing
 
         fixture.deliver(frame, from: alice)
         let tag = try #require(fixture.engine.ratchet.rootTag(of: alice.nodeId), "the receipt's seal initiated the session")
-        #expect(fixture.engine.reAcks.entry(id)?.rootTag == tag)
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.rootTag == tag)
         #expect(receiptIds(fixture, android).count == 1)
 
         copy(frame, into: fixture)
@@ -240,8 +241,8 @@ import Testing
         fixture.clock.stepWall(-60_000)
         fixture.deliverPastRouter(frame, from: carol)
         #expect(fixture.engine.receipts == RatchetReceiptCounts(receiptsSealed: 2), "re-sealed once")
-        #expect(fixture.engine.reAcks.entry(id)?.sealedAt == fixture.clock.wallMilliseconds())
-        #expect(fixture.engine.reAcks.entry(id)?.step == 0, "the dropped entry starts again")
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.sealedAt == fixture.clock.wallMilliseconds())
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.step == 0, "the dropped entry starts again")
 
         fixture.deliverPastRouter(frame, from: carol)
         #expect(fixture.engine.receipts == RatchetReceiptCounts(receiptsSealed: 2, receiptsReAckSkipped: 1), "and only once")
@@ -261,8 +262,8 @@ import Testing
         #expect(content.ack == id && content.acks == posts, "both rode")
 
         #expect(fixture.engine.reAcks.count == 1)
-        #expect(fixture.engine.reAcks.entry(id) != nil)
-        #expect(posts.allSatisfy { fixture.engine.reAcks.entry($0) == nil }, "never the riders")
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string) != nil)
+        #expect(posts.allSatisfy { fixture.engine.reAcks.entry($0, author: alice.nodeId.string) == nil }, "never the riders")
     }
 
     /// Only the exists-gate is gated: a first delivery seals whatever the memo holds. Here the memo is made to name a
@@ -273,12 +274,13 @@ import Testing
         let held = try #require(receiptIds(fixture, android).first)
         let tag = try #require(fixture.engine.ratchet.rootTag(of: alice.nodeId))
         let id = canonicalId(2)
-        fixture.engine.reAcks.record(acked: id, rootTag: tag, receiptId: held, now: fixture.clock.wallMilliseconds())
+        fixture.engine.reAcks.record(
+            acked: id, author: alice.nodeId.string, rootTag: tag, receiptId: held, now: fixture.clock.wallMilliseconds())
 
         fixture.deliver(try dm("second", android, fixture, id: id), from: android)
         #expect(fixture.stores.messages.message(id)?.body == "second")
         #expect(fixture.engine.receipts == RatchetReceiptCounts(receiptsSealed: 2), "sealed, never skipped")
-        #expect(fixture.engine.reAcks.entry(id)?.receiptId != held)
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string)?.receiptId != held)
     }
 
     /// An author who cannot read a sealed receipt gets the cleartext one at every copy, as before: it purges the DM at every
@@ -293,6 +295,6 @@ import Testing
         fixture.deliverPastRouter(frame, from: carol)
         #expect(fixture.acknowledged == [id, id], "a cleartext receipt per copy")
         #expect(fixture.engine.receipts == RatchetReceiptCounts())
-        #expect(fixture.engine.reAcks.entry(id) == nil, "nothing filed")
+        #expect(fixture.engine.reAcks.entry(id, author: alice.nodeId.string) == nil, "nothing filed")
     }
 }

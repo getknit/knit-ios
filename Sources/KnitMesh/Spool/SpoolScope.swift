@@ -5,10 +5,12 @@ import KnitWire
 /// its keys, the peer it is shared with, and whether it drains a replaced root. Every per-scope state keys on ``id`` alone
 /// (P2's review), so a pair's live and retiring scopes are two scopes, and nothing per scope names the peer but this value.
 ///
-/// Kotlin's `resetInit` is not here: our own unanswered reset exports nothing in this port yet (ADR 2026-11.adrq), so it is
-/// `null` on every scope, and ``ScopeFrames/mayRefill(_:me:scope:)`` reads it so.
+/// ``resetInit`` is Kotlin's (`ScopeFrames.kt:30-35`, `:53` at knit-next `989abec66`): while our own reset to the peer
+/// waits for its answer, both of the peer's scopes carry its init's ephemeral (knit-next ADR 2026-10.j67x rule 1,
+/// ``RatchetSessions/DMScopes/pendingResetInit``), and ``ScopeFrames/mayRefill(_:me:scope:)`` pushes that reset alone into
+/// the retiring one.
 ///
-/// It prints the id's prefix and nothing of the peer, so no log line puts a scope id beside a node id.
+/// It prints the id's prefix and nothing of the peer or the init, so no log line puts a scope id beside a node id.
 internal struct SpoolScope: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     /// The scope's keys; ``id`` is their id.
     let keys: ScopeKeys
@@ -21,22 +23,37 @@ internal struct SpoolScope: Sendable, Equatable, CustomStringConvertible, Custom
     /// When a retiring scope's drain ends (``RatchetSessions/DMScopes/retiringUntil``, wall milliseconds), `nil` for a
     /// live one. Compared in `==`, so a drain that moves re-adopts the table (P4b2).
     let retiringUntil: Int64?
+    /// The public ephemeral of our own unanswered reset to ``peer`` (`Scope.resetInit`), on both of the peer's scopes while
+    /// it waits; `nil` on every other scope. Compared in `==` by its bytes, so a reset sealed or answered re-adopts the
+    /// table, and with ``retiring`` it is the scope's push shape (`pushShape`, `ScopeSync.kt:1402`), which
+    /// ``ScopeHeal/adopt(_:)`` heals at once when it moves.
+    let resetInit: [UInt8]?
 
     /// The scope, or `nil` for keys whose id is not 32 bytes, which ``ScopeKeys`` never holds.
-    static func of(_ keys: ScopeKeys, peer: NodeId, retiring: Bool, retiringUntil: Int64?) -> Self? {
-        SpoolID(keys.id).map { Self(keys: keys, id: $0, peer: peer, retiring: retiring, retiringUntil: retiringUntil) }
+    static func of(_ keys: ScopeKeys, peer: NodeId, retiring: Bool, retiringUntil: Int64?, resetInit: [UInt8]?) -> Self? {
+        SpoolID(keys.id).map { id in
+            Self(keys: keys, id: id, peer: peer, retiring: retiring, retiringUntil: retiringUntil, resetInit: resetInit)
+        }
     }
 
-    private init(keys: ScopeKeys, id: SpoolID, peer: NodeId, retiring: Bool, retiringUntil: Int64?) {
+    private init(keys: ScopeKeys, id: SpoolID, peer: NodeId, retiring: Bool, retiringUntil: Int64?, resetInit: [UInt8]?) {
         self.keys = keys
         self.id = id
         self.peer = peer
         self.retiring = retiring
         self.retiringUntil = retiringUntil
+        self.resetInit = resetInit
+    }
+
+    /// Whether `other` takes a different push set than this scope (`pushShape`): it retires where this does not, or it
+    /// carries another pending reset, or none where this carries one.
+    func reshaped(from other: Self) -> Bool {
+        retiring != other.retiring || resetInit != other.resetInit
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.id == rhs.id && lhs.peer == rhs.peer && lhs.retiring == rhs.retiring && lhs.retiringUntil == rhs.retiringUntil
+            && lhs.resetInit == rhs.resetInit
     }
 
     var description: String { retiring ? "\(id) (retiring)" : "\(id)" }
