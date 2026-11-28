@@ -61,7 +61,10 @@
             let length = try #require(described.durationMs)
             #expect(length == 4608, "72 frames of 1024 at 16 kHz, read as \(length) ms")
             #expect(described.peaks?.count == VoicePeaks.count)
-            #expect(try #require(decoder.runs(of: try Self.adts)).count > 50, "one run per AAC frame, 64 ms each")
+            var waveform = try #require(VoicePeaks.Waveform(totalMilliseconds: length))
+            let decoded = decoder.decode(try Self.adts, into: &waveform)
+            #expect(decoded, "the note's sound is read")
+            #expect(waveform.bars == described.peaks, "and filed by sample, as describe files it")
         }
 
         @Test func aPickedMPEG4FileDecodesByItsContainer() throws {
@@ -87,7 +90,9 @@
             ]
             for bytes in others {
                 #expect(decoder.describe(bytes).isEmpty)
-                #expect(decoder.runs(of: bytes) == nil)
+                var waveform = try #require(VoicePeaks.Waveform(totalMilliseconds: 1000))
+                let decoded = decoder.decode(bytes, into: &waveform)
+                #expect(!decoded && waveform.bars == nil)
                 #expect(decoder.containerMilliseconds(of: bytes) == nil)
             }
         }

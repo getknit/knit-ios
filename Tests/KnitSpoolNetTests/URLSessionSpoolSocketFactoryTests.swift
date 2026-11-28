@@ -19,7 +19,8 @@ import Testing
     /// A refusal fails as unreachable and logs one constant line: no address, host or query of the dial in it.
     @Test func anAddressTheCheckRefusesFailsAsUnreachableAndLogsOneConstantLine() async throws {
         let marker = "zq9spoolmarker"
-        let url = try #require(AcceptedSpoolURL("wss://relay.example.org:0443/spool/v1?x=\(marker)", allowCleartext: false))
+        // A path the factory takes and the dial's check refuses, since Foundation would print it otherwise.
+        let url = try #require(AcceptedSpoolURL("wss://relay.example.org/a|b?x=\(marker)", allowCleartext: false))
         let log = LineLog()
         let factory = URLSessionSpoolSocketFactory(log: log)
         for _ in 0..<2 {
@@ -33,7 +34,7 @@ import Testing
         #expect(log.lines == ["info \(URLSessionSpoolSocketFactory.marker)", refused, refused], "one line per refused dial")
         #expect(URLSessionSpoolSocketFactory.refusedLine == "spool dial refused by the address check")
         for line in log.lines {
-            #expect(!line.contains(marker) && !line.contains("relay.example.org") && !line.contains("0443"), "\(line)")
+            #expect(!line.contains(marker) && !line.contains("relay.example.org") && !line.contains("a|b"), "\(line)")
         }
     }
 

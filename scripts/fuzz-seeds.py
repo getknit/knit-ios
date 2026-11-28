@@ -146,10 +146,24 @@ def main() -> int:
         "invite-backslash": "wss://other.example\\relay.example/spool/v1",
         "invite-bidi": "wss://\u202egro.elpmaxe/spool/v1",
         "invite-lookalike": "wss://r\u0435lay.example/spool/v1",
+        # The one shape's edges (ADR 2026-11.adrq, P8c; knit-next ADR 2026-11.ut8g).
+        "invite-hash-at": "wss://evil.example#@public-1.spool.getknit.app/spool/v1",
+        "invite-backslash-at": "wss://evil.example\\@public-1.spool.getknit.app/spool/v1",
+        "invite-trailing-dot": "wss://relay.example.org./spool/v1",
+        "invite-octal": "wss://010.0.0.010/spool/v1",
+        "invite-one-number": "wss://3232235777/spool/v1",
+        "invite-hex": "wss://0x7f.1/spool/v1",
+        "invite-mapped": "wss://[::ffff:7f00:1]:443/spool/v1",
+        "invite-zero-port": "wss://relay.example.org:0443/spool/v1",
+        "invite-big-port": "wss://relay.example.org:99999/spool/v1",
+        "invite-six-digits": "wss://relay.example.org:123456/spool/v1",
+        "invite-percent": "wss://rel%61y.example.org/spool/v1",
+        "invite-honest": "wss://relay_1.example.org:9470/spool/v1?k=Ab-_c=d",
     }
     for name, url in spoofs.items():
         body = invite_body(url)
         (out / "FuzzSpool" / name).write_bytes(("knit://r/" + base64.urlsafe_b64encode(body).rstrip(b"=").decode()).encode())
+        (out / "FuzzSpool" / f"{name}-bare").write_bytes(url.encode())
     for name, invite in spool["relayInvite"].items():
         (out / "FuzzSpool" / f"{name}-link").write_bytes(("https://getknit.app/r#" + invite["link"]).encode())
         (out / "FuzzSpool" / f"{name}-scheme").write_bytes(("Join: knit://r/" + invite["link"] + " thanks").encode())

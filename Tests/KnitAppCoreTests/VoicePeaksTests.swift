@@ -31,12 +31,55 @@ import Testing
         #expect(VoicePeaks.scale(for: [Int64](repeating: 0, count: VoicePeaks.count)) == 1, "never below 1")
     }
 
-    /// A whole run lands in the bar its start falls in, and the bar keeps its loudest sample, as Android buckets a
-    /// decoder's output buffers.
-    @Test func eachRunLandsInTheBarItStartsIn() throws {
+    /// knit-next's `every bar of a short note gets the samples of its own time, even where a buffer is wider than a bar`
+    /// (`VoiceAudioTest.kt:97` at `main`): a 2,944 ms note at 16 kHz decodes to 46 buffers of 1024 samples, 64 ms each, over
+    /// 64 bars 46 ms wide. Filing each buffer whole under its start time left every third or fourth bar empty.
+    @Test func everyBarOfAShortNoteGetsTheSamplesOfItsOwnTime() throws {
+        let rate = 16_000
+        let frames = 46
+        var waveform = try #require(VoicePeaks.Waveform(totalMilliseconds: frames * 1024 * 1000 / rate))
+        for buffer in 0..<frames {
+            let start = Int64(buffer * 1024) * 1_000_000 / Int64(rate)
+            let filed = waveform.file([Int16](repeating: 1000, count: 1024), startMicroseconds: start, rate: rate, channels: 1)
+            #expect(filed)
+        }
+        #expect(waveform.buckets.allSatisfy { $0 == 1000 }, "bars \(waveform.buckets)")
+        #expect(waveform.bars == [UInt8](repeating: 255, count: VoicePeaks.count))
+    }
+
+    /// knit-next's `stereo buckets by frame, and a ragged or hostile buffer files in range without throwing`
+    /// (`VoiceAudioTest.kt:112`): a peer writes these numbers.
+    @Test func stereoBucketsByFrameAndAStrayBufferFilesInRange() throws {
+        var ragged = try #require(VoicePeaks.Waveform(totalMilliseconds: 1000))
+        // Five samples over two channels: two whole frames and a last one cut short.
+        let filed = ragged.file([1, Int16.min, 3, 4, 5], startMicroseconds: 0, rate: 48_000, channels: 2)
+        #expect(filed)
+        #expect(ragged.buckets[0] == 32_768, "Int16.min's magnitude, without overflow")
+        // A buffer stamped past the note's end, at 1 Hz and with no channels, lands in the last bar; one stamped before its
+        // start lands in the first.
+        var late = try #require(VoicePeaks.Waveform(totalMilliseconds: 1000))
+        late.file([Int16](repeating: 7, count: 8), startMicroseconds: 10_000_000, rate: 1, channels: 0)
+        #expect(late.buckets.filter { $0 != 0 } == [7] && late.buckets[VoicePeaks.count - 1] == 7, "late \(late.buckets)")
+        var early = try #require(VoicePeaks.Waveform(totalMilliseconds: 1000))
+        early.file([Int16](repeating: 9, count: 8), startMicroseconds: -5_000_000, rate: 16_000, channels: 1)
+        #expect(early.buckets[0] == 9)
+        let none = ragged.file([Int16](), startMicroseconds: 0, rate: 16_000, channels: 1)
+        #expect(!none, "an empty buffer holds no sample")
+        // A sample far past the note's end at a fast rate still lands inside the bars.
+        var long = try #require(VoicePeaks.Waveform(totalMilliseconds: 1))
+        long.file([Int16](repeating: 5, count: 4096), startMicroseconds: Int64.max, rate: 96_000, channels: 8)
+        #expect(long.buckets[VoicePeaks.count - 1] == 5)
+    }
+
+    /// Louder runs make taller bars, and the bars scale to the 95th percentile, as Android's do.
+    @Test func louderRunsMakeTallerBars() throws {
         // 64 runs of 100 ms over a 6.4 s note: one a bar, each louder than the last.
-        let runs = (0..<64).map { VoicePeaks.Chunk(startMicroseconds: Int64($0) * 100_000, loudest: Int64(400 + $0 * 100)) }
-        let bars = try #require(VoicePeaks.bars(runs, totalMilliseconds: 6400))
+        var waveform = try #require(VoicePeaks.Waveform(totalMilliseconds: 6400))
+        for run in 0..<64 {
+            let loudness = Int16(400 + run * 100)
+            waveform.file([Int16](repeating: loudness, count: 1600), startMicroseconds: Int64(run) * 100_000, rate: 16_000, channels: 1)
+        }
+        let bars = try #require(waveform.bars)
         #expect(bars.count == VoicePeaks.count)
         // The 95th percentile is the 60th quietest, 6300, so the four loudest clip at the top.
         #expect(bars[0] == UInt8(400 * 255 / 6300))
@@ -44,34 +87,12 @@ import Testing
         #expect(bars == bars.sorted(), "louder runs make taller bars")
     }
 
-    /// A short note's runs are longer than its bars, so a bar between two runs stays empty, on Android as here.
-    @Test func aShortNoteLeavesBarsBetweenItsRuns() throws {
-        // A 1 s note at 16 kHz: 16 runs of 64 ms over 64 bars of 15.6 ms.
-        let runs = (0..<16).map { VoicePeaks.Chunk(startMicroseconds: Int64($0) * 64_000, loudest: 8000) }
-        let bars = try #require(VoicePeaks.bars(runs, totalMilliseconds: 1000))
-        #expect(bars.filter { $0 > 0 }.count == 16)
-        #expect(bars[0] == 255 && bars[1] == 0 && bars[3] == 0 && bars[4] == 255, "the second run starts at 4.1 bars")
-    }
-
-    /// A run past the end, before the start, or louder than 16 bits can be stays inside the bars.
-    @Test func aStrayRunStaysInRange() throws {
-        let runs = [
-            VoicePeaks.Chunk(startMicroseconds: -5, loudest: 1000),
-            VoicePeaks.Chunk(startMicroseconds: 99_000_000, loudest: 1000),
-            VoicePeaks.Chunk(startMicroseconds: 500_000, loudest: .max),
-            VoicePeaks.Chunk(startMicroseconds: 600_000, loudest: -7),
-        ]
-        let bars = try #require(VoicePeaks.bars(runs, totalMilliseconds: 1000))
-        #expect(bars.count == VoicePeaks.count)
-        #expect(bars[0] > 0 && bars[63] > 0 && bars[32] == 255)
-    }
-
-    @Test func aNoteWithNoLengthOrNoSoundHasNoBars() {
-        let run = VoicePeaks.Chunk(startMicroseconds: 0, loudest: 1000)
-        #expect(VoicePeaks.bars([run], totalMilliseconds: nil) == nil)
-        #expect(VoicePeaks.bars([run], totalMilliseconds: 0) == nil)
-        #expect(VoicePeaks.bars([], totalMilliseconds: 1000) == nil)
-        #expect(VoicePeaks.bars([run], totalMilliseconds: .max) == nil, "a length no bar arithmetic can hold")
+    @Test func aNoteWithNoLengthOrNoSoundHasNoBars() throws {
+        #expect(VoicePeaks.Waveform(totalMilliseconds: nil) == nil)
+        #expect(VoicePeaks.Waveform(totalMilliseconds: 0) == nil)
+        #expect(VoicePeaks.Waveform(totalMilliseconds: -1) == nil)
+        #expect(VoicePeaks.Waveform(totalMilliseconds: .max) == nil, "a length no bar arithmetic can hold")
+        #expect(try #require(VoicePeaks.Waveform(totalMilliseconds: 1000)).bars == nil, "nothing filed")
     }
 
     /// Stored bars read back as fractions, 255 at full height; a note with none draws Android's flat bars.

@@ -82,7 +82,9 @@
             let closed = try #require(StubServer([.silence]))
             let port = closed.port
             closed.stop()
-            let checked = try await MeshOnStub.make("ws://127.0.0.1:0\(port)/spool/v1?x=\(marker)")
+            // A path the factory takes and the dial's check refuses (ADR 2026-11.adrq, P8c: a leading-zero port no longer
+            // gets past the factory).
+            let checked = try await MeshOnStub.make("ws://127.0.0.1:\(port)/a|b?x=\(marker)")
             #expect(await checked.eventually { await $0.spoolStatus.relays.first?.counts["dialFailures"] == 1 })
             #expect(checked.log.lines.contains("warning \(URLSessionSpoolSocketFactory.refusedLine)"), "the check's refusal")
             let refused = try await MeshOnStub.make("ws://127.0.0.1:\(port)/spool/v1?x=\(marker)")

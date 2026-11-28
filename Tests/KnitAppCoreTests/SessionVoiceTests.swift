@@ -12,7 +12,8 @@ import Testing
 /// that can never be read holds up none after it. The room refuses one, and a build without voice notes reads nothing.
 @MainActor
 @Suite struct SessionVoiceTests {
-    /// A decoder that hands back one loud run per 64 ms of an ADTS note, and counts what it was asked to decode.
+    /// A decoder that files one short loud run per 64 ms of an ADTS note, and counts what it was asked to decode. The runs
+    /// are 64 samples, not an AAC frame's 1024, so a test waiting on the waveform waits on nothing but the hand-off.
     final class FakeDecoder: VoiceDecoder {
         private let decoded = Lock<[[UInt8]]>([])
         /// Bytes that decode to nothing, as a damaged note's would.
@@ -25,12 +26,15 @@ import Testing
         /// Every set of bytes it was asked to decode, in order.
         var asked: [[UInt8]] { decoded.withLock { $0 } }
 
-        func runs(of bytes: [UInt8]) -> [VoicePeaks.Chunk]? {
+        func decode(_ bytes: [UInt8], into waveform: inout VoicePeaks.Waveform) -> Bool {
             decoded.withLock { $0.append(bytes) }
             guard !broken.contains(bytes), let length = VoiceAudio.durationMs(adts: bytes) else {
-                return nil
+                return false
             }
-            return stride(from: 0, to: length, by: 64).map { VoicePeaks.Chunk(startMicroseconds: Int64($0) * 1000, loudest: 9000) }
+            for start in stride(from: 0, to: length, by: 64) {
+                waveform.file([Int16](repeating: 9000, count: 64), startMicroseconds: Int64(start) * 1000, rate: 16_000, channels: 1)
+            }
+            return true
         }
 
         func containerMilliseconds(of _: [UInt8]) -> Int? {

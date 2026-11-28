@@ -76,7 +76,9 @@ commons, attachments, TURN, tickets, casts and signals stay out.
   `powBits` (P4b2); a refused stamp parks the scope.
 - **Invites** (`RELAY_INVITE.md`): `https://getknit.app/r#<base64url>` or `knit://r/<base64url>`; the body is CBOR
   `{v:1, u, c?, n?, i?, k?}`, at most 512 bytes, `u` at most 256 characters. This port reads `u` alone: `c` and `n`
-  are a commons room, `i` and `k` Knit Anywhere's issuer and key. Applied only after a consent sheet.
+  are a commons room, `i` and `k` Knit Anywhere's issuer and key. Applied only after a consent sheet. The URL takes
+  Kotlin's one shape (`SpoolURL.isWellFormed`, knit-next ADR 2026-11.ut8g, P8c): a bare `host[:port]`, printable ASCII,
+  no `\` or `#`, and a numeric host only as a dotted quad.
 - **What this port never sends:** ctl 7 (scope config), so Android counts the iPhone undeclared and keeps the pair on
   `public-1`; attachments (`ahave`, `aget`, `aput`), even to a spool whose HELLO offers them; `sig`, `cast`, `turnreq`
   and `ent`.
@@ -147,6 +149,7 @@ The Kotlin suites to port, each with a doc naming the cases left to groups or Kn
 | P6 | the app: the live mesh's factory and start paused, the scene's phases through one stream, the relay list, its Keychain items, the switch and consent, invites, the debug-only settings, the release markers | done 2026-11-17 |
 | P7 | device trials over `public-1` ("What P7 showed"); the lab-relay trials still owed | done 2026-11-18, in part |
 | P8a | the reopen guard, knit-next `bfdbad276` (ADR 2026-11.em74): both re-seal limits closed | done 2026-11-28 |
+| P8c | a spool URL's one shape, knit-next `7f12da0f8` (ADR 2026-11.ut8g there; adrq amended here) | done 2026-11-28 |
 
 ### The connection as P3a left it (2026-11-16)
 

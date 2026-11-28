@@ -23,9 +23,6 @@ public enum VoicePeaks {
     /// Microseconds in a millisecond.
     private static let microsecondsPerMillisecond: Int64 = 1000
 
-    /// The loudest a 16-bit sample can be either way from zero: `Int16.min`'s magnitude.
-    private static let loudestSample = Int64(Int16.max) + 1
-
     /// Milliseconds in a second, and half of one, which rounds a clock to the nearest second.
     private static let millisecondsPerSecond = 1000
     private static let halfSecond = 500
@@ -34,48 +31,75 @@ public enum VoicePeaks {
     private static let secondsPerMinute = 60
     private static let tenSeconds = 10
 
-    /// One run of decoded sound, as the decoder hands it over: when it starts, in microseconds from the note's start,
-    /// and the loudest 16-bit sample in it, of any channel.
-    public struct Chunk: Sendable, Equatable {
-        /// When the run starts, in microseconds.
-        public var startMicroseconds: Int64
-        /// The loudest sample's magnitude, 0 to 32768.
-        public var loudest: Int64
+    /// Microseconds in a second, which places a sample in time by its frame and rate.
+    private static let microsecondsPerSecond: Int64 = 1_000_000
 
-        /// A run starting at `startMicroseconds` whose loudest sample is `loudest` either way from zero.
-        public init(startMicroseconds: Int64, loudest: Int64) {
-            self.startMicroseconds = startMicroseconds
-            self.loudest = loudest
-        }
-    }
+    /// A note's bars as its sound is decoded (`fillBuckets`, `VoiceAudio.kt:164-196` at knit-next `main`, `f0192416a`): every
+    /// 16-bit sample raises the bar of its own time, and a bar keeps the loudest it was handed. One AAC frame is 1024
+    /// samples, 64 ms at the recorder's 16 kHz, wider than a bar of any note under about four seconds, so a run filed whole
+    /// under its start left every third or fourth bar of a short note empty, on both phones, until Android filed by sample.
+    public struct Waveform: Sendable {
+        /// The note's length, in microseconds.
+        private let total: Int64
+        /// Each bar's loudest sample so far, readable to the tests (`VoiceAudioTest` reads Kotlin's array).
+        private(set) var buckets = [Int64](repeating: 0, count: VoicePeaks.count)
+        private var heard = false
 
-    /// The bars for a note `totalMilliseconds` long whose decoded runs are `chunks`, or `nil` when the length is unknown
-    /// or nothing decoded.
-    ///
-    /// As on Android, a whole run lands in the bar its start falls in, and the bar keeps the loudest sample it was handed
-    /// (`VoiceAudio.kt:155-174`). The decoder's runs are an AAC frame each, 1024 samples, so a short note can leave a bar
-    /// empty between two runs, on both phones alike.
-    public static func bars(_ chunks: some Sequence<Chunk>, totalMilliseconds: Int?) -> [UInt8]? {
-        // A run's start times the bar count must fit, and it is never past the note's end.
-        guard let totalMilliseconds, totalMilliseconds > 0,
-            !Int64(totalMilliseconds).multipliedReportingOverflow(by: microsecondsPerMillisecond * Int64(count)).overflow
-        else {
-            return nil
+        /// A waveform for a note `totalMilliseconds` long, or `nil` when the length is unknown, not positive, or more than
+        /// a bar's arithmetic can hold.
+        public init?(totalMilliseconds: Int?) {
+            guard let totalMilliseconds, totalMilliseconds > 0,
+                !Int64(totalMilliseconds).multipliedReportingOverflow(by: microsecondsPerMillisecond * Int64(count)).overflow
+            else {
+                return nil
+            }
+            total = Int64(totalMilliseconds) * microsecondsPerMillisecond
         }
-        let total = Int64(totalMilliseconds) * microsecondsPerMillisecond
-        var buckets = [Int64](repeating: 0, count: count)
-        var heard = false
-        for chunk in chunks {
+
+        /// Files `samples`, 16-bit with `channels` interleaved at `rate` Hz, the first of them `startMicroseconds` into the
+        /// note, each frame under the bar of its own time. A peer's bytes set these numbers, so a rate or channel count
+        /// below 1, a time outside the note and a ragged last frame all file in range, and `Int16.min` counts as 32768.
+        /// Answers whether `samples` held any sample.
+        @discardableResult
+        public mutating func file(_ samples: [Int16], startMicroseconds: Int64, rate: Int, channels: Int) -> Bool {
+            file(samples[...], startMicroseconds: startMicroseconds, rate: rate, channels: channels)
+        }
+
+        /// ``file(_:startMicroseconds:rate:channels:)`` over a decoder's buffer as it lies: a concrete slice, so the loop over
+        /// every sample of a note is compiled for it rather than reached through a generic's witnesses.
+        @discardableResult
+        public mutating func file(_ samples: ArraySlice<Int16>, startMicroseconds: Int64, rate: Int, channels: Int) -> Bool {
+            guard !samples.isEmpty else {
+                return false
+            }
             heard = true
-            let start = min(max(chunk.startMicroseconds, 0), total)
-            let bucket = min(Int(start * Int64(count) / total), count - 1)
-            buckets[bucket] = max(buckets[bucket], min(max(chunk.loudest, 0), loudestSample))
+            let width = max(channels, 1)
+            let start = min(max(startMicroseconds, 0), total)
+            var frame: Int64 = 0
+            var index = samples.startIndex
+            while index != samples.endIndex {
+                let offset = rate > 0 ? frame * VoicePeaks.microsecondsPerSecond / Int64(rate) : 0
+                let time = min(start + min(offset, total), total)
+                let bucket = min(Int(time * Int64(VoicePeaks.count) / total), VoicePeaks.count - 1)
+                var filed = 0
+                while filed < width, index != samples.endIndex {
+                    buckets[bucket] = max(buckets[bucket], abs(Int64(samples[index])))
+                    index = samples.index(after: index)
+                    filed += 1
+                }
+                frame += 1
+            }
+            return true
         }
-        guard heard else {
-            return nil
+
+        /// The bars, or `nil` when nothing was filed.
+        public var bars: [UInt8]? {
+            guard heard else {
+                return nil
+            }
+            let scale = VoicePeaks.scale(for: buckets)
+            return buckets.map { UInt8(min($0 * VoicePeaks.fullBar / scale, VoicePeaks.fullBar)) }
         }
-        let scale = scale(for: buckets)
-        return buckets.map { UInt8(min($0 * fullBar / scale, fullBar)) }
     }
 
     /// What the bars divide by (`scaleFor`, `VoiceAudio.kt:232-237`): the 95th percentile, so a transient fills one bar

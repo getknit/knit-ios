@@ -14,7 +14,7 @@ import Testing
     @Test func anAcceptedAddressDialsAsItsOwnText() throws {
         for text in [
             "wss://relay.example.org:8443/spool/v1?k=secret", "wss://public-1.spool.getknit.app/spool/v1", "ws://127.0.0.1:9470/spool/v1",
-            "ws://[::1]:9470/spool/v1", "ws://localhost/spool/v1", "wss://relay.example.org./spool/v1", "wss://relay.example.org?x=1",
+            "ws://[::1]:9470/spool/v1", "ws://localhost/spool/v1", "wss://relay.example.org?x=1",
         ] {
             let url = try accepted(text)
             let target = try #require(SpoolDialCheck.target(for: url, cleartext: true), "\(text) dials")
@@ -29,14 +29,22 @@ import Testing
         #expect(SpoolDialCheck.target(for: try accepted("wss://relay.example.org/spool/v1"), cleartext: false) != nil)
     }
 
-    /// Texts the factory takes whose host or port another reading of the same bytes sees differently, or which Foundation
-    /// would print otherwise: each is refused at the dial.
-    @Test func aHostOrPortThatReadsTwoWaysIsRefused() throws {
+    /// A host or port another reading of the same bytes sees differently is refused at the factory since the shape rule
+    /// (ADR 2026-11.ut8g): a trailing dot, a leading-zero, empty, zero, too-large or doubled port, an empty host, a literal
+    /// with something after its bracket.
+    @Test func aHostOrPortThatReadsTwoWaysIsRefusedAtTheFactory() {
         for text in [
             "wss://relay.example.org:0443/spool/v1", "wss://relay.example.org:/spool/v1", "wss://relay.example.org:99999/spool/v1",
             "wss://relay.example.org:0/spool/v1", "wss://:443/spool/v1", "wss:///spool/v1", "wss://relay.example.org:1:2/spool/v1",
-            "wss://[::1]x/spool/v1", "wss://relay.example.org/a|b", "wss://relay.example.org/spool/v1?x={y}",
+            "wss://[::1]x/spool/v1", "wss://relay.example.org./spool/v1",
         ] {
+            #expect(AcceptedSpoolURL(text, allowCleartext: true) == nil, "\(text) refused")
+        }
+    }
+
+    /// Texts the factory takes that Foundation would print otherwise: each is refused at the dial.
+    @Test func aPathFoundationWouldPrintOtherwiseIsRefusedAtTheDial() throws {
+        for text in ["wss://relay.example.org/a|b", "wss://relay.example.org/spool/v1?x={y}"] {
             let url = try accepted(text, cleartext: false)
             #expect(SpoolDialCheck.target(for: url, cleartext: true) == nil, "\(text) refused")
         }

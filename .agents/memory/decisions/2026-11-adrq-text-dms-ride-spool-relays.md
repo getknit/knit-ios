@@ -463,3 +463,16 @@ protocol byte for byte and needs no Android change.
   tries are spent. No guarded copy is bridged, and none answers `.notTaken` but a failed store unit, so the heal never
   pulls it every round.
 - Spool failures now reopen, and still count toward no reset (P4a's rule stands).
+
+**Amended 2026-11-28 (P8c, knit-next `7f12da0f8`, knit-next ADR 2026-11.ut8g):** "An invite's relay URL is plain" is now
+Kotlin's one shape rule, inside `SpoolURL.isAcceptable`, so every door and the dialer refuse together:
+`scheme://host[:port]`, then nothing, a path or a query, all printable ASCII with no `\` and no `#`. The host is
+dot-separated labels of letters, digits, `-` and `_`, or a bracketed IPv6 literal, a port is 1 to 65535 with no leading
+zero, and a host every label of which reads as a number must be four plain decimal octets, since the resolver reads
+`010.0.0.010`, `3232235777` and `0x7f.1` as other addresses than their text. `RELAY_INVITE.md` §2 states the same
+pattern as normative. A trailing dot, an empty label and a bad port are now refused at the invite and the factory, not
+only at the dial. `SpoolURL.host` ends the authority where the socket does (at `/`, `\`, `?` or `#`) and reads the host
+after its last `@`, so a row stored before the rule is titled with the host it would reach. `isPlain`, the factory's `%`
+and `#` checks and the dial check stay, each as strict or stricter. A stored address the rule refuses stays listed,
+unusable and undialled, as any address the factory refuses (P6). `SpoolURLTests.aSpoolURLHasOneShapeWhateverSchemeItCarries`,
+`RelayInviteTests.aURLTheSheetWouldTitleWithAnotherHostIsRefused` and `everyShapeAnHonestRelayTakesStillParses` hold it.

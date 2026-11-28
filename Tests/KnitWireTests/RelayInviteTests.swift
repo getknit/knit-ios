@@ -99,6 +99,54 @@ import Testing
         }
     }
 
+    /// knit-next's `aUrlTheSheetWouldTitleWithAnotherHostIsRefused` (`RelayInviteTest.kt:130` at `main`, ADR 2026-11.ut8g):
+    /// user info, a `\` or a `#` end the socket's authority before the name a reader sees, `%2e` decodes into a longer name,
+    /// a lookalike letter or a format character renders as a name it is not, and a number the resolver reads as another
+    /// address names a host the sheet does not show.
+    @Test func aURLTheSheetWouldTitleWithAnotherHostIsRefused() {
+        for url in [
+            "wss://public-1.spool.getknit.app@evil.example/spool/v1",
+            "wss://user:pass@evil.example/spool/v1",
+            "wss://evil.example\\@public-1.spool.getknit.app/spool/v1",
+            "wss://evil.example:443\\@public-1.spool.getknit.app/spool/v1",
+            "wss://evil.example#@public-1.spool.getknit.app/spool/v1",
+            "wss://relay.example.org/spool/v1#fragment",
+            "wss://relay.example.org/spool/v1?k=a\\b",
+            "wss://public-1.spool.getknit.app%2eevil.example/spool/v1",
+            "wss://p\u{0443}blic-1.spool.getknit.app/spool/v1",
+            "wss://\u{202E}elpmaxe.live/spool/v1",
+            "wss://public-1..spool.getknit.app/spool/v1",
+            "wss://public-1.spool.getknit.app./spool/v1",
+            "wss://relay.example.org:/spool/v1",
+            "wss://relay.example.org:0/spool/v1",
+            "wss://relay.example.org:0443/spool/v1",
+            "wss://relay.example.org:65536/spool/v1",
+            // The resolver's inet_aton reads these as 8.0.0.8, 192.168.1.1 and 127.0.0.1.
+            "wss://010.0.0.010/spool/v1",
+            "wss://3232235777/spool/v1",
+            "wss://0x7f.1/spool/v1",
+        ] {
+            #expect(Self.invalid(Self.link([("v", .unsigned(1)), ("u", .text(url))])) == .badURL, "\(url)")
+        }
+    }
+
+    /// knit-next's `everyShapeAnHonestRelayTakesStillParses` (`RelayInviteTest.kt:163`): the rule refuses no honest relay,
+    /// and the invite keeps the URL as it was written.
+    @Test func everyShapeAnHonestRelayTakesStillParses() {
+        for url in [
+            "wss://relay.example.org:9470/spool/v1",
+            "wss://10.0.2.2:9470/spool/v1",
+            "wss://[::1]:9470/spool/v1",
+            "WSS://Relay.Example.ORG/spool/v1",
+            "wss://relay.example.org/spool/v1?k=Ab-_c=d",
+            "wss://relay.example.org?k=tok",
+            "wss://relay_1.example.org",
+            "wss://relay.example.org:65535/spool/v1",
+        ] {
+            #expect(Self.parsed(Self.link([("v", .unsigned(1)), ("u", .text(url))]))?.url == url, "\(url)")
+        }
+    }
+
     /// 684 symbols, the most read, decode to 513 bytes: one past the body's bound.
     @Test func aCompactTextAtItsBoundThatDecodesPastTheBodysIsTooLarge() {
         #expect(Self.invalid(RelayInvite.urlPrefix + String(repeating: "A", count: 684)) == .tooLarge)

@@ -85,6 +85,10 @@ private func checkDialledAddress(_ text: String) {
         let afterScheme = dialled.utf8.drop { $0 != UInt8(ascii: "/") }.dropFirst("//".utf8.count)
         let authority = afterScheme.prefix { $0 != UInt8(ascii: "/") && $0 != UInt8(ascii: "?") && $0 != UInt8(ascii: "#") }
         precondition(!authority.contains(UInt8(ascii: "%")), "a dialled authority holding a percent")
+        // The one shape (ADR 2026-11.adrq, P8c): a dialled address is well formed, and its shown host is its whole
+        // authority, so the row a person reads names the host the socket dials.
+        precondition(SpoolURL.isWellFormed(dialled), "a dialled address of another shape")
+        precondition(SpoolURL.host(dialled).utf8.elementsEqual(authority), "a dialled address whose row names another host")
         precondition(
             !"\(accepted)".utf8.contains { $0 == UInt8(ascii: "?") || $0 == UInt8(ascii: "@") || $0 == UInt8(ascii: "#") },
             "an address printed past its host")

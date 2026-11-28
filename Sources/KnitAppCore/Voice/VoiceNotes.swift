@@ -1,11 +1,12 @@
 public import KnitStore
 
-/// Where a voice note's sound is decoded: AudioToolbox in the app, a stand-in in tests. Its runs give the waveform, and
+/// Where a voice note's sound is decoded: AudioToolbox in the app, a stand-in in tests. Its samples give the waveform, and
 /// a container's stated length times audio that has no ADTS headers to count, such as a file someone picked on Android
 /// (`VoiceAudio.containerDurationMs`).
 public protocol VoiceDecoder: Sendable {
-    /// The decoded sound of `bytes`, one run per decoder output, or `nil` when they don't decode.
-    func runs(of bytes: [UInt8]) -> [VoicePeaks.Chunk]?
+    /// Files the decoded sound of `bytes` into `waveform` as it is read, each decoder output as it comes, and answers
+    /// whether any of it decoded (`decodeChunks`).
+    func decode(_ bytes: [UInt8], into waveform: inout VoicePeaks.Waveform) -> Bool
     /// How long the first audio track in `bytes` says it plays, in milliseconds, or `nil` when it says nothing.
     func containerMilliseconds(of bytes: [UInt8]) -> Int?
 }
@@ -19,8 +20,10 @@ extension VoiceDecoder {
             return VoiceDescription(durationMs: nil, peaks: nil)
         }
         let length = VoiceAudio.durationMs(adts: bytes) ?? containerMilliseconds(of: bytes)
-        let peaks = length.flatMap { length in runs(of: bytes).flatMap { VoicePeaks.bars($0, totalMilliseconds: length) } }
-        return VoiceDescription(durationMs: length, peaks: peaks)
+        guard var waveform = VoicePeaks.Waveform(totalMilliseconds: length), decode(bytes, into: &waveform) else {
+            return VoiceDescription(durationMs: length, peaks: nil)
+        }
+        return VoiceDescription(durationMs: length, peaks: waveform.bars)
     }
 }
 

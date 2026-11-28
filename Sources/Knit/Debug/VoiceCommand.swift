@@ -135,12 +135,23 @@
                     "sealed": .bool(note.key != nil),
                     "held": .bool(session.stores.blobs.contains(note.hash)),
                     "opens": .bool(plaintext != nil),
-                    "decodes": .bool(plaintext.flatMap(voice.decoder.runs(of:)) != nil),
+                    "decodes": .bool(plaintext.map { Self.decodes($0, with: voice.decoder) } ?? false),
                     "plays": .bool(plaintext.map(VoiceProbe.plays) ?? false),
                     "durationMs": note.voice?.durationMs.map { .int(Int64($0)) } ?? .null,
                     "bars": note.voice?.peaks.map { .string(Base64.encode($0)) } ?? .null,
                 ])
             }
+        }
+
+        /// A nominal length to file a note's sound against, for a question about the decoder alone.
+        private static let probeMilliseconds = 1000
+
+        /// Whether `decoder` yields sound from `bytes`, whatever their length says: what `decodes` reports.
+        private static func decodes(_ bytes: [UInt8], with decoder: any VoiceDecoder) -> Bool {
+            guard var waveform = VoicePeaks.Waveform(totalMilliseconds: probeMilliseconds) else {
+                return false
+            }
+            return decoder.decode(bytes, into: &waveform)
         }
     }
 #endif

@@ -7,8 +7,9 @@
     /// whose `MediaExtractor` and `MediaCodec` read the bytes where they lie. A sealed note is opened in memory and never
     /// written out, so the decoder reads through AudioFile's callbacks rather than a file (knit-next ADR 034).
     ///
-    /// Each run is 1024 frames of 16-bit sound, one AAC frame, the unit Android's decoder hands its buckets. The bytes are
-    /// a peer's, so a run that fails ends the read, and the runs read so far stand, as Android keeps a partial decode.
+    /// Each run is 1024 frames of 16-bit sound, one AAC frame, the unit Android's decoder hands its buckets, and each of its
+    /// samples is filed under the bar of its own time (``VoicePeaks/Waveform``). The bytes are a peer's, so a run that fails
+    /// ends the read, and the runs read so far stand, as Android keeps a partial decode.
     internal struct ToolboxVoiceDecoder: VoiceDecoder {
         /// Frames per run: one AAC-LC frame.
         private static let runFrames = 1024
@@ -24,10 +25,10 @@
         private static let sampleRates = 7350.0...96_000.0
         private static let mostChannels: UInt32 = 8
 
-        func runs(of bytes: [UInt8]) -> [VoicePeaks.Chunk]? {
+        func decode(_ bytes: [UInt8], into waveform: inout VoicePeaks.Waveform) -> Bool {
             AudioBytes.open(bytes) { file in
-                Self.read(file)
-            }
+                Self.read(file, into: &waveform)
+            } != nil
         }
 
         func containerMilliseconds(of bytes: [UInt8]) -> Int? {
@@ -43,8 +44,8 @@
             }
         }
 
-        /// The runs of `file`, or `nil` when it yields no sound.
-        private static func read(_ file: AudioFileID) -> [VoicePeaks.Chunk]? {
+        /// Files the runs of `file` into `waveform`, and answers how many frames it read, or `nil` when it yielded no sound.
+        private static func read(_ file: AudioFileID, into waveform: inout VoicePeaks.Waveform) -> Int? {
             var ext: ExtAudioFileRef?
             guard ExtAudioFileWrapAudioFileID(file, false, &ext) == noErr, let ext else {
                 return nil
@@ -62,7 +63,7 @@
             guard ExtAudioFileSetProperty(ext, kExtAudioFileProperty_ClientDataFormat, size, &pcm) == noErr else {
                 return nil
             }
-            var runs: [VoicePeaks.Chunk] = []
+            var heard = false
             var framesRead = 0
             var samples = [Int16](repeating: 0, count: runFrames * Int(channels))
             while framesRead < mostFrames {
@@ -76,16 +77,15 @@
                 guard status == noErr, frames > 0 else {
                     break
                 }
-                // Int16.min has no positive twin, so magnitudes are read wide.
-                let loudest = samples[0..<Int(frames) * Int(channels)].reduce(Int64(0)) { max($0, abs(Int64($1))) }
                 guard let start = Int64(exactly: (Double(framesRead) / stored.mSampleRate * microsecondsPerSecond).rounded(.down))
                 else {
                     break
                 }
-                runs.append(VoicePeaks.Chunk(startMicroseconds: start, loudest: loudest))
+                let run = samples[0..<Int(frames) * Int(channels)]
+                heard = waveform.file(run, startMicroseconds: start, rate: Int(stored.mSampleRate), channels: Int(channels)) || heard
                 framesRead += Int(frames)
             }
-            return runs.isEmpty ? nil : runs
+            return heard ? framesRead : nil
         }
     }
 
