@@ -11,6 +11,7 @@ driven through knit-next's debug bridge on the other (.agents/specs/mvp.md, .age
     scripts/interop.py group   --device SERIAL [--radio-profile android|ios]
     scripts/interop.py ratchet --device SERIAL [--radio-profile android|ios]
     scripts/interop.py ratchet-group --device SERIAL --second-device SERIAL
+    scripts/interop.py contact-request --device emulator-NNNN [--directions peer-adds,phone-adds] [--hold 150]
     scripts/interop.py iphone  --device SERIAL [--udid UDID] [--skip-offline] [--links N] [--hold 60] [--edge-wait SECONDS]
     scripts/interop.py iphone-relay --device SERIAL [--udid UDID] [--expect-avatar] [--peer-avatar JPEG]
     scripts/interop.py iphone-group --device SERIAL [--udid UDID]
@@ -73,6 +74,9 @@ forced reset from each side, and `iphone-ratchet` runs it with the iPhone, a Deb
 knit-ios #15 and #38): a second reset declined inside the minute, a reset held and adopted at the floor's end, across a
 restart of Knit, under our own reset, and a missed reset whose old root still opens; it restarts Knit on the phone;
 `ratchet-group` runs the group form among the peer and two phones, a departure's fresh mint included;
+`contact-request` runs a one-sided add each way between the peer and an Android emulator on knit-next's
+`emulator-hci-bridge.sh`, on fresh identities, and checks that the request waits and the answer holds until the other
+adds back (ADR 2026-11.a25p); it clears the emulator's app data, so it refuses any other serial;
 `iphone-soak` is item 11's hour on the iPhone, with the peer as a third author when asked;
 `iphone-wake` is item 9's wake test, with someone to lock the iPhone and unlock it again; `android-keeps-iphone` checks that
 an Android phone keeps a backgrounded iPhone's link and admits its re-dial (knit-next AND-3), moving Knit away from the
@@ -7807,6 +7811,200 @@ def _pending_intros(phone: Phone) -> set[str]:
     return {entry.split("|")[0] for entry in phone.bridge("INTRO").get("pending", [])}
 
 
+# The runtime permissions a fresh debug install needs before Knit's mesh starts unattended, as knit-next's
+# `ble-pair-profile.sh` grants them.
+FRESH_PERMISSIONS = ("NEARBY_WIFI_DEVICES", "BLUETOOTH_SCAN", "BLUETOOTH_ADVERTISE", "BLUETOOTH_CONNECT", "POST_NOTIFICATIONS")
+# The two ways round `contact-request` runs: knit-peer adds the emulator, or the emulator adds knit-peer.
+CONTACT_DIRECTIONS = ("peer-adds", "phone-adds")
+
+
+def contact_request(arguments: argparse.Namespace) -> int:
+    """Adding someone sends them a request to add you back (ADR 2026-11.a25p, knit-next ADR 2026-11.sc3w), between
+    knit-peer on dongle A and an Android emulator on dongle B through knit-next's `emulator-hci-bridge.sh`: the phone-free
+    cross-platform check (knit-next `.agents/context/testing.md`, "Real BLE from an emulator, with the HCI tapped").
+
+    Each direction starts both sides on fresh identities: the emulator's app data is cleared and Knit opened again, and
+    the peer is minted into an instance of its own with an id above the emulator's, so the peer dials, and every other
+    node it hears is refused a link. Once both hold the other's ratchet profile, the adder adds the other from their
+    contact link.
+
+    In `peer-adds` the emulator lists "Added you" for the peer, and through a hold that spans heals its session stays a
+    responder that sealed nothing, while the peer's stays an unconfirmed initiator: no answer went. The emulator then
+    taps Add on the request, and both confirm on one root. In `phone-adds` the peer reports the request
+    (`contactRequest`), holds the answer the same way, and its `add-contact` of the emulator's link confirms both.
+
+    A DM then goes each way. `pm clear` wipes the app's data, so the run refuses any serial but an emulator's: a lab phone
+    never loses its identity (`.agents/rules/devices.md`)."""
+    phone = Phone(_emulator_only(arguments.device))
+    directions = arguments.directions.split(",")
+    unknown = [direction for direction in directions if direction not in CONTACT_DIRECTIONS]
+    if unknown:
+        raise SystemExit(f"contact-request: no direction {', '.join(unknown)}; pick from {', '.join(CONTACT_DIRECTIONS)}")
+    run = Run()
+    for direction in directions:
+        _contact_request_once(phone, run, direction, arguments)
+    print(json.dumps({"summary": "contact-request", "steps": run.steps, "failed": run.failed}))
+    return run.failed
+
+
+def _emulator_only(serial: str) -> str:
+    """`serial`, when it names an emulator; anything else is refused before the run clears an app's data."""
+    if not re.fullmatch(r"emulator-\d+", serial):
+        raise SystemExit(f"contact-request clears Knit's data, so it runs on an emulator alone, not {serial!r}")
+    return serial
+
+
+def _contact_request_once(phone: Phone, run: Run, direction: str, arguments: argparse.Namespace) -> None:
+    """One direction of `contact_request`, on fresh identities both sides."""
+    nonce = secrets.token_hex(3)
+    phone_id = run.step(f"{direction}-fresh-phone", lambda: {"phone": _fresh_android(phone)})
+    if not phone_id:
+        return
+    phone_id = phone_id["phone"]
+    others = others_in_range(phone_id)
+    instance = f"contact-request-{direction}"
+    peer_id = _keygen(instance, "--above", max(others | {phone_id}))
+    print(json.dumps({"run": "contact-request", "direction": direction, "phone": phone_id, "peer": peer_id, "refused": sorted(others)}))
+    peer = Peer(arguments.radio_profile, f"knit-peer {nonce}", others, arguments.peer_log, arguments.rssi_floor, instance=instance)
+    peer.start()
+    stop = threading.Event()
+    keeper = threading.Thread(target=_keep_to, args=(peer, {phone_id}, set(others), stop, "peer"), daemon=True)
+    keeper.start()
+    try:
+        failed = run.failed
+        run.step(f"{direction}-link", lambda: link_up(peer, phone, phone_id) and {})
+        run.step(f"{direction}-pinned", lambda: poll(lambda: _ratchet_pinned(peer, phone, phone_id), 180, every=3))
+        if run.failed > failed:
+            return
+        if direction == "peer-adds":
+            _peer_adds_phone(phone, peer, phone_id, run, arguments.hold)
+        else:
+            _phone_adds_peer(phone, peer, phone_id, run, arguments.hold)
+        to_phone = f"contact-request dm to the phone {nonce}"
+        peer.command(cmd="dm", to=phone_id, text=to_phone)
+        run.step(f"{direction}-dm-peer-to-phone", lambda: _timed(lambda: _has(phone.state(peer.node_id), to_phone), 120))
+        to_peer = f"contact-request dm to the peer {nonce}"
+        phone.send(to_peer, conversation=peer.node_id)
+        run.step(f"{direction}-dm-phone-to-peer", lambda: _timed(lambda: _ios_has_body(peer, phone_id, to_peer), 120))
+    finally:
+        stop.set()
+        peer.stop()
+
+
+def _peer_adds_phone(phone: Phone, peer: Peer, phone_id: str, run: Run, hold: float) -> None:
+    """knit-peer adds the emulator from its link: the emulator lists the request and holds its answer until Add."""
+    card = phone.bridge("INTRO", card=True)["url"]
+    run.step("peer-adds-add", lambda: _contact_added(peer.command(cmd="add-contact", text=card), phone_id))
+    run.step("peer-adds-request-on-phone", lambda: _phone_added_you(phone, peer.node_id))
+    run.step("peer-adds-answer-held", lambda: _hold_answer(adder=peer, added=phone, adder_id=peer.node_id, added_id=phone_id, hold=hold))
+    run.step("peer-adds-phone-adds-back", lambda: _phone_adds_back(phone, peer.node_id))
+    run.step("peer-adds-one-session", lambda: _ratchet_agreement(peer, phone, phone_id, 180))
+
+
+def _phone_adds_peer(phone: Phone, peer: Peer, phone_id: str, run: Run, hold: float) -> None:
+    """The emulator adds knit-peer from its link: the peer records the request and holds its answer until it adds back."""
+    # The `knit://c/…` form, which carries no `#` through `adb shell` (knit-next's `ble-pair-test.sh`, `card_of`).
+    card = peer.command(cmd="contact-link")["scheme"]
+    run.step("phone-adds-add", lambda: _phone_imported(phone.bridge("INTRO", **{"import": card}), peer.node_id))
+    run.step(
+        "phone-adds-request-on-peer",
+        lambda: {"at": peer.wait(lambda line: line.get("event") == "contactRequest" and line.get("from") == phone_id, 180)["_at"]},
+    )
+    run.step("phone-adds-answer-held", lambda: _hold_answer(adder=phone, added=peer, adder_id=phone_id, added_id=peer.node_id, hold=hold))
+    back = phone.bridge("INTRO", card=True)["url"]
+    run.step("phone-adds-peer-adds-back", lambda: _contact_added(peer.command(cmd="add-contact", text=back), phone_id))
+    run.step("phone-adds-one-session", lambda: _ratchet_agreement(peer, phone, phone_id, 180))
+
+
+def _fresh_android(phone: Phone) -> str:
+    """Clears Knit's data on `phone`, grants what an unattended start needs, opens Knit so it starts its mesh, and answers
+    the new node id once the bridge reports one, its advert airing that id (a cleared app forgets the switch)."""
+    phone.shell(f"pm clear {PACKAGE}")
+    for permission in FRESH_PERMISSIONS:
+        phone.shell(f"pm grant {PACKAGE} android.permission.{permission}")
+    phone.shell(f"cmd deviceidle whitelist +{PACKAGE}")
+    phone.shell("svc power stayon true")
+    phone.shell("input keyevent KEYCODE_WAKEUP")
+    phone.shell("wm dismiss-keyguard")
+    phone.shell(f"am start -W -n {PACKAGE}/.MainActivity", timeout=60)
+
+    def node_id() -> str | None:
+        try:
+            return phone.state().get("self", {}).get("nodeId")
+        except (RuntimeError, json.JSONDecodeError):
+            return None
+
+    node = poll(node_id, 120, every=3)
+    ClearAdverts([phone])._store(phone, blind=False)
+    return node
+
+
+def _phone_added_you(phone: Phone, node: str) -> dict:
+    """The emulator lists `node` under Message requests as someone who added it (knit-next's `request_added_you_` tag),
+    which its bridge does not report, so this reads the Requests screen."""
+    phone.wake()
+    phone.open_route("requests")
+    poll(lambda: phone.tagged(f"request_added_you_{node}"), 180, every=3)
+    return {"request": True}
+
+
+def _phone_adds_back(phone: Phone, node: str) -> dict:
+    """Taps Add on `node`'s request to be added back (the `request_accept_` tag), as someone at the emulator would, then
+    reads the Requests screen again without it."""
+    phone.wake()
+    phone.open_route("requests")
+    add = poll(lambda: phone.tagged(f"request_accept_{node}"), 30, every=2)
+    phone.tap(add)
+
+    def gone() -> bool:
+        phone.open_route("requests")
+        return phone.tagged(f"request_row_{node}") is None
+
+    poll(gone, 30, every=2)
+    return {}
+
+
+def _hold_answer(adder: Node | Phone, added: Node | Phone, adder_id: str, added_id: str, hold: float) -> dict:
+    """Through `hold` seconds, heals included, the added side answers nothing: its session with the adder stays a responder
+    that sealed nothing, and the adder's stays an unconfirmed initiator (contract §4). Read at the start, every 10 s, and
+    at the end; any read that shows the answer fails the step."""
+    deadline = time.monotonic() + hold
+    reads = 0
+    while True:
+        if isinstance(added, Phone):
+            added.bridge("HEAL")
+        adder_entry = _ratchet_peer_entry(_ratchet_reply(adder), added_id)
+        added_entry = _ratchet_peer_entry(_ratchet_reply(added), adder_id)
+        reads += 1
+        verdict = _answer_held(adder_entry, added_entry)
+        if verdict is not None:
+            raise RuntimeError(f"read {reads}: {verdict}")
+        if time.monotonic() >= deadline:
+            return {"reads": reads, "heldSeconds": round(hold)}
+        time.sleep(min(10, max(0, deadline - time.monotonic())))
+
+
+def _ratchet_reply(side: Node | Phone) -> dict:
+    """`side`'s ratchet state: knit-peer's `ratchet`, or the phone's `RATCHET`, which share keys."""
+    return side.bridge("RATCHET") if isinstance(side, Phone) else side.command(cmd="ratchet")
+
+
+def _answer_held(adder: dict | None, added: dict | None) -> str | None:
+    """Why the pair shows an answer, or no intro at all, or None while the added side holds its answer: the added side
+    holds a responder session it sealed nothing on (`sendEpoch` 0), and the adder an initiator session not yet confirmed."""
+    if not adder or not adder.get("hasSession"):
+        return "the adder holds no session"
+    if not added or not added.get("hasSession"):
+        return "the added side opened no intro"
+    if not adder.get("weAreInitiator") or added.get("weAreInitiator"):
+        return f"roles: adder initiator {adder.get('weAreInitiator')}, added initiator {added.get('weAreInitiator')}"
+    if added.get("sendEpoch", 0) != 0:
+        return f"the added side sealed under the session (sendEpoch {added.get('sendEpoch')})"
+    if adder.get("confirmed"):
+        return "the adder's session confirmed: an answer went"
+    return None
+
+
 def iphone_delete(arguments: argparse.Namespace) -> int:
     """A delete on the iPhone sends nothing and stays deleted (ADR 2026-10.u7cq). The phone posts in Nearby, sends a DM
     and writes in a group the two share. Through its bridge the iPhone deletes the post and the group message one by one,
@@ -10108,7 +10306,9 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         help="leave each phone's blinded advert as its build airs it (knit-next ADR 2026-11.xp6d); only `iphone` judges such a run",
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("check", "refusal", "replace", "soak", "relay", "iphone-relay", "group", "iphone-group", "ratchet", "ratchet-group"):
+    for name in (
+        "check", "refusal", "replace", "soak", "relay", "iphone-relay", "group", "iphone-group", "ratchet", "ratchet-group", "contact-request",
+    ):
         sub = commands.add_parser(name)
         sub.add_argument("--device", required=True, help="the adb serial of a phone the maintainer approved for this session")
         sub.add_argument("--radio-profile", default="android", choices=["android", "ios"])
@@ -10127,6 +10327,12 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     commands.choices["relay"].add_argument("--expect-avatar", action="store_true", help="the phone has a photo: check B pulls it through A")
     commands.choices["relay"].add_argument("--peer-avatar", default="", help="a JPEG B takes as its photo, for the phone to pull through A")
     commands.choices["refusal"].add_argument("--seconds", type=float, default=120, help="how long to watch the dials fail")
+    commands.choices["contact-request"].add_argument(
+        "--directions", default=",".join(CONTACT_DIRECTIONS), help="which adds to run, comma-separated, each on fresh identities"
+    )
+    commands.choices["contact-request"].add_argument(
+        "--hold", type=float, default=150, help="seconds the added side must hold its answer, heals included, before it adds back"
+    )
     commands.choices["soak"].add_argument("--minutes", type=float, default=60)
     commands.choices["soak"].add_argument("--per-minute", type=float, default=20, help="posts a minute, both sides together")
     commands.choices["soak"].add_argument("--extras", action="store_true", help="the phone also reacts, types, DMs and posts photos")
@@ -10497,6 +10703,7 @@ def dispatch(arguments: argparse.Namespace) -> int:
         "iphone-group": iphone_group,
         "ratchet": ratchet,
         "ratchet-group": ratchet_group,
+        "contact-request": contact_request,
     }
     return scenarios[arguments.command](arguments)
 

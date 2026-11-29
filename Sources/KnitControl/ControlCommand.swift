@@ -67,7 +67,8 @@ public enum ControlCommand: Equatable, Sendable {
     case contactLink
     /// `{"cmd":"add-contact","text":"<link or code>"}`: add the person a contact link names, as Add contact's preview
     /// does: their key pins, their conversation is accepted and their key asked for. `"scan":true` takes the scanner's
-    /// path instead, which verifies them and sends nothing; `"unblock":true` unblocks them first, as Unblock and add does.
+    /// path instead, which verifies them and asks for their key. Either way they get a request to add us back once their
+    /// profile pins (ADR 2026-11.a25p). `"unblock":true` unblocks them first, as Unblock and add does.
     case addContact(String, scan: Bool, unblock: Bool)
     /// `{"cmd":"advert"}`: the blinded advert (ADR 2026-11.prsp): the gates, the form on the air (`clear` or `tag`, never its
     /// bytes), the turn, the restarts left, each sighting's order and each link's form, the writer's counts and, on an iPhone,

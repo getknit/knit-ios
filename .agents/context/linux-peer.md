@@ -214,7 +214,8 @@ the session's go-ahead for the phone, wake it (`input keyevent KEYCODE_WAKEUP`) 
   `contact-link` (our contact link, signed now, as `url`, `scheme` and `compact`, what Android's bridge prints for
   `INTRO --ez card true`) and `add-contact` (`text`, a contact link or a scanned code: their key pins, their conversation
   is accepted and their key asked for, as Add contact's preview does; `scan`, true, takes the scanner's path, which
-  verifies them and sends nothing; `unblock`, true, unblocks them first; the reply names the `peer`, and refuses our own
+  verifies them and asks for their key instead; either way they get a request to add us back once their profile pins,
+  ADR 2026-11.a25p; `unblock`, true, unblocks them first; the reply names the `peer`, and refuses our own
   card, another key pinned for the id, and text that is no card, with Kotlin's reason; ADR 2026-10.tpr5),
   `advert` (the blinded advert, ADR 2026-11.prsp: the gate and the switch, `form` `clear` or `tag` and never its bytes,
   `epoch`, the last install's cause and tag facts, the turn, `restartsLeft`, `peers[]` by id or handle with `iDial` and
@@ -241,7 +242,8 @@ the session's go-ahead for the phone, wake it (`input keyevent KEYCODE_WAKEUP`) 
   `from` and `emoji`, `null` for one taken back, whenever someone's reaction to a message held here changes), `typing`
   (`typing`, the whole picture as `status` gives it, whenever someone starts, stops or lapses), `radio` (`state`:
   `on`, `off`, `unauthorized` or `unsupported`), `group` (`id`, `name`, `members`, `departed`, `left`, `photoHash` and
-  `photoShownHash`, whenever a group changes) and `attachment` (`hash`, once a message's photo has arrived).
+  `photoShownHash`, whenever a group changes), `attachment` (`hash`, once a message's photo has arrived) and
+  `contactRequest` (`from`, once someone who added us raises a request where none stood; ADR 2026-11.a25p).
 - **Log lines** carry `ms`, the wall-clock time, so they line up with a phone's logcat.
 
 `scripts/interop.py` runs checklist L against one phone through knit-next's debug bridge: `check` in either
@@ -249,7 +251,8 @@ dial order (`--blank-name` for alias parity, `--expect-avatar` and `--peer-avata
 `--radio-profile ios` for the A1 group), `refusal` for the `ios` profile against Android 2.7 only (every A1 build
 admits the dialer it expects refused), `replace` for A1's stale-link rule, `soak`, `relay` (the same two photo
 flags pull photos through the middle peer), `android-rings` for companion change A4,
-`android-reads`, companion change A3's device gate, and `android-strangers`, knit-next #154's. It needs the
+`android-reads`, companion change A3's device gate, `android-strangers`, knit-next #154's, and `contact-request`,
+ADR 2026-11.a25p's one-sided add each way against an Android emulator on knit-next's `emulator-hci-bridge.sh`. It needs the
 session's go-ahead for the phone (`.agents/rules/devices.md`). It keeps the run on that phone:
 
 - **Before the peer starts**, it scans and picks a node id that no other phone in range dials.

@@ -1588,6 +1588,120 @@ class GroupPhotoHalvesTest(unittest.TestCase):
         self.assertIs(self.verdicts()["phone-writes-no-line"], False)
 
 
+def _entry(peer: str, *, session: bool = True, confirmed: bool = False, initiator: bool = False, send_epoch: int = 0) -> dict:
+    """One side's ratchet entry for `peer`, as knit-peer's `ratchet` and the phone's `RATCHET` both shape it."""
+    return {"peer": peer, "hasSession": session, "confirmed": confirmed, "weAreInitiator": initiator, "sendEpoch": send_epoch}
+
+
+class RatchetPhone(interop.Phone):
+    """An emulator whose `RATCHET` answers `entries` and counts the `HEAL`s it is nudged with; it touches no adb."""
+
+    def __init__(self, entries: list[dict]) -> None:
+        super().__init__("emulator-5582")
+        self.entries = entries
+        self.heals = 0
+
+    def bridge(self, action: str, **extras: str | int | bool) -> dict:
+        if action == "HEAL":
+            self.heals += 1
+            return {}
+        assert action == "RATCHET", action
+        return {"peers": self.entries}
+
+
+class RatchetNode:
+    """knit-peer answering `ratchet` with `entries`."""
+
+    def __init__(self, entries: list[dict]) -> None:
+        self.entries = entries
+
+    def command(self, **command: str) -> dict:
+        assert command["cmd"] == "ratchet"
+        return {"peers": self.entries}
+
+
+class FreshPhone(interop.Phone):
+    """An emulator that records every shell command, reports no node id until Knit has been opened, then `node`, and
+    takes the advert switch at once."""
+
+    def __init__(self, node: str) -> None:
+        super().__init__("emulator-5582")
+        self.node = node
+        self.commands: list[str] = []
+        self.adverts: list[dict] = []
+
+    def shell(self, command: str, timeout: float = 30) -> str:
+        self.commands.append(command)
+        return ""
+
+    def bridge(self, action: str, **extras: str | int | bool) -> dict:
+        if action == "STATE":
+            opened = any(command.startswith("am start") for command in self.commands)
+            return {"self": {"nodeId": self.node}} if opened else {}
+        assert action == "ADVERT", action
+        self.adverts.append(extras)
+        return {"applied": True}
+
+
+class ContactRequestTest(unittest.TestCase):
+    """`contact-request`'s judges (ADR 2026-11.a25p): a fresh emulator, the held answer and the serial guard."""
+
+    def test_only_an_emulator_serial_is_taken(self) -> None:
+        self.assertEqual(interop._emulator_only("emulator-5582"), "emulator-5582")
+        for serial in ("8B2X1VLQ3", "192.168.1.20:5555", "emulator", "emulator-5582-x"):
+            with self.subTest(serial=serial), self.assertRaises(SystemExit):
+                interop._emulator_only(serial)
+
+    def test_an_unknown_direction_stops_the_run_before_any_side_moves(self) -> None:
+        arguments = argparse.Namespace(device="emulator-5582", directions="peer-adds,sideways")
+        with mock.patch.object(interop, "_contact_request_once") as once, self.assertRaisesRegex(SystemExit, "sideways"):
+            interop.contact_request(arguments)
+        once.assert_not_called()
+
+    def test_the_answer_is_held_while_the_added_side_sealed_nothing_and_the_adder_is_unconfirmed(self) -> None:
+        adder = _entry(PHONE, initiator=True)
+        added = _entry(IPHONE, confirmed=True)
+        self.assertIsNone(interop._answer_held(adder, added))
+
+    def test_every_sign_of_an_answer_or_of_no_intro_is_named(self) -> None:
+        held = (_entry(PHONE, initiator=True), _entry(IPHONE, confirmed=True))
+        cases = {
+            "the adder holds no session": (None, held[1]),
+            "the added side opened no intro": (held[0], _entry(IPHONE, session=False)),
+            "roles": (_entry(PHONE, initiator=True), _entry(IPHONE, confirmed=True, initiator=True)),
+            "sealed under the session": (held[0], _entry(IPHONE, confirmed=True, send_epoch=1)),
+            "an answer went": (_entry(PHONE, initiator=True, confirmed=True), held[1]),
+        }
+        for reason, (adder, added) in cases.items():
+            with self.subTest(reason=reason):
+                self.assertIn(reason, interop._answer_held(adder, added) or "")
+
+    def test_a_hold_reads_both_sides_and_heals_the_emulator_each_time(self) -> None:
+        phone = RatchetPhone([_entry(IPHONE, confirmed=True)])
+        peer = RatchetNode([_entry(PHONE, initiator=True)])
+        held = interop._hold_answer(adder=peer, added=phone, adder_id=IPHONE, added_id=PHONE, hold=0)
+        self.assertEqual(held, {"reads": 1, "heldSeconds": 0})
+        self.assertEqual(phone.heals, 1)
+
+    def test_a_hold_fails_on_the_read_that_shows_the_answer(self) -> None:
+        phone = RatchetPhone([_entry(IPHONE, initiator=True, confirmed=True)])
+        peer = RatchetNode([_entry(PHONE, confirmed=True, send_epoch=1)])
+        with self.assertRaisesRegex(RuntimeError, "read 1: the added side sealed"):
+            interop._hold_answer(adder=phone, added=peer, adder_id=PHONE, added_id=IPHONE, hold=0)
+
+    def test_a_fresh_emulator_is_cleared_granted_opened_and_airs_its_id(self) -> None:
+        phone = FreshPhone(PHONE)
+        with mock.patch.object(interop.time, "sleep"):
+            self.assertEqual(interop._fresh_android(phone), PHONE)
+        self.assertEqual(phone.commands[0], f"pm clear {interop.PACKAGE}")
+        granted = [command.rsplit(".", 1)[1] for command in phone.commands if command.startswith("pm grant")]
+        self.assertEqual(tuple(granted), interop.FRESH_PERMISSIONS)
+        opened = [index for index, command in enumerate(phone.commands) if command.startswith("am start")]
+        self.assertEqual(len(opened), 1)
+        self.assertGreater(opened[0], phone.commands.index(f"pm clear {interop.PACKAGE}"))
+        self.assertEqual(phone.adverts, [{"blind": False}])
+
+
 class TopLevelNamesTest(unittest.TestCase):
     """A second `def` of a module-level name silently replaces the first for every caller, as the ratchet's `_counted`
     once replaced the link counter and crashed every `--links` run."""
