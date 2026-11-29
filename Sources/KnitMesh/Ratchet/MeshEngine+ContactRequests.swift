@@ -133,7 +133,7 @@ extension MeshEngine {
     // MARK: Accepting
 
     /// Whether we may answer `peer`'s init (the `one-sided-adds` contract §4, widened as knit-next ADR 2026-11.sc3w has it;
-    /// `IntroSync.answerGate`, `IntroSync.kt:553-558`, wired at `MeshManager.kt:802-815`, at knit-next `1fee72fc5`): not us,
+    /// `IntroSync.answerGate`, `IntroSync.kt:553-558`, wired at `MeshManager.kt:802-815`, at knit-next `046b66a05`): not us,
     /// not blocked, and any of
     /// - our session row with them has sealed before (``QuietSession/sparedByFanOut(_:)`` false, Kotlin's `neverSealed`):
     ///   a race loser's adopted root, which would otherwise leave the winner unconfirmed for good;
@@ -167,7 +167,7 @@ extension MeshEngine {
     }
 
     /// Whether `peer` is on the roster of a group we hold and have not left whose thread is accepted (`groups.active()`
-    /// and `snapshotOnce().isAccepted(it.groupId)`, `MeshManager.kt:811-813` at knit-next `1fee72fc5`).
+    /// and `snapshotOnce().isAccepted(it.groupId)`, `MeshManager.kt:811-813` at knit-next `046b66a05`).
     private func isAcceptedGroupMember(_ peer: NodeId, _ known: Acquaintances, blocked: Set<NodeId>) -> Bool {
         let member = ExactKey(peer.string)
         return stores.groups.groups().contains { group in
@@ -227,7 +227,7 @@ extension MeshEngine {
     /// At start, the answer every accepted peer is owed on a session we answer and have sealed nothing on under its root
     /// (``QuietSession/owesAnswerOnAccept(_:)``), through ``answerOnAccept(_:)``: a debt held in memory when the process
     /// ended dies with it, and the user's accept came before (`onAcceptanceMoved`'s first pass, `MeshManager.kt:2337-2344`
-    /// at knit-next `1fee72fc5`). The accepted peers are the direct contacts, blocks left out, read in a unit of their own.
+    /// at knit-next `046b66a05`). The accepted peers are the direct contacts, blocks left out, read in a unit of their own.
     func answerAcceptedQuietResponders() {
         guard configuration.ratchet else {
             return
@@ -281,7 +281,7 @@ extension MeshEngine {
             log.log(.info, "mesh answered \(peer) on accept as \(sealed.frame.envelope.id)")
         case .unreadable:
             // No `CAP_RATCHET` or bundle pinned yet: owe the init, so the pin that brings them answers it
-            // (`answerOnAccept`, `IntroSync.kt:399-405` at knit-next `1fee72fc5`).
+            // (`answerOnAccept`, `IntroSync.kt:399-405` at knit-next `046b66a05`).
             if let eph = session.peerInitEphPub {
                 presentation.answers.oweIfAbsent(
                     RatchetAnswers.Init(eph: eph, resetFlagged: false), to: peer, now: clock.monotonicMilliseconds())

@@ -36,7 +36,7 @@ import Testing
     }
 
     /// Android's two fixtures for the mark, `messageContentProfileContactRequest` and
-    /// `messageContentV2ProfileContactRequest` in knit-next's `vectors/wire-v1.json` at `1fee72fc5`
+    /// `messageContentV2ProfileContactRequest` in knit-next's `vectors/wire-v1.json` at `046b66a05`
     /// (`GoldenVectorTest.kt:691-711`, knit-next ADR 2026-11.sc3w), their bytes copied as they are, inline until the pin
     /// passes the merge: then they move into `Tests/Vectors/wire-v1.json` with the sync, which would bring entries this
     /// build does not model today. Our encoder writes each byte for byte, and reads it back marked.

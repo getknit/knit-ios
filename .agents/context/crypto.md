@@ -786,7 +786,7 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
     facade could not make drops both, as Kotlin's failed send does;
   - a sealed answer marks the sealed profile's dedupe with the version it carried, which Kotlin's leaves alone, so the
     next heal sends that peer nothing more of it (ADR 2026-10.5sk9's P5e, decided 12);
-  - **the gate** (ADR 2026-11.a25p, widened as knit-next ADR 2026-11.sc3w has it at `1fee72fc5`): an init is answered
+  - **the gate** (ADR 2026-11.a25p, widened as knit-next ADR 2026-11.sc3w has it at `046b66a05`): an init is answered
     only when its sender is not blocked and its DM is accepted (accepted, verified or written in), or it is on the roster
     of a group we have not left whose thread is accepted (its blocked senders left out), or our session row with it has
     sealed before (`sendEpoch > 0` or we initiated, Kotlin's `neverSealed` negated), marked intro or not, read in units

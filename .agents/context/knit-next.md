@@ -693,14 +693,17 @@ Kotlin wins.
     `InboundPipeline.kt:787-811`, the receipt's first-evidence write at `MessageDao.kt:190-207`) and the chat's two
     lines and globe (`DeliveryStatus.kt:186-302`), read at `989abec66`. The port records its own replays as Unknown
     where Kotlin's record nearby. The pin stays.
-  - **Mirrored ahead of the pin, unmerged** (ADR 2026-11.a25p, the paired change `one-sided-adds`, knit-next ADR
-    2026-11.sc3w): adding someone sends them a request to add you back. It mirrors `feat/one-sided-adds` at `1fee72fc5`
-    (on `989abec66`): `ProfilePayload.contactRequest` and `ProfileV2` label 11 (`Wire.kt`, `MessageContentV2.kt`),
-    `IntroSync`'s send half, gate and accept hook, the narrowed `RatchetSessions.exports` as the fan-out's quiet
-    responder, and the contact request store. Its two `wire-v1.json` entries, `messageContentProfileContactRequest`
-    and `messageContentV2ProfileContactRequest`, are checked inline in `ContactRequestFieldTests` rather than synced:
-    `wire-v1.json` at that commit also holds 17 entries past the pin that this build doesn't model. They move into
-    `Tests/Vectors/` when the pin passes the merge. The pin stays.
+  - **Mirrored ahead of the pin, merged** (ADR 2026-11.a25p, the paired change `one-sided-adds`, knit-next ADR
+    2026-11.sc3w): adding someone sends them a request to add you back. It mirrors that change as merged on knit-next's
+    local `main` at `046b66a05`, fast-forwarded from `eb5b89b2d`: the feature `9b5cbde46`, the vectors `26022423a`
+    (which also commit this port's `carolContactRequestToBob`) and the two-emulator class `046b66a05`, the same patches
+    as the branch's `1fee72fc5`, `8707f3c28` and `89c8d2cb6`, every range cited here unchanged.
+    `ProfilePayload.contactRequest` and `ProfileV2` label 11 (`Wire.kt`, `MessageContentV2.kt`), `IntroSync`'s send
+    half, gate and accept hook, the narrowed `RatchetSessions.exports` as the fan-out's quiet responder, and the
+    contact request store. Its two `wire-v1.json` entries, `messageContentProfileContactRequest` and
+    `messageContentV2ProfileContactRequest`, same bytes at the merge as at `1fee72fc5`, are checked inline in
+    `ContactRequestFieldTests` rather than synced: `wire-v1.json` there also holds entries past the pin that this build
+    doesn't model. They move into `Tests/Vectors/` when the pin passes the merge. The pin stays.
 - The `.agents/context/` files in this repo (`wire-format.md`, `ble-transport.md`, `crypto.md`,
   `custody.md`) were read at `02051b64`, and what moved was checked again at each pin since, last at `f018bc8ce`.
   Moving the pin means re-reading the files below and updating those four, in the same change, then running

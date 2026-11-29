@@ -35,7 +35,7 @@ internal struct RatchetAnswers {
     /// re-flooding its init.
     static let floorMilliseconds: Int64 = 3_600_000
     /// How many debts are held at once, the oldest owed evicted past it (`MAX_OWED`, `IntroSync.kt:545` at knit-next
-    /// `1fee72fc5`; ADR 2026-11.a25p): a held answer stays owed until an accept or a restart, and a peer minting
+    /// `046b66a05`; ADR 2026-11.a25p): a held answer stays owed until an accept or a restart, and a peer minting
     /// identities would otherwise grow the map without bound. An evicted debt costs no answer for good: the accept reads
     /// the init off the session row.
     static let maxOwed = 256

@@ -7,7 +7,7 @@ import Testing
 @testable import KnitMesh
 
 /// The widened answer gate (the `one-sided-adds` contract §4, as knit-next ADR 2026-11.sc3w has it; `IntroSync.answerGate`,
-/// `IntroSync.kt:553-558`, `MeshManager.kt:802-815` at `1fee72fc5`): beyond an accepted DM, an init is answered for a
+/// `IntroSync.kt:553-558`, `MeshManager.kt:802-815` at `046b66a05`): beyond an accepted DM, an init is answered for a
 /// sender our session row has sealed to before, and for a co-member of a group whose thread is accepted, never for a
 /// stranger's group; and the accept hook's rules from Android's build: an answer that cannot be sealed yet is owed for
 /// the pin, the start answers accepted quiet responders, and the debts are capped.
