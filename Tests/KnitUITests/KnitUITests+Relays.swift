@@ -24,7 +24,11 @@ extension KnitUITests {
         try app.appear(AccessibilityID.relaysConsentAccept).tap()
         let on = NSPredicate(format: "identifier == %@ AND value == '1'", AccessibilityID.settingsInternetRelays)
         try app.reveal(app.descendants(matching: .any).matching(on).firstMatch, "Internet relays, on")
-        try app.reveal(AccessibilityID.relayRow(1))
+        // The stand-in's relay is open once the switch is on. The Simulator's taller screen has built Paste's row by now, so
+        // this cannot catch rows that follow only while Paste is built (the 2026-11-28 trial); an iPhone 12 did.
+        let connected = NSPredicate(format: "label ENDSWITH %@", ", Connected")
+        let row = try app.reveal(AccessibilityID.relayRow(1))
+        XCTAssertTrue(row.descendants(matching: .any).matching(connected).firstMatch.waitForExistence(timeout: 5), "where it stands")
 
         // The system's Paste reads the pasteboard on a tap, with no prompt to allow it.
         UIPasteboard.general.string = Self.invite

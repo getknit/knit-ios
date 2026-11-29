@@ -851,7 +851,9 @@ Found:
   range, and a relaunch clears the park, which lives in memory.
 - **Settings' relay rows keep their first state.** The rows read the mesh once a second from a `.task` on the Paste
   section, which runs only while that section is on screen. The `public-1` row read "Connecting…" for six minutes while
-  the relay carried DMs, and turned "Connected" once the Paste button scrolled into view.
+  the relay carried DMs, and turned "Connected" once the Paste button scrolled into view. Fixed on 2026-11-29: Settings
+  runs the loop from its form (`InternetRelaySection.followStatus(of:)`). The Simulator's taller screen builds Paste's
+  row anyway, so the UI walk cannot catch this; it checks only that the row reads Connected.
 
 Not run: the lock-screen notification for a relayed DM (the spool pauses with the scene, so a relayed DM lands only
 while Knit is open, and no notification code reads the plane), a stamp answered from the cache after a relaunch

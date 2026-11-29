@@ -48,12 +48,16 @@
                 } footer: {
                     SectionNote(Copy.Relays.pasteFooter)
                 }
-                // Where each relay stands, read again each second while Settings is up: words, never counts.
-                .task {
-                    while !Task.isCancelled {
-                        await relays.refreshStatus()
-                        try? await Task.sleep(for: .seconds(1))
-                    }
+            }
+
+            /// Where each relay stands, read again each second until the task ends: words, never counts. Settings runs it from
+            /// its form, which stands while Settings is up. A task on one of these sections ran only while a lazy list had
+            /// built that section's rows, so the relay rows kept their first words until Paste scrolled into view (the
+            /// 2026-11-28 device trial).
+            static func followStatus(of relays: InternetRelays) async {
+                while !Task.isCancelled {
+                    await relays.refreshStatus()
+                    try? await Task.sleep(for: .seconds(1))
                 }
             }
         }

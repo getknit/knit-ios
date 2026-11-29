@@ -46,6 +46,13 @@
             }
             .navigationTitle(Copy.Settings.title)
             .task { await model.refresh() }
+            #if DEBUG
+                .task {
+                    if let relays {
+                        await InternetRelaySection.followStatus(of: relays)
+                    }
+                }
+            #endif
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     Task { await model.refresh() }
