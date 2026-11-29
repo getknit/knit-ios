@@ -14,9 +14,15 @@ public struct ThreadTable: Sendable {
         public var head: MessageRecord?
         /// The group it is, if it is one.
         public var group: GroupRecord?
+        /// When the sender's request to be added back was first seen, if one stands: they added us, by link or by scan
+        /// (``KnitStore/ContactRequest``, ADR 2026-11.a25p). A DM's alone.
+        public var addedUsAt: Int64?
 
-        /// When it last moved: its newest message, or a group's creation.
-        public var lastActivity: Int64 { head?.sentAt ?? group?.createdAt ?? 0 }
+        /// When it last moved: its newest message, a group's creation, or when the sender added us.
+        public var lastActivity: Int64 { head?.sentAt ?? group?.createdAt ?? addedUsAt ?? 0 }
+
+        /// Whether the sender added us, by link or by scan, and waits to be added back.
+        public var addedUs: Bool { addedUsAt != nil }
     }
 
     /// Each thread's newest message that nobody blocked wrote, newest thread first, without the DMs of blocked people
@@ -34,6 +40,10 @@ public struct ThreadTable: Sendable {
     private let verified: Set<NodeId>
     private let senders: [ExactKey: Set<NodeId>]
     private let unread: [ExactKey: Int]
+    /// When each sender whose request to be added back still stands first asked, blocked people left out
+    /// (``KnitStore/ContactRequestStore``). An accepted sender's request is cleared by the engine; one left over reads as
+    /// nothing here.
+    private let addedUs: [NodeId: Int64]
 
     /// The table over what `stores` hold, from `me`'s side, without what `blocked` people wrote.
     public init(stores: MeshStores, me: NodeId, verified: Set<NodeId>, blocked: Set<NodeId>) {
@@ -52,6 +62,11 @@ public struct ThreadTable: Sendable {
         senders = Dictionary(groups.map { (ExactKey($0.id), stores.messages.senders(in: $0.id).subtracting(blocked)) }) { first, _ in
             first
         }
+        var standing: [NodeId: Int64] = [:]
+        for request in stores.contactRequests.requests() where request.peer != me && !blocked.contains(request.peer) {
+            standing[request.peer] = request.firstSeenAt
+        }
+        addedUs = standing
     }
 
     /// The group `id`, if we are in it.
@@ -68,6 +83,15 @@ public struct ThreadTable: Sendable {
             conversationId, accepted: accepted, verified: verified, authored: authored, groupSenders: groupSenders)
     }
 
+    /// When `peer` added us, by link or by scan, if their request to be added back still stands and their DM is not
+    /// accepted: what turns their thread, or their empty DM, into a request that says so.
+    public func addedUsAt(_ peer: NodeId) -> Int64? {
+        guard let at = addedUs[peer], isRequest(peer.string) else {
+            return nil
+        }
+        return at
+    }
+
     /// Whether `sender` is someone the user knows, as the engine reads it for the bound on strangers' room photos
     /// (Android's `knownSenders`): us, a peer whose DM thread is accepted or written in, or a verified peer.
     public func knows(_ sender: NodeId) -> Bool {
@@ -80,16 +104,30 @@ public struct ThreadTable: Sendable {
         unread[ExactKey(conversationId)] ?? 0
     }
 
-    /// The requests, newest first: a stranger's DMs, and every listed group that waits, even one of nothing but status
-    /// lines, as Android lists it (`ConversationTable.kt:23`).
+    /// The requests, newest first: a stranger's DMs, the people who added us with no DM yet, one row each, and every
+    /// listed group that waits, even one of nothing but status lines, as Android lists it (`ConversationTable.kt:23`). A
+    /// stranger's DM row says they added us when their request stands too, so a sender is never listed twice.
     public var requests: [Request] {
-        let directs = heads.filter { NodeId($0.conversationId) != nil && isRequest($0.conversationId) }
-            .map { Request(id: $0.conversationId, head: $0, group: nil) }
+        let directs = heads.compactMap { head -> Request? in
+            guard let peer = NodeId(head.conversationId), isRequest(head.conversationId) else {
+                return nil
+            }
+            return Request(id: head.conversationId, head: head, group: nil, addedUsAt: addedUsAt(peer))
+        }
+        let listed = Set(directs.map { ExactKey($0.id) })
+        let added = addedUs.keys.compactMap { peer -> Request? in
+            guard !listed.contains(ExactKey(peer.string)), let at = addedUsAt(peer) else {
+                return nil
+            }
+            return Request(id: peer.string, head: nil, group: nil, addedUsAt: at)
+        }
+        // By node id, so a tie in time keeps one order however the store answered.
+        .sorted { $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
         let waiting = listedGroups.filter { isRequest($0.id) }.map { group in
             Request(id: group.id, head: heads.first { ExactKey($0.conversationId) == ExactKey(group.id) }, group: group)
         }
         // Newest first, a tie keeping the order the table read them in.
-        return (directs + waiting).enumerated()
+        return (directs + added + waiting).enumerated()
             .sorted { ($1.element.lastActivity, $0.offset) < ($0.element.lastActivity, $1.offset) }
             .map(\.element)
     }

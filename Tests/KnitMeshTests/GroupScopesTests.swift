@@ -295,6 +295,8 @@ struct FailableRootStores {
             groupRoots: roots,
             presenceKeys: memory.presenceKeys,
             spoolMiner: memory.spoolMiner,
+            contactRequests: memory.contactRequests,
+            intros: memory.intros,
             transactor: transactor
         )
     }

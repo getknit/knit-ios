@@ -37,6 +37,8 @@ extension SpoolMinerMeshTests {
             groupRoots: SQLGroupRootStore(database),
             presenceKeys: SQLPresenceKeyStore(database),
             spoolMiner: SQLSpoolMinerStore(database),
+            contactRequests: SQLContactRequestStore(database),
+            intros: SQLIntroStore(database),
             transactor: database
         )
         return SQLLab(lab: try SpoolEngineLabTests.greeted(bobStores: stores), database: database, directory: directory)

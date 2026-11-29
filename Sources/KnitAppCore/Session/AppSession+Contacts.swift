@@ -11,9 +11,7 @@ extension AppSession {
         await mesh.accept(conversationId)
         revision += 1
         syncBadge()
-        if threads().requests.isEmpty {
-            await notifier?.withdraw(threadId: NotificationPolicy.requestsThread)
-        }
+        await withdrawRequestsIfNoneWait()
         await describeVoice(in: conversationId)
     }
 
@@ -28,15 +26,39 @@ extension AppSession {
         }
     }
 
-    /// Adds the person a contact link or a scanned code names (ADR 2026-10.tpr5). A link accepts their conversation, which
-    /// leaves the requests for the list, and takes back the requests notification once none waits.
+    /// Marks `peer` verified from a scan of their code that matched on their profile, and sends them a request to add us
+    /// back (ADR 2026-11.a25p): a verify accepts their DM, as ``setVerified(_:_:)`` does.
+    public func verifyFromScan(_ peer: NodeId) async {
+        await mesh.verifyFromScan(peer)
+        revision += 1
+        syncBadge()
+        await withdrawRequestsIfNoneWait()
+        await describeVoice(in: peer.string)
+    }
+
+    /// Dismisses `peer`'s request to be added back (ADR 2026-11.a25p): it leaves Requests, and the same add never raises it
+    /// again. Nothing is sent, and they are not blocked. Takes back the requests notification once none waits.
+    public func dismissContactRequest(_ peer: NodeId) async {
+        await mesh.dismissContactRequest(peer)
+        revision += 1
+        await withdrawRequestsIfNoneWait()
+    }
+
+    /// Takes back the requests notification once no request waits.
+    func withdrawRequestsIfNoneWait() async {
+        if threads().requests.isEmpty {
+            await notifier?.withdraw(threadId: NotificationPolicy.requestsThread)
+        }
+    }
+
+    /// Adds the person a contact link or a scanned code names (ADR 2026-10.tpr5), and sends them a request to add us back
+    /// (ADR 2026-11.a25p). A link accepts their conversation and a scan verifies them, either of which leaves the requests
+    /// for the list, and takes back the requests notification once none waits.
     public func addContact(_ card: ContactCard.Card, from source: ContactSource, unblock: Bool) async -> ContactAdded {
         let added = await mesh.addContact(card, from: source, unblock: unblock)
         revision += 1
         syncBadge()
-        if threads().requests.isEmpty {
-            await notifier?.withdraw(threadId: NotificationPolicy.requestsThread)
-        }
+        await withdrawRequestsIfNoneWait()
         if case .added(let person) = added {
             await describeVoice(in: person.string)
         }

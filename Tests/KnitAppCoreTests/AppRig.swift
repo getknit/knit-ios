@@ -60,14 +60,15 @@ final class FakeMesh: MeshService {
     let events: AsyncStream<MeshEvent>
     private let continuation: AsyncStream<MeshEvent>.Continuation
     let stores: MeshStores
-    private struct State {
+    /// What the fake recorded and holds; the contacts half (`FakeMesh+Contacts.swift`) writes its calls here too.
+    struct State {
         var calls = Calls()
         var running = false
         var radio: RadioState?
         var next = 0
     }
 
-    private let state: Lock<State>
+    let state: Lock<State>
     /// The pictures this mesh holds, by the hash of the bytes a pick hands over (`FakeMesh+Photos.swift`).
     let held = Lock<[BlobHash: OutgoingPhoto]>([:])
     let clock: Int64
@@ -134,6 +135,7 @@ final class FakeMesh: MeshService {
     func accept(_ conversationId: String) {
         state.withLock { $0.calls.accepted.append(conversationId) }
         stores.conversations.accept(conversationId)
+        NodeId(conversationId).map(stores.contactRequests.clear)
     }
 
     func updateProfile(name: String, status: String, openToChat: Bool) {
@@ -223,25 +225,6 @@ final class FakeMesh: MeshService {
         return true
     }
 
-    func setVerified(_ peer: NodeId, _ verified: Bool) {
-        state.withLock { $0.calls.verified.append("\(peer): \(verified)") }
-        if var record = stores.peers.peer(peer) {
-            record.verified = verified
-            stores.peers.upsert(record)
-        }
-    }
-
-    func block(_ peer: NodeId) {
-        state.withLock { $0.calls.blocked.append("block \(peer)") }
-        stores.blocks.block(peer, deviceTag: stores.peers.peer(peer)?.deviceTag)
-        clearFace(of: peer)
-    }
-
-    func unblock(_ peer: NodeId) {
-        state.withLock { $0.calls.blocked.append("unblock \(peer)") }
-        stores.blocks.unblock(peer, deviceTag: stores.peers.peer(peer)?.deviceTag)
-    }
-
     private func store(
         _ text: String, to recipient: NodeId?, in group: String? = nil, photo: OutgoingPhoto? = nil, replyTo: MessageReply? = nil,
         mentions: [MessageMention] = []
@@ -326,12 +309,13 @@ final class FakePermission: NotificationPermission {
 
 /// A camera that answers what it is told to, and counts what it was asked.
 final class FakeCamera: CameraAccess {
-    private struct State {
+    /// What the fake recorded and holds; the contacts half (`FakeMesh+Contacts.swift`) writes its calls here too.
+    struct State {
         var answer: CameraAuthorization
         var requests = 0
     }
 
-    private let state: Lock<State>
+    let state: Lock<State>
     private let scans: Bool
     private let onRequest: CameraAuthorization
 

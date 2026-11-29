@@ -104,10 +104,26 @@ extension MeshEngine {
         )
     }
 
+    /// After a seal's outermost unit committed, never inside one: the floors its settlement moves, then the anchor a quiet
+    /// responder's first seal leaves kept in the identity's item, through ``keepAnsweredInit(_:from:now:)``, which checks
+    /// the ring in memory first (ADR 2026-10.wcex, amended by ADR 2026-11.a25p). Every seal of ours settles through here.
+    func settleSeal(_ settlement: RatchetSessions.Settlement) {
+        ratchet.settle(settlement)
+        keepAnchorSealed(to: settlement.peer)
+    }
+
+    /// Keeps the anchor a settled seal toward `peer` left owed, if any: the facade's own outermost seals, a reset's, settle
+    /// themselves, and the engine takes theirs here once they answer.
+    func keepAnchorSealed(to peer: NodeId) {
+        if let anchor = ratchet.takeAnchorToKeep(of: peer) {
+            keepAnsweredInit(anchor, from: peer, now: clock.wallMilliseconds())
+        }
+    }
+
     /// After an originated ctl's unit committed: the floors its seal settles move, and it goes on the air at once to every
     /// neighbour, marked seen so its echo is ignored (`originateSigned`, `MeshManager.kt:3032-3062`, custody first).
     func originateSealed(_ sealed: SealedControl) {
-        ratchet.settle(sealed.settlement)
+        settleSeal(sealed.settlement)
         router.markOwn(sealed.frame.envelope.id, now: clock.monotonicMilliseconds())
         transport.send(sealed.frame.wire, to: nil)
         if sealed.carried {

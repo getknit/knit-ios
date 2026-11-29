@@ -26,6 +26,9 @@ public struct ChatState: Sendable, Equatable {
     public var requestTitle: String
     /// What accepting the request does.
     public var requestBody: String
+    /// Whether the DM's peer added us, by link or by scan, and waits to be added back: the request's button is Add
+    /// (ADR 2026-11.a25p).
+    public var addedUs: Bool
     /// Whether the DM's peer is linked now.
     public var isLinked: Bool
     /// Whether the DM's peer is verified.

@@ -170,7 +170,7 @@ import Testing
         let fixture = try engine(KeptSecretStore(me.keys.storedForm))
         let android = try AndroidPeer(alice)
         try fixture.pin(android)
-        fixture.engine.accept(alice.nodeId.string)
+        fixture.befriend(alice) // Accepted before any session: an accept now would send our intro (ADR 2026-11.a25p).
         fixture.deliver(
             try android.dm(MessageContent(body: "hi"), to: me, prekey: try fixture.ourPrekey(), id: frameIdOf("hi"), sentAt: now),
             from: android)
@@ -192,12 +192,12 @@ import Testing
         let fixture = try engine(KeptSecretStore(me.keys.storedForm), stores: stores)
         let android = try AndroidPeer(alice)
         try fixture.pin(android)
-        fixture.engine.accept(alice.nodeId.string)
+        fixture.befriend(alice) // Accepted before any session: an accept now would send our intro (ADR 2026-11.a25p).
         fixture.deliver(
             try android.dm(MessageContent(body: "hi"), to: me, prekey: try fixture.ourPrekey(), id: frameIdOf("hi"), sentAt: now),
             from: android)
         fixture.link(alice)
-        fixture.engine.accept(carol.nodeId.string)
+        fixture.befriend(carol) // Accepted before any session: an accept now would send our intro (ADR 2026-11.a25p).
         fixture.link(carol)
         refusing.refusesWrites = true
         fixture.engine.feedPresenceKeys()

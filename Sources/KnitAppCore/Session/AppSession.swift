@@ -192,6 +192,15 @@ public final class AppSession {
             arrivals.byHash[hash] = nil
         case .delivered, .sent, .reacted:
             revision += 1
+        case .contactRequested(let peer):
+            // Someone added us and waits to be added back: a request, counted in the one requests notification, unless
+            // it no longer waits by the time the event is heard. The engine announces each add once, so a re-send never
+            // alerts again (ADR 2026-11.a25p).
+            revision += 1
+            let requests = threads().requests
+            if requests.contains(where: { ExactKey($0.id) == ExactKey(peer.string) }) {
+                await notifier?.post(NotificationPolicy.requests(pending: requests.count))
+            }
         case .peerUpdated, .groupChanged:
             // A profile's device tag can block someone, and a group can lose us: either can take a thread off the list.
             revision += 1

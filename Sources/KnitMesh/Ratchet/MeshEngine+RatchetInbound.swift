@@ -12,7 +12,9 @@ import KnitWire
 /// failure nothing is at all: the copy that failed is kept and opened again at the next sweep (``RatchetReplay``).
 ///
 /// A frame that opened and committed as its first verdict, its header still carrying the sender's init, is answered
-/// with our sealed profile (``answerInit(in:from:)``, phase P5e), the frame that confirms the sender's side.
+/// with our sealed profile (``answerInit(in:from:)``, phase P5e), the frame that confirms the sender's side, once the
+/// user has accepted the sender (ADR 2026-11.a25p). A sealed profile marked as a contact request, opened under the live
+/// era's init, raises a contact request (``recordContactRequest(from:initEph:now:)``).
 ///
 /// A frame our own custody hands back at start is only delivered (``RatchetInbound/Origin/startReplay``):
 /// its verdict, if it had one, came before the restart, and the floors that judged it died with the process. Its failure
@@ -59,7 +61,8 @@ extension MeshEngine {
         // The inits of the peer's that a session of ours anchored, kept in the identity's item across a reinstall (ADR
         // 2026-10.wcex), and the one this open anchors, if it does.
         let answeredBefore = { [ring = prekeyRing] (eph: [UInt8]) in ring?.answered(eph, by: sender, now: now) ?? false }
-        var anchored: [UInt8]?
+        // The session as the open leaves it: whether it is anchored on the frame's init, and whether its anchor is kept.
+        var after: RatchetEngine.SessionState?
         // The era judgements read the envelope's signed `sentAt` as it arrived, never `clampFuture`'s (knit-next ADR 026,
         // `cf447a9b`), as ``unreadable(_:epochGoneBase:)`` does: `InboundPipeline.kt:1810`, `:1833` at `f018bc8ce`.
         let answer = ratchet.open(
@@ -71,9 +74,7 @@ extension MeshEngine {
             answeredBefore: answeredBefore,
             prekeys: { [ring = prekeyRing] in ring?.prekey(id: $0) },
             alongside: { opened -> RatchetArrival? in
-                if let initial = frame.header.initial, opened.delta.session.peerInitEphPub == initial.eph {
-                    anchored = initial.eph
-                }
+                after = opened.delta.session
                 decided = directArrival(OpenedContent(opened, of: enc), envelope, from: sender, route: route, parksSeeds: parksSeeds)
                 guard case .arrival(let arrival) = decided else {
                     return nil
@@ -81,12 +82,13 @@ extension MeshEngine {
                 return arrival
             }
         )
+        let anchored = frame.header.initial.flatMap { after?.peerInitEphPub == $0.eph ? $0.eph : nil }
         switch answer {
         case .settled(.opened(_, let arrival)):
-            committed(arrival, open, answering: true, anchored: anchored)
+            committed(arrival, open, answering: true, anchored: anchored, after: after)
         case .settled(.openedStale(_, let arrival)):
             // An init kept from a session we lost, read under the roots held: never answered.
-            committed(arrival, open, answering: false, anchored: anchored)
+            committed(arrival, open, answering: false, anchored: anchored, after: after)
         case .settled(.stale(let failure, let resetsAtOnce)):
             resolvedStale(open, failure: failure, resetsAtOnce: resetsAtOnce)
         case .settled(.refused(let failure)):
@@ -105,11 +107,18 @@ extension MeshEngine {
     }
 
     /// The work after a DM ratchet frame's unit committed: the copy a failed unit kept goes, the group facade settles, an
-    /// init the header still carries is answered unless `answering` is false, what the frame carried follows, and an init
-    /// the open `anchored` is kept in the identity's item. `answering` is false for a frame whose init a session of ours
-    /// anchored before a reinstall, which is never answered: the answer is what moves our indexes at the peer (ADR
-    /// 2026-10.5sk9's P5e limits, ADR 2026-10.wcex).
-    private func committed(_ arrival: RatchetArrival, _ open: DirectOpen, answering: Bool, anchored: [UInt8]?) {
+    /// init the header still carries is answered unless `answering` is false, what the frame carried follows, and the init
+    /// the session it left is anchored on may be kept in the identity's item. `answering` is false for a frame whose init a
+    /// session of ours anchored before a reinstall, which is never answered: the answer is what moves our indexes at the
+    /// peer (ADR 2026-10.5sk9's P5e limits, ADR 2026-10.wcex).
+    ///
+    /// The anchor of `after`, the session as the open left it, is kept only once that session is no quiet responder
+    /// (``QuietSession/keepsAnchor(_:)``; ADR 2026-10.wcex, amended by ADR 2026-11.a25p), judged at every committed open:
+    /// a reclaim's is kept at once, and the first seal under a session we answer keeps its own through
+    /// ``settleSeal(_:)``, our answer to the init among them.
+    private func committed(
+        _ arrival: RatchetArrival, _ open: DirectOpen, answering: Bool, anchored: [UInt8]?, after: RatchetEngine.SessionState?
+    ) {
         let (envelope, sender, route) = (open.envelope, open.sender, open.route)
         // The id opened: a reopen guard naming its sender ends, and the id is marked, before anything else can bring a copy
         // (`settleOpened`, `InboundPipeline.kt:1988`, `:2095`, `:2121-2124` at knit-next `main`). Here, where every committed
@@ -125,9 +134,18 @@ extension MeshEngine {
         if route.origin == .firstVerdict, answering {
             answerInit(in: open.header, from: sender)
         }
+        // A frame of theirs that opened may show our intro to them confirmed (`onPeerFrameOpened`'s `settle`,
+        // `IntroSync.kt:226`; ADR 2026-11.a25p).
+        settleIntro(sender)
         finish(arrival, envelope, from: sender, via: route.hop)
-        if let anchored {
-            keepAnsweredInit(anchored, from: sender, now: open.now)
+        // A contact request, only from the live era's init: the frame's init is the one the session it opened under is
+        // anchored on, never one read under a replaced root or kept from a session we lost (ADR 2026-11.a25p's crypto
+        // pass). A re-served copy of a replaced era must not replace a newer request or key a dismissal on a dead init.
+        if answering, arrival.markedIntro, let initial = open.header.initial, anchored == initial.eph {
+            recordContactRequest(from: sender, initEph: initial.eph, now: open.now)
+        }
+        if let after, QuietSession.keepsAnchor(after), let anchor = after.peerInitEphPub {
+            keepAnsweredInit(anchor, from: sender, now: open.now)
         }
         // A root this commit moved to, or our init it answered, owes our presence keys a pass (ADR 2026-11.prsp).
         notePresenceRootMoved(sender)
@@ -153,7 +171,7 @@ extension MeshEngine {
     /// committed and never inside one (ADR 2026-10.wcex): a reinstall, which keeps the item and loses the session, then
     /// knows the frames that init rode for what they are. A write that fails changes nothing, and a reinstall before the
     /// next answered open meets them as every earlier build did.
-    private func keepAnsweredInit(_ eph: [UInt8], from peer: NodeId, now: Int64) {
+    func keepAnsweredInit(_ eph: [UInt8], from peer: NodeId, now: Int64) {
         guard var ring = prekeyRing, !ring.answered(eph, by: peer, now: now) else {
             return
         }
@@ -342,37 +360,6 @@ extension MeshEngine {
         if route.signed, route.origin == .firstVerdict, route.mayBeEvidence {
             _ = router.reopen(envelope.id, sender: envelope.senderId, now: clock.monotonicMilliseconds())
         }
-    }
-}
-
-/// One DM ratchet frame's open, as the work after it reads it: the frame, its header, its verified sender, the route it
-/// came by, and the wall clock the open ran at.
-internal struct DirectOpen {
-    let envelope: RelayEnvelope
-    let header: RatchetHeader
-    let sender: NodeId
-    let route: RatchetInbound.Route
-    let now: Int64
-    /// The peer's root generation read before the open (``RatchetSessions/rootGeneration(of:)``): a root change committed
-    /// after it can only make a floored reset's hold stale, never let one outlive its era (`InboundPipeline.kt:1809`,
-    /// `:2818-2820` at `f018bc8ce`).
-    let generation: Int
-    /// The facade's scope generation read before the open (``RatchetSessions/generation``): when the commit moved it, a
-    /// session's scopes may have moved, its answer among them.
-    let scopes: Int
-
-    /// The open of `envelope` from `sender` along `route` at `now`, with both generations read off `ratchet` before it.
-    init(
-        envelope: RelayEnvelope, header: RatchetHeader, sender: NodeId, route: RatchetInbound.Route, now: Int64,
-        before ratchet: RatchetSessions
-    ) {
-        self.envelope = envelope
-        self.header = header
-        self.sender = sender
-        self.route = route
-        self.now = now
-        generation = ratchet.rootGeneration(of: sender)
-        scopes = ratchet.generation
     }
 }
 

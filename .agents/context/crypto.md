@@ -319,7 +319,7 @@ Swift must count `utf16`, not `Character`s.
 | `LinkProof`, `LinkProver` (knit-next #232) | `LinkProof`: `transcript`, `payload(keys:…)`, `verify`, each over a `LinkProof.Form`, and `freshNonce` |
 | `LinkKeys`, the sealed link's key exchange and frames (knit-next #286) | `LinkSeal`: `Ephemeral`, `KeyShares`, `derive(_:peerShare:role:)` into a `Session`; `LinkSealer.seal(_:)`, `LinkOpener.open(sealedPayload:)` |
 | `VerifyPayload`, `ContactCard.parseLegacy`'s check | `VerifyPayload.encode`, `.parse`, `Parsed.certifiedNodeId` |
-| `ContactCard` (its `Body` and `Signed`), `ContactCards.mint`, `ContactImporter.import` and `AddContactViewModel.onScanned`'s pins, `MeshManager.importContact` less the intro | `ContactCard` (`parse`, `looksLikeCard`, `encode`), KnitWire's `ContactCardBody` and `ContactCardSigned`, `MeshEngine.addContact` and `ownContactLink` (ADR 2026-10.tpr5) |
+| `ContactCard` (its `Body` and `Signed`), `ContactCards.mint`, `ContactImporter.import` and `AddContactViewModel.onScanned`'s pins, `MeshManager.importContact` | `ContactCard` (`parse`, `looksLikeCard`, `encode`), KnitWire's `ContactCardBody` and `ContactCardSigned`, `MeshEngine.addContact` and `ownContactLink` (ADR 2026-10.tpr5; its intro, ADR 2026-11.a25p) |
 | `RatchetEngine` | `RatchetEngine`: `initiate`, `seal`, `open`, over `SessionState`, `OpenContext`, `OpenOutcome` and `OpenDelta` |
 | `RatchetSessions` | KnitMesh's `RatchetSessions`: `sealDm`, `open`, `noteUndecryptable`, `retiredBase`, `sealResetDm`, `sweep`, `forget`, `settle`, `confirmedPeers` (`exportedRoots`' filter) and `dmScopes` (`exportedRoots`, as scope keys); the reset's pure rules in `RatchetResetPolicy` (`isRetiredBase` among them) |
 | `ScopeCrypto` (the DM half and the group scope), `SpoolPow`, `RatchetCrypto.exportRoot` | `ScopeCrypto`: `dmScope`, `groupScope`, `newGroupRoot`, `seal`, `open`, `blobId`, `digest`, `fnv64`, `digestBytes`, `digestValue`, over `ScopeKeys`; `SpoolPow`: `utcDay`, `reusable`, `digest`, `leadingZeroBits`, `verify`, `mine`; and `RatchetCrypto.exportRoot` ("Spool scopes", below) |
@@ -327,8 +327,9 @@ Swift must count `utf16`, not `Character`s.
 | `FlooredResets`, `InboundPipeline.holdFlooredReset` and `dueFlooredResets`, `MeshManager.reopenFlooredResets` and `replayFlooredResetBacklog` | `FlooredResets`; `MeshEngine.holdFlooredReset`, `reopenFlooredResets` and `replayFlooredResetBacklog`; `RatchetSessions.rootGeneration(of:)` and `resetFloorOpen(for:now:)` (phase P9b) |
 | `MeshManager.sealEnvelopeFor`'s DM arm, `flushPendingFor`, `resealRecentDmsTo`, `resealSecondPass` | `MeshEngine.sendRatchet`, `flushPendingDirect`, `resealRecentDirectMessages` and `resealSecondPass` (`ResetReseal` records the pass owed), over `RatchetOutbound`'s pure rules; Android's seal counts in `RatchetSealCounts` |
 | `InboundPipeline.sealDmReceipt`, `MeshManager.sealDeliveryTick`, `originateDeliveryTick`, `canSealTickTo`, `inlineAcksFor` | `MeshEngine.sendSealedReceipt`, `sealLiveTick`, `originateTick` and `canSealTick` behind `RatchetTickSeals`, and `sendRatchet`'s riders, over `RatchetOutbound.receiptPlan` and `inlineAckRoom` |
-| `MeshManager.sendReaction`, `sealDmReaction`, `broadcastSealedProfile`, `currentProfilePayload`, `sendCtlDm`, `sendIntroTo` | `MeshEngine.sendReaction`, `broadcastSealedProfile` and `answerInit` over `sealControl`, every ctl's one seal, with `RatchetOutbound`'s `reactionTarget`, `profile(of:)` and `answerPlan` |
-| `IntroSync`'s answer half (`lastAnswered`, `owed`, `onPeerFrameOpened`, `onProfilePinned`) | `RatchetAnswers`, which `MeshEngine.answerInit` and `answerOwedInit` ask; the intro send half is not ported |
+| `MeshManager.sendReaction`, `sealDmReaction`, `broadcastSealedProfile`, `currentProfilePayload`, `sendCtlDm`, `sendIntroTo` | `MeshEngine.sendReaction`, `broadcastSealedProfile` (sparing quiet responders, `RatchetSessions.fanOutPeers`), `answerInit` and the intro's `sendIntroIfDue` over `sealControl`, every ctl's one seal, with `RatchetOutbound`'s `reactionTarget`, `profile(of:)` and `answerPlan` |
+| `IntroSync`'s answer half (`lastAnswered`, `owed`, `onPeerFrameOpened`, `onProfilePinned`) | `RatchetAnswers`, which `MeshEngine.answerInit` and `answerOwedInit` ask, behind the gate `mayAnswer` (ADR 2026-11.a25p) |
+| `IntroSync`'s send half (`want`, `cancel`, `retry`, `settle`, `trySend`), `IntroStore`; the contact requests (`ContactRequests`) | `IntroDriver` and `MeshEngine.wantIntro`, `cancelIntro`, `retryIntros`, `introProfilePinned`, `settleIntro`; `MeshEngine.onAccepted`, `recordContactRequest`, `dismissContactRequest`, `verifyFromScan`; KnitStore's `IntroStore` and `ContactRequestStore`, KnitStoreSQL's `SQLIntroStore` and `SQLContactRequestStore` (schema `v32-contact-requests`), with no pair scope or grace (ADR 2026-11.a25p) |
 | `RatchetStore`, `RatchetRepository` | KnitStore's `RatchetStore`, `MemoryRatchetStore` and `RatchetRetention`; KnitStoreSQL's `SQLRatchetStore` (schema v17); `RatchetRecords` maps the rows to the engine's types |
 | `GroupRatchetEngine` | `GroupRatchetEngine`: `mint`, `needsNewEpoch`, `seal`, `adoptSeed`, `open`, over `SendChain` (and its `retired()`), `RecvChain`, `SkippedKey`, `OpenContext`, `OpenOutcome` and `OpenDelta` |
 | `GroupRatchetSessions` | KnitMesh's `GroupRatchetSessions`: `open`, `adoptSeeds`, `sealGroup`, `currentSeeds`, `markKeySent`, `keySend`, `onKeyAck`, `noteUndecryptable`, `markKeyRequested`, `floors`, `settle` and `sweep` (the receive side calls it since phase P6a2, the send side since P6b) |
@@ -784,7 +785,32 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
     it. A store that fails, or a unit a caller opened, sends nothing and keeps the debt owed with no floor. A seal the
     facade could not make drops both, as Kotlin's failed send does;
   - a sealed answer marks the sealed profile's dedupe with the version it carried, which Kotlin's leaves alone, so the
-    next heal sends that peer nothing more of it (ADR 2026-10.5sk9's P5e, decided 12).
+    next heal sends that peer nothing more of it (ADR 2026-10.5sk9's P5e, decided 12);
+  - **the gate** (ADR 2026-11.a25p, widened as knit-next ADR 2026-11.sc3w has it at `1fee72fc5`): an init is answered
+    only when its sender is not blocked and its DM is accepted (accepted, verified or written in), or it is on the roster
+    of a group we have not left whose thread is accepted (its blocked senders left out), or our session row with it has
+    sealed before (`sendEpoch > 0` or we initiated, Kotlin's `neverSealed` negated), marked intro or not, read in units
+    that fail closed. At most 256 debts are held, the oldest evicted; an accept that cannot seal yet owes the init for the
+    pin; and the start answers every accepted peer whose session is a quiet responder. A held
+    answer keeps its debt with no floor until the user accepts the sender (`MeshEngine.onAccepted`, run after the write
+    at each accept site): a debt owed in this process is answered; else, on a session we answer and have sealed nothing on
+    under its current root (`QuietSession.owesAnswerOnAccept`, `sendChainKey == nil`), our profile goes under the
+    answer's gate and stamps the floor; else, with no session and their request standing, an intro is registered, as
+    Android's `mayRegister = peer in requesters` does. The fan-out spares a confirmed session we answer and have never
+    sealed on, under any root, while its peer is not accepted (`QuietSession.sparedByFanOut`, `sendEpoch == 0`, Android's
+    `exports`; knit-next #290). The two predicates differ on purpose;
+  - **the intro** (`IntroDriver`, ADR 2026-11.a25p): our sealed profile marked `contactRequest`, gate `.any`, to each
+    peer the user added by link or scan, at most 8 pending (oldest dropped), sent once their profile pins `CAP_RATCHET`
+    and a prekey, again every 20 h while unconfirmed, settled on confirm and withdrawn for a ratchetless or blocked peer.
+    Its last send is persisted (`intro_pending.sentAt`), where Kotlin's is in memory, it leaves the sealed profile's
+    dedupe alone, as Kotlin's does, so the first heal after the session confirms seals our current version once, and it
+    never expires. A block also drops an answer debt held for the blocked peer;
+  - **a contact request** is recorded after the open's commit, in a unit of its own that reads acceptance, blocks and
+    dismissals, only from a marked `CTL_PROFILE` whose header init is the one the session it opened under is anchored
+    on, never from `.openedStale` or a replaced era. A new init replaces a standing request silently, keeping its
+    first-seen stamp and marking it `replaced`, which the cap of 32 drops first; only one raised where none stood emits
+    `MeshEvent.contactRequested`. A sealed profile from a sender not accepted applies its name, status and open-to-chat
+    but holds the photo fields and wants nothing.
 
 ### Control codes
 
@@ -1027,8 +1053,13 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
     - the reset goes through `sendSessionReset`, which re-roots in the first state and marks the init in the second. The
       peer adopts it in either node-id order, and `lastResetSentAt` is the loop guard.
 
-    Every open that anchors an init keeps its ephemeral in the identity's item once the unit commits, and each start
-    keeps, in one write, any anchor a held session has that the item lacks (`keepAnchoredInits`).
+    An anchored init is kept in the identity's item only once the session anchored on it is no quiet responder
+    (`QuietSession.keepsAnchor`, `weAreInitiator || sendChainKey != nil`, the negation of `owesAnswerOnAccept`; ADR
+    2026-10.wcex, amended by ADR 2026-11.a25p): judged after every committed open (a reclaim's is kept at once), and kept
+    after the outermost commit of the first seal that ends the quiet (`Settlement.keepsAnchor`, `MeshEngine.settleSeal`),
+    an answer, a receipt or a seed's ack among them. Each start keeps, in one write, any such anchor the item lacks
+    (`keepAnchoredInits`). A quiet responder sealed nothing the peer holds under its init, so a reinstall that lost it
+    rebuilds the session fresh from the peer's next copy instead of reading it as a lost session's.
   - Once a reset's first verdict commits, however it opened (a root adopted, a race won or lost, a marker under the
     session held), our unacked DMs to its sender are re-sealed, as Kotlin does (`InboundPipeline.kt:1137-1148`), through
     the send arm below. A kept copy whose unit failed re-seals when the sweep's open of it commits, which is that
@@ -1241,7 +1272,8 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
 - **The group root's gossip, adoption and mint.** `gr` is typed as kotlinx types it (ADR 2026-11.73y4), and nothing
   sends, adopts or mints it yet; its cost stays bounded (ADR 2026-10.5sk9). The root's export is in, for DM scopes (ADR
   2026-11.adrq), and the group root's store, policy and scope are in, unwired ("Spool scopes" above).
-- **Sending contact-card intros** (`IntroSync`'s send half), deferred by the maintainer (ADR 2026-10.tpr5).
+- **The intro's pair scope and grace** (`IntroSync`'s `grace`, `pairPeers`): this port has no pair scope (ADR
+  2026-11.a25p, which ported the rest of the send half that ADR 2026-10.tpr5 deferred).
 - **`CTL_TRANSFER`.**
 - **Unsigned tick sends:** a signed tick costs 64 bytes and verifies the normal way.
 - **The LoRa and spool tick paths.**

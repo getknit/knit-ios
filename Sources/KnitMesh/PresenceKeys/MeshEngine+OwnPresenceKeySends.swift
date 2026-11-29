@@ -84,7 +84,7 @@ extension MeshEngine {
             return
         }
         // The advance committed: its floors move whatever follows.
-        ratchet.settle(sealed.settlement)
+        settleSeal(sealed.settlement)
         presenceKeyFeed.sent[peer] = PresenceKeyFeed.SentKeys(
             generations: generations,
             rootTag: sealed.rootTag,

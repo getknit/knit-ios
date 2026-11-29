@@ -20,7 +20,7 @@ import Testing
             me, stores: stores, configuration: MeshConfiguration(ratchet: true, sendsOwnPresenceKeys: true))
         let android = try AndroidPeer(alice)
         try fixture.pin(android)
-        fixture.engine.accept(alice.nodeId.string)
+        fixture.befriend(alice) // Accepted before any session: an accept now would send our intro (ADR 2026-11.a25p).
         let hello = try android.dm(
             MessageContent(body: "hi"), to: me, prekey: try fixture.ourPrekey(), id: frameIdOf("hello"), sentAt: EngineFixture.start)
         fixture.deliver(hello, from: android)
@@ -48,6 +48,8 @@ import Testing
             groupRoots: memory.groupRoots,
             presenceKeys: refusing,
             spoolMiner: memory.spoolMiner,
+            contactRequests: memory.contactRequests,
+            intros: memory.intros,
             transactor: counting
         )
         let (fixture, android) = try rig(stores: stores)

@@ -53,6 +53,14 @@ extension AppRig {
         return record
     }
 
+    /// Records that `person` added us, by link or by scan, and waits to be added back, as the engine does when their intro
+    /// opens (ADR 2026-11.a25p), then reports it.
+    func addedUs(_ person: Person, at firstSeenAt: Int64 = 2000, init eph: UInt8 = 7) async {
+        stores.contactRequests.record(
+            ContactRequest(peer: person.nodeId, firstSeenAt: firstSeenAt, initEph: Array(repeating: eph, count: 32)))
+        await session.handle(.contactRequested(person.nodeId))
+    }
+
     /// Pins `person` under `name`.
     func pin(_ person: Person, name: String, verified: Bool = false) async {
         stores.peers.upsert(person.record(name: name, verified: verified))

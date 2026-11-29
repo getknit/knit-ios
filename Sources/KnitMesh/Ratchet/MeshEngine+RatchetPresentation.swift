@@ -91,6 +91,12 @@ extension MeshEngine {
     /// than the cleartext profile already floods to everyone (`:2822-2824`). It is deduped per peer and version, never
     /// floored on a timer, so a second edit goes at once. A version of 0 has never been edited, and goes to nobody.
     ///
+    /// Since ADR 2026-11.a25p the fan-out spares a quiet responder whose peer's DM is not accepted: a session we answer and
+    /// have never sealed on (``QuietSession/sparedByFanOut(_:)``, read with acceptance in one unit,
+    /// ``RatchetSessions/fanOutPeers(isAccepted:)``), as Android's `exportedRoots` spares it. A responder session is
+    /// confirmed from the moment a stranger's intro opens it, so the heal would otherwise answer that intro, which waits
+    /// for the user's add (knit-next #290). A store that cannot answer sends nothing.
+    ///
     /// Run after each edit of what we present (``publishEdit(_:)``, as `watchProfileChanges` runs it, `:2687-2688`; in
     /// ``setAvatar(_:)``, once the photo's push is queued) and at each heal (`:974`), since the target set is the sessions
     /// confirmed by then: a session that confirms just after an edit is told at the next heal. The dedupe lives in memory,
@@ -101,7 +107,7 @@ extension MeshEngine {
         guard configuration.ratchet, let own = stores.ownProfile.loadIfReadable(), own.version > 0 else {
             return
         }
-        guard let confirmed = ratchet.confirmedPeers() else {
+        guard let confirmed = fanOutPeers() else {
             log.log(.warning, "mesh sealed profile not sent: the sessions could not be read in a unit of their own")
             return
         }
@@ -146,7 +152,7 @@ extension MeshEngine {
         guard configuration.ratchet, let own = stores.ownProfile.loadIfReadable(), own.version > 0 else {
             return
         }
-        guard let confirmed = ratchet.confirmedPeers() else {
+        guard let confirmed = fanOutPeers() else {
             log.log(.warning, "mesh sealed profile's dedupe not seeded: the sessions could not be read in a unit of their own")
             return
         }
@@ -155,11 +161,22 @@ extension MeshEngine {
         }
     }
 
+    /// The fan-out's target set (``RatchetSessions/fanOutPeers(isAccepted:)``), the acceptance facts read once, inside its
+    /// unit, and only if a quiet responder asks.
+    private func fanOutPeers() -> [NodeId]? {
+        var known: Acquaintances?
+        return ratchet.fanOutPeers { peer in
+            let reading = known ?? Acquaintances(reading: self)
+            known = reading
+            return reading.knows(peer)
+        }
+    }
+
     /// `content`, our sealed profile, sealed to `peer` as `readPlan` says, with our photo's hash `photo` beside it in the
     /// clear (`sendCtlDm`, `MeshManager.kt:2916-2951`): the hash alone, never its type (knit-next ADR 035), which lets a
     /// carrier that cannot read the frame pull the photo it names, as Kotlin repeats it. The authoritative copy is the one
     /// inside the seal.
-    private func sealProfile(
+    func sealProfile(
         _ content: MessageContent, photo: BlobHash?, to peer: NodeId, plan readPlan: () -> RatchetOutbound.ReceiptPlan?
     ) -> ControlSealing {
         sealControl(content, to: peer, in: .profile(photo: photo), plan: readPlan)
@@ -193,6 +210,9 @@ extension MeshEngine {
         guard configuration.ratchet else {
             return
         }
+        // Our intro to them, pending, can be sealed now, or is withdrawn (`onProfilePinned`, `IntroSync.kt:185-194`; ADR
+        // 2026-11.a25p), ahead of the answer, as Kotlin orders them.
+        introProfilePinned(of: peer, pinned: record)
         if RatchetOutbound.isRatchetless(record) {
             presentation.answers.forgive(peer)
             return
@@ -222,9 +242,19 @@ extension MeshEngine {
     /// - a store that failed, or a unit a caller opened: nothing goes, and the debt stays owed with no floor. Kotlin's throw
     ///   out of its `canSeal` leaves it so; its throw out of `sendIntro` would leave the floor set and the answer lost for
     ///   the hour, which one unit that reads and seals cannot tell apart, so the debt is kept.
-    private func answer(_ initial: RatchetAnswers.Init, of peer: NodeId) {
+    ///
+    /// **The gate** (ADR 2026-11.a25p; the `one-sided-adds` contract §4): a sender the user has not accepted, or has
+    /// blocked, gets no answer, marked intro or not, whichever build sent it. The debt stays owed with no floor, held until
+    /// the user accepts them (``onAccepted(_:)``), and a profile that pins meanwhile takes it and holds it again. Opening
+    /// does not change: the session is built and the presentation applied. Read once the debt is recorded, in a unit of its
+    /// own, so a store that cannot answer holds the answer.
+    func answer(_ initial: RatchetAnswers.Init, of peer: NodeId) {
         let now = clock.monotonicMilliseconds()
         guard configuration.ratchet, presentation.answers.owe(initial, to: peer, now: now) else {
+            return
+        }
+        guard mayAnswer(peer) else {
+            log.log(.info, "mesh answer to \(peer)'s init held until they are accepted")
             return
         }
         guard let own = stores.ownProfile.loadIfReadable() else {
@@ -246,10 +276,10 @@ extension MeshEngine {
         case .unsealable, .declined:
             // A profile is never asked as an answer, so it never declines.
             presentation.answers.unanswered(peer)
-        case .failed:
-            log.log(.warning, "mesh answer to \(peer)'s init owed: a store failed")
-        case .joined:
-            log.log(.warning, "mesh answer to \(peer)'s init held back: asked for inside a store unit")
+        case .failed, .joined:
+            // A store that failed, or a unit a caller opened: since the gate reads in a unit of its own, an answer asked
+            // inside one is held there first, so only the failure reaches this today.
+            log.log(.warning, "mesh answer to an init owed: a store failed or a unit was open")
         }
     }
 }
@@ -275,4 +305,6 @@ internal struct RatchetPresentationState {
     var heldTicks = HeldTicks()
     /// How our init answers went so far, which ``MeshEngine/answers`` reads.
     var counts = RatchetAnswerCounts()
+    /// Our intros' floors in memory (ADR 2026-11.a25p); the pending intros themselves are in ``MeshStores/intros``.
+    var intros = IntroDriver()
 }

@@ -248,7 +248,7 @@ extension MeshEngine {
 
     /// After its unit committed, one seed DM: its seal's floors settle, and it goes on the air.
     func fly(_ seed: SealedSeed) {
-        ratchet.settle(seed.settlement)
+        settleSeal(seed.settlement)
         launch(seed.own)
         groupCounts.groupSeedsSent += 1
     }

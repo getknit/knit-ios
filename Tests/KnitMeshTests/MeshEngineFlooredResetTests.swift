@@ -46,6 +46,7 @@ import Testing
         let fixture = try EngineFixture.ratcheting(me, stores: stores, keychain: keychain)
         let android = try AndroidPeer(alice)
         try fixture.pin(android)
+        fixture.befriend(alice) // Only an accepted sender is answered (ADR 2026-11.a25p).
         fixture.deliver(
             try android.dm("hello", to: me, prekey: try fixture.ourPrekey(), id: frameIdOf("hello"), sentAt: now), from: android)
         let answer = try #require(fixture.answers(to: android).last)
@@ -175,6 +176,7 @@ import Testing
         let fixture = shape.fixture
         let other = try AndroidPeer(bob)
         try fixture.pin(other)
+        fixture.befriend(bob) // Only an accepted sender is answered (ADR 2026-11.a25p).
         let generation = fixture.engine.ratchet.generation
         fixture.deliver(
             try other.dm("hi", to: me, prekey: try fixture.ourPrekey(), id: frameIdOf("bob-hello"), sentAt: now + 20 * Self.second),

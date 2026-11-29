@@ -240,6 +240,34 @@ extension Copy {
         public static var accept: String {
             NSLocalizedString("chat.accept", bundle: .main, value: "Accept", comment: "Chat: the button that accepts a message request")
         }
+
+        /// The request of someone who added us, by link or by scanning our code (ADR 2026-11.a25p).
+        public static func addedYouTitle(_ name: String) -> String {
+            format(
+                NSLocalizedString(
+                    "chat.added-you.title",
+                    bundle: .main,
+                    value: "%@ added you",
+                    comment: "Chat: someone added the user and waits to be added back; %@ is a name"
+                ),
+                name
+            )
+        }
+
+        /// What adding back someone who added us does.
+        public static var addedYouBody: String {
+            NSLocalizedString(
+                "chat.added-you.body",
+                bundle: .main,
+                value: "Add them back to move this chat to your list and get notified when they write.",
+                comment: "Chat: what adding back someone who added the user does"
+            )
+        }
+
+        /// The button that adds back someone who added us.
+        public static var add: String {
+            NSLocalizedString("chat.add", bundle: .main, value: "Add", comment: "Chat: adds back someone who added the user")
+        }
     }
 
     /// How far one of our messages got.
@@ -298,8 +326,8 @@ extension Copy {
                 "requests.explanation",
                 bundle: .main,
                 value: """
-                    Messages from people you haven't chatted with, and groups they add you to, wait here. Accept one to move it to \
-                    your chats.
+                    Messages from people you haven't chatted with wait here, along with groups they add you to and people who \
+                    added you. Accept or add one to move it to your chats.
                     """,
                 comment: "Requests: what the screen holds"
             )
@@ -313,6 +341,44 @@ extension Copy {
         /// A row's accept button.
         public static var accept: String {
             NSLocalizedString("requests.accept", bundle: .main, value: "Accept", comment: "Requests: a row's accept button")
+        }
+
+        /// The button on the row of someone who added us, which adds them back (ADR 2026-11.a25p).
+        public static var add: String {
+            NSLocalizedString("requests.add", bundle: .main, value: "Add", comment: "Requests: adds back someone who added the user")
+        }
+
+        /// What VoiceOver reads for the Add button on the row of someone who added us; `name` is their label.
+        public static func addBack(_ name: String) -> String {
+            format(
+                NSLocalizedString(
+                    "requests.add.label",
+                    bundle: .main,
+                    value: "Add %@ back",
+                    comment: "Requests: VoiceOver's label for the button that adds back someone who added the user; %@ is a name"
+                ),
+                name
+            )
+        }
+
+        /// What the row of someone who added us says under their name.
+        public static var addedYou: String {
+            NSLocalizedString(
+                "requests.added-you",
+                bundle: .main,
+                value: "Added you",
+                comment: "Requests: under a name, this person added the user by link or by scanning their code"
+            )
+        }
+
+        /// Takes away the request of someone who added us and wrote nothing, without blocking them.
+        public static var dismiss: String {
+            NSLocalizedString(
+                "requests.dismiss",
+                bundle: .main,
+                value: "Dismiss",
+                comment: "Requests: removes someone's request to be added back, without blocking them"
+            )
         }
     }
 }

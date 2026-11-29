@@ -199,6 +199,8 @@ import Testing
             groupRoots: base.groupRoots,
             presenceKeys: base.presenceKeys,
             spoolMiner: base.spoolMiner,
+            contactRequests: base.contactRequests,
+            intros: base.intros,
             transactor: base.transactor
         )
         let fixture = EngineFixture(alice, stores: stores)
@@ -228,6 +230,8 @@ import Testing
             groupRoots: memory.groupRoots,
             presenceKeys: memory.presenceKeys,
             spoolMiner: memory.spoolMiner,
+            contactRequests: memory.contactRequests,
+            intros: memory.intros,
             transactor: memory.transactor
         )
         let fixture = EngineFixture(alice, stores: stores)

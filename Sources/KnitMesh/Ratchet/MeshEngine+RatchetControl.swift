@@ -8,9 +8,10 @@ import KnitWire
 ///
 /// A ctl is machinery: never a row, a notification or an acknowledgement. Android has since made one exception, which
 /// this port has not taken: a sealed reaction to a message we wrote posts a notification once its commit lands
-/// (`handleCtlDm`, `:1349-1353`, knit-next ADR 2026-10.59fu). Inside the unit everything here reads and writes
-/// stores and nothing else; the events, the drop counts, the photo's fetch and the acknowledgement wait in a
-/// ``RatchetArrival`` until the unit commits.
+/// (`handleCtlDm`, `:1349-1353`, knit-next ADR 2026-10.59fu). A profile marked as a contact request still makes no row,
+/// but once its unit commits it may raise a contact request (``RatchetArrival/markedIntro``, ADR 2026-11.a25p). Inside
+/// the unit everything here reads and writes stores and nothing else; the events, the drop counts, the photo's fetch and
+/// the acknowledgement wait in a ``RatchetArrival`` until the unit commits.
 extension MeshEngine {
     /// Applies what `content`, opened from `sender`'s `envelope`, carries, inside its open's unit, and answers the work
     /// for after the commit (`handleCtlDm`, `InboundPipeline.kt:1304-1365`, and `applyCtlInTxn`, `:1385-1433`):
@@ -68,8 +69,13 @@ extension MeshEngine {
                 RatchetInbound.acknowledged(ack: content.ack, acks: content.acks), from: sender, via: plane)
         case MessageContent.Control.reaction where origin == .firstVerdict:
             (arrival.reacted, arrival.refusedReaction) = applySealedReaction(content.rp, from: sender, sentAt: envelope.sentAt)
-        case MessageContent.Control.profile where origin == .firstVerdict:
-            arrival.presentation = applySealedPresentation(content.pr, from: sender)
+        case MessageContent.Control.profile:
+            // The mark is the frame's, at every origin; whether it raises a request is decided after the commit, on the live
+            // era alone (ADR 2026-11.a25p). The presentation applies at its first verdict alone, as before.
+            arrival.markedIntro = content.pr?.contactRequest == true
+            if origin == .firstVerdict {
+                arrival.presentation = applySealedPresentation(content.pr, from: sender)
+            }
         case MessageContent.Control.groupKey:
             arrival.seeds = adoptGroupSeeds(content.gk, from: sender)
         case MessageContent.Control.groupKeyAck:
@@ -167,6 +173,11 @@ extension MeshEngine {
     /// cannot be ordered, so it is ignored. Answers the row before and after, when it moved. Android also replaces the
     /// sender's supporter badges here since knit-next ADR 2026-10.r99s (`:1635-1646`), which this port drops
     /// (knit-ios #10).
+    ///
+    /// From a sender whose DM is not accepted, the photo is held (ADR 2026-11.a25p, as Android holds it): the name, status
+    /// and open-to-chat apply, the row's photo fields stay as they stand, and nothing is wanted after the commit, so no blob
+    /// want tells anyone that we opened their intro. The photo comes with their cleartext profile, or with their first sealed
+    /// one once the user adds them. Acceptance is read inside the unit, so a store that cannot answer fails it.
     private func applySealedPresentation(_ payload: ProfilePayload?, from sender: NodeId) -> RatchetArrival.Presentation? {
         guard let payload, let existing = stores.peers.peer(sender) else {
             return nil
@@ -180,13 +191,16 @@ extension MeshEngine {
         record.name = TextLimits.cleanReceived(payload.name, limit: TextLimits.displayName)
         record.status = TextLimits.cleanReceived(payload.status, limit: TextLimits.status)
         record.openToChat = payload.openToChat
-        (record.advertisedAvatarHash, record.avatarHash) = photo(advertised: payload.avatarHash, over: existing)
+        let photoHeld = !Acquaintances(reading: self).knows(sender)
+        if !photoHeld {
+            (record.advertisedAvatarHash, record.avatarHash) = photo(advertised: payload.avatarHash, over: existing)
+        }
         record.updatedAt = version
         guard record != existing else {
             return nil
         }
         stores.peers.upsert(record)
-        return RatchetArrival.Presentation(before: existing, after: record)
+        return RatchetArrival.Presentation(before: existing, after: record, photoHeld: photoHeld)
     }
 
     /// The photo a sealed profile leaves its sender with, by the rule a cleartext one meets (`photoFrom`, and
@@ -211,6 +225,10 @@ extension MeshEngine {
     /// (``followAdvertisedPhoto(_:of:askingLinked:)``), and the photo it replaced is let go.
     private func followPresentation(_ presentation: RatchetArrival.Presentation, of sender: NodeId) {
         events.append(.peerUpdated(sender))
+        // A photo held for a stranger is neither wanted nor let go (ADR 2026-11.a25p).
+        guard !presentation.photoHeld else {
+            return
+        }
         let after = presentation.after
         if let advertised = after.advertisedAvatarHash, after.avatarHash != advertised {
             followAdvertisedPhoto(advertised, of: sender, askingLinked: false)
@@ -230,6 +248,8 @@ internal struct RatchetArrival {
         let before: PeerRecord
         /// The row after.
         let after: PeerRecord
+        /// Whether its photo was held, its sender's DM not accepted: the photo fields did not move, and nothing is wanted.
+        let photoHeld: Bool
     }
 
     /// The message it was, stored: announced and acknowledged after the commit. `nil` for a ctl.
@@ -249,6 +269,9 @@ internal struct RatchetArrival {
     var keyRequest: String?
     /// The seeds a group key adopted, joined to the unit, whose floor settles and whose ack goes once it commits.
     var seeds: SeedAdoption?
+    /// Whether it was a sealed profile marked as a contact request (ADR 2026-11.a25p), at any origin: after the commit, a
+    /// request may be recorded for its sender (``MeshEngine/recordContactRequest(from:initEph:now:)``).
+    var markedIntro = false
     /// What a presence key did to the keys held for its sender, to count once the unit commits; `nil` for any other frame
     /// and for a ctl 11 that carries no key.
     var presenceKey: PresenceKeyPolicy.Verdict?

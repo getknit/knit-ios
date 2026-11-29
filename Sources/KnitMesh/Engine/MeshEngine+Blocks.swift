@@ -24,6 +24,10 @@ extension MeshEngine {
         unlistBlocked(peer, deviceTag: tag)
         notePresenceKeyInputsChanged()
         hideBlockedPhotos(of: [peer])
+        // Their contact request goes, an answer held for them is dropped, and our intro to them is withdrawn (ADR 2026-11.a25p).
+        stores.contactRequests.clear(peer)
+        presentation.answers.forgive(peer)
+        cancelIntro(peer)
     }
 
     /// Unblocks `peer`, and the device tag their profile carried (`SettingsStore.unblock`). What they sent before the

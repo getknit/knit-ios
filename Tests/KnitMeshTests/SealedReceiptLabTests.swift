@@ -63,9 +63,10 @@ import Testing
         #expect(lab[2].transport.written(.receipt).isEmpty, "never a cleartext receipt")
         let receipt = try #require(sealed(from: 2, to: 0, in: lab).first)
         #expect(sealed(from: 2, to: 0, in: lab).count == 1)
+        // Bob is a stranger to Alice, so her answer is held (ADR 2026-11.a25p): her sealed receipt alone confirms him.
         #expect(
-            lab[2].engine.answers.introsAnswered == 1 && lab[0].ratchetRecords(of: alice).session?.confirmed == true,
-            "her answer confirmed Bob")
+            lab[2].engine.answers.introsAnswered == 0 && lab[0].ratchetRecords(of: alice).session?.confirmed == true,
+            "her receipt confirmed Bob")
         for node in 0...2 {
             #expect(lab[node].stores.custody.contains(dm.id), "node \(node) keeps the DM: the receipt purges nothing")
             #expect(lab[node].stores.custody.contains(receipt.envelope.id), "and carries the receipt")

@@ -91,6 +91,9 @@ extension MeshEngine {
         syncPrekey(atStart: false)
         republishIfStale()
         broadcastSealedProfile()
+        // Our intros: settled, withdrawn, or sent again past their 20 h floor (`retry`, `IntroSync.kt:246-265`; ADR
+        // 2026-11.a25p).
+        retryIntros()
         retryWaitingDirectMessages()
         retryWaitingGroupMessages()
         // Our presence keys' pass whatever the revision says: the weekly, clock and mark advances, and the resend under a

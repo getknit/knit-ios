@@ -59,6 +59,7 @@ extension MeshEngine {
             to: bundle, prekey: prekey, plaintext: RatchetSessions.resetPlaintext, aad: aad, now: now, cause: cause)
         switch sealing {
         case .settled(.sealed(let envelope, let plan)):
+            keepAnchorSealed(to: peer)
             let reRooted = plan.action == .reRoot
             originate(chatEnvelope(id: id, sentAt: now, recipient: peer, group: nil, content: ChatContent(enc: envelope)))
             log.log(.info, "ratchet reset to \(peer) sent \(reRooted ? "under a fresh root" : "under the session held") as \(id)")

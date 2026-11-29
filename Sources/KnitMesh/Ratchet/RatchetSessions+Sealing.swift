@@ -105,6 +105,7 @@ extension RatchetSessions {
     private func seal(_ request: SealRequest, to peer: PublicKeyBundle, gate: SealGate) -> Answer<Sealing> {
         let (prekey, now) = (request.prekey, request.now)
         var unsealed = Sealing.unavailable
+        var settlement = Settlement.unchanged(peer.nodeId)
         let unit = transactor.atomically { () -> Sealing? in
             let held = store.session(peer.nodeId).map(RatchetRecords.session)
             if let refusal = Self.refusal(by: gate, held: held) {
@@ -125,6 +126,9 @@ extension RatchetSessions {
                 else {
                     return nil
                 }
+                // The first seal under a session we answer ends its quiet: its anchor is now one the identity's item keeps
+                // (ADR 2026-10.wcex, amended by ADR 2026-11.a25p), read off the row this unit already holds.
+                settlement.keepsAnchor = QuietSession.anchorKept(by: sealed.session, over: held)
                 let version = request.v3 ? EncEnvelope.Version.compactRatchet : EncEnvelope.Version.ratchet
                 // The tag of the root this seal committed under, out of its own result (ADR 2026-10.8hn6).
                 return .sealed(
@@ -136,7 +140,7 @@ extension RatchetSessions {
                 return nil
             }
         }
-        return answer(unit, settlement: .unchanged(peer.nodeId), otherwise: unsealed)
+        return answer(unit, settlement: settlement, otherwise: unsealed)
     }
 
     /// Seals a session reset toward `peer`, the marker ``resetPlaintext`` names, unless the peer would refuse it
@@ -185,6 +189,11 @@ extension RatchetSessions {
                     return nil
                 }
                 settlement = .reset(to: peer.nodeId, at: now, reRooted: reset.reRooted)
+                // A reset sealed by a quiet responder ends its quiet, re-root or mark: the peer may adopt it, so the init we
+                // left is kept, or a reinstall would rebuild that root afresh (ADR 2026-10.wcex, amended by ADR 2026-11.a25p).
+                if let held, !QuietSession.keepsAnchor(held) {
+                    settlement.keepsAnchor = held.peerInitEphPub
+                }
                 // The flag rides only with an init, the one place a receiver reads it (`RatchetSessions.kt:436`).
                 let flags = reset.sealed.header.initial == nil ? 0 : RatchetHeader.resetFlag
                 return .sealed(Self.envelope(reset.sealed, version: EncEnvelope.Version.ratchet, flags: flags), plan: plan)

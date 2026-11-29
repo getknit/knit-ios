@@ -89,6 +89,8 @@ extension MeshStores {
             groupRoots: groupRoots,
             presenceKeys: presenceKeys,
             spoolMiner: spoolMiner,
+            contactRequests: contactRequests,
+            intros: intros,
             transactor: transactor
         )
     }
@@ -110,6 +112,8 @@ extension MeshStores {
             groupRoots: groupRoots,
             presenceKeys: presenceKeys,
             spoolMiner: spoolMiner,
+            contactRequests: contactRequests,
+            intros: intros,
             transactor: transactor
         )
     }

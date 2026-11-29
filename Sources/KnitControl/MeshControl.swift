@@ -176,6 +176,9 @@ public actor MeshControl {
             // A profile event says when the block followed someone's new keys (`MeshEngine.continueBlock`).
             let fields = ControlLines.fields(of: peer, bundle: bundle, blocked: stores.blocks.blockedNodeIds().contains(node))
             return [JSONValue.object(fields.merging(["event": "profile"]) { $1 }).line]
+        case .contactRequested(let node):
+            // A request raised where none stood (ADR 2026-11.a25p), named by the requester's id alone.
+            return [JSONValue.object(["event": "contactRequest", "from": .string(node.string)]).line]
         case .peersHeard:
             return [] // Only a label reads it; a `profile` line would tell `interop.py` a profile came that did not.
         case .neighborsChanged(let neighbors):

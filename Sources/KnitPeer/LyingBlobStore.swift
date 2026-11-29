@@ -73,6 +73,8 @@ public final class LyingBlobStore: BlobStore {
             groupRoots: base.groupRoots,
             presenceKeys: base.presenceKeys,
             spoolMiner: base.spoolMiner,
+            contactRequests: base.contactRequests,
+            intros: base.intros,
             transactor: base.transactor
         )
         return (stores, lying)

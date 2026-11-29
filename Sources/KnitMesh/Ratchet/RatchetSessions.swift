@@ -75,6 +75,9 @@ public final class RatchetSessions {
     /// `f018bc8ce`, its ADR 2026-10.4mjm): non-zero means a pair that would have sat on two roots met on one. Counted once a
     /// reclaim's unit commits; in memory, as Android's metric is.
     public private(set) var reclaims = 0
+    /// Per peer, the anchor a committed seal made kept (``Settlement/keepsAnchor``), until the engine takes it to keep in the
+    /// identity's item outside any unit (``takeAnchorToKeep(of:)``; ADR 2026-10.wcex, amended by ADR 2026-11.a25p).
+    private var anchorsToKeep: [NodeId: [UInt8]] = [:]
 
     /// A session service for `identity` over `store`, whose units `transactor` runs, logging to `log`. `engine` draws from
     /// the system's generator unless a test or a vector replay passes another.
@@ -134,7 +137,12 @@ public final class RatchetSessions {
     /// left one unkept. `nil` when a store failed, and when asked inside a caller's unit.
     public func anchoredInits() -> [(peer: NodeId, eph: [UInt8])]? {
         let unit = transactor.atomically { () -> [(peer: NodeId, eph: [UInt8])]? in
-            store.sessionPeerIds().compactMap { peer in store.session(peer)?.peerInitEphPub.map { (peer, $0) } }
+            // A quiet responder's anchor is not kept (``QuietSession/keepsAnchor(_:)``, ADR 2026-11.a25p).
+            store.sessionPeerIds().compactMap { peer in
+                store.session(peer).map(RatchetRecords.session).flatMap { session in
+                    QuietSession.keepsAnchor(session) ? session.peerInitEphPub.map { (peer, $0) } : nil
+                }
+            }
         }
         guard case .committed(let anchors) = unit else {
             return nil
@@ -196,11 +204,17 @@ public final class RatchetSessions {
         if settlement.movesRoot {
             rootGenerations[peer, default: 0] &+= 1
         }
+        anchorsToKeep[peer] = settlement.keepsAnchor ?? anchorsToKeep[peer]
         if settlement.reclaimed {
             reclaims += 1
             // Kotlin's own line (`RatchetSessions.kt:309` at `f018bc8ce`), new here, so no harness pattern moves.
             log.log(.info, "mesh reclaimed our own init with \(peer): the peer sealed under it as responder (ADR 2026-10.4mjm)")
         }
+    }
+
+    /// The anchor a settled seal toward `peer` made kept, taken: the engine keeps it in the identity's item.
+    func takeAnchorToKeep(of peer: NodeId) -> [UInt8]? {
+        anchorsToKeep.removeValue(forKey: peer)
     }
 
     /// Records an undecryptable frame from `peer`, the frame `frameId` signed at `sentAt`, and says whether a reset is due

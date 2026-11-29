@@ -115,3 +115,8 @@ same `onOpenURL` as a `knit://` link, so `Launch.open(url:)` needed no change: i
   `ContactCard.urlPrefix`'s host and the registered scheme to `schemePrefix`'s. `check.sh device` and `check.sh archive`
   check that the signed app carries the domain, and the site's `app/aasa.test.ts` pins the file. `KnitDeviceTests`'
   `LinkTests` has iOS open a link on the iPhone and checks that Knit, not Safari, shows the preview.
+
+**Amended 2026-11-29 by ADR 2026-11.a25p:** the intro is ported. Add contact's link and scan, and a profile scan that
+verifies, send the person a request to add us back, and an answer to someone's intro waits until the user adds them.
+The "No intro" bullet and the limit about Android's intro state no longer hold.
+

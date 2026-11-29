@@ -20,8 +20,15 @@ import Testing
     private var now: Int64 { EngineFixture.start }
 
     /// The iPhone with the switch on and Alice an Android phone, pinned with its prekey and the ratchet's bits, or, unless
-    /// `prekeyPinned`, with the bits alone, as a profile that does not carry the prekey yet leaves her.
-    private func rig(stores: MeshStores = .inMemory(), prekeyPinned: Bool = true) throws -> (EngineFixture, AndroidPeer) {
+    /// `prekeyPinned`, with the bits alone, as a profile that does not carry the prekey yet leaves her. Alice's DM is
+    /// accepted unless `accepted` is false, since only an accepted sender is answered (ADR 2026-11.a25p): written to the
+    /// store, past the engine's hook.
+    private func rig(stores: MeshStores = .inMemory(), prekeyPinned: Bool = true, accepted: Bool = true) throws -> (
+        EngineFixture, AndroidPeer
+    ) {
+        if accepted {
+            stores.conversations.accept(alice.nodeId.string)
+        }
         let fixture = try EngineFixture.ratcheting(me, stores: stores)
         let android = try AndroidPeer(alice)
         if prekeyPinned {
@@ -181,6 +188,7 @@ import Testing
         let directory = scratchDirectory("answer-replay")
         defer { try? FileManager.default.removeItem(at: directory) }
         let (stores, refusing) = try StoreKind.memory.storesRefusingRows(blobs: directory, failures: ReportedFailures().record)
+        stores.conversations.accept(alice.nodeId.string)
         let keychain = KeptSecretStore(me.keys.storedForm)
         let first = try EngineFixture.ratcheting(me, stores: stores, keychain: keychain)
         let android = try AndroidPeer(alice)
@@ -272,7 +280,9 @@ import Testing
     /// (`IntroSync.kt:239`): the pin of a usable prekey finds nothing owed, and the same init, carried again, is answered
     /// at once.
     @Test func aSealTheFacadeCannotMakeDropsTheDebtAndSetsNoFloor() throws {
-        let fixture = try EngineFixture.ratcheting(me)
+        let stores = MeshStores.inMemory()
+        stores.conversations.accept(alice.nodeId.string)
+        let fixture = try EngineFixture.ratcheting(me, stores: stores)
         let lowOrder = [UInt8](repeating: 0, count: RatchetCrypto.keyByteCount)
         let signature = try alice.keys.signature(for: RatchetCrypto.spkSigningBytes(id: 1, pub: lowOrder))
         let refused = PrekeyInfo(id: 1, pub: lowOrder, sig: signature)

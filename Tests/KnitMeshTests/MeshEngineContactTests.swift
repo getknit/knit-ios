@@ -104,6 +104,8 @@ import Testing
             groupRoots: memory.groupRoots,
             presenceKeys: memory.presenceKeys,
             spoolMiner: memory.spoolMiner,
+            contactRequests: memory.contactRequests,
+            intros: memory.intros,
             transactor: memory.transactor
         )
         let fixture = linked(stores: stores)
@@ -115,13 +117,15 @@ import Testing
 
     // MARK: A scan
 
-    @Test func aScanPinsVerifiedWithNoNameAndSendsNothing() throws {
+    /// A scan pins verified with no name and, since ADR 2026-11.a25p, asks the neighbours for the profile as a link does.
+    @Test func aScanPinsVerifiedWithNoNameAndAsksForTheProfile() throws {
         let fixture = linked()
         #expect(fixture.engine.addContact(try card(of: bob, name: "Bob"), from: .scan, unblock: false) == .added(bob.nodeId))
         let row = try #require(fixture.stores.peers.peer(bob.nodeId))
         #expect(
             row == PeerRecord(nodeId: bob.nodeId, name: "", status: "", publicKey: bob.keys.bundle.encoded, updatedAt: 0, verified: true))
-        #expect(fixture.transport.written.isEmpty, "no key request on a scan")
+        #expect(try keyRequests(fixture) == [bob.nodeId.string], "a scan asks for the key too")
+        #expect(fixture.transport.written(.chat).isEmpty, "with the switch off, no intro")
         #expect(fixture.stores.conversations.acceptedConversations().isEmpty, "a scan accepts nothing")
         #expect(fixture.engine.drainEvents() == [.peerUpdated(bob.nodeId)])
     }

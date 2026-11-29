@@ -77,8 +77,11 @@ extension MeshEngine {
             replyTo: replyTo,
             mentions: MessageMention.carried(mentions, in: body)
         )
+        // Writing to them accepts them, once the row is stored, and the DM's own init is the first contact (ADR 2026-11.a25p).
         if configuration.ratchet {
-            return sendDirect(record, to: recipient, as: directScheme(for: record, to: stores.peers.peer(recipient)))
+            let sent = sendDirect(record, to: recipient, as: directScheme(for: record, to: stores.peers.peer(recipient)))
+            onAccepted(recipient)
+            return sent
         }
         let sealed = seal(Self.content(of: record), id: id, sentAt: sentAt, to: recipient)
         record.pendingKey = sealed == nil
@@ -90,11 +93,12 @@ extension MeshEngine {
     }
 
     /// Accepts a message request, so the thread is a chat and its messages notify, and its photos, which a request's never
-    /// are, are fetched from their authors now (``wantAcceptedPhotos()``, knit-ios #21).
+    /// are, are fetched from their authors now (``wantAcceptedPhotos()``, knit-ios #21). A DM's adds its peer back.
     public func accept(_ conversationId: String) {
         stores.conversations.accept(conversationId)
         notePresenceKeyInputsChanged()
         wantAcceptedPhotos()
+        onAccepted(conversation: conversationId)
     }
 
     /// The body we send: at most 2000 UTF-16 units, and `nil` when blank, unless a photo goes with it, which may go

@@ -143,12 +143,13 @@ enum EmittedRatchetFrames {
         return Made(frames: frames, bobReply: reply, draws: draws.taken, groupMessageId: messageId)
     }
 
-    /// Carol's engine with the switch on, holding carolSpk1, on `draws`, its clock at `wall`.
-    private static func engine(of carol: IdentityKeys, draws: FixedDraws, wall: Int64) throws -> EngineFixture {
+    /// Carol's engine with the switch on, holding carolSpk1, on `draws`, its clock at `wall`, presenting `own`.
+    static func engine(of carol: IdentityKeys, draws: FixedDraws, wall: Int64, own: OwnProfile = OwnProfile()) throws -> EngineFixture {
         let carolPrekey = try prekeyPair("carolSpk1")
         let ring = try PrekeyRing.load(for: carol, from: KeptSecretStore(carol.storedForm)) { carolPrekey }
         let fixture = EngineFixture(
             TestPeer(keys: carol),
+            stores: .inMemory(ownProfile: own),
             configuration: MeshConfiguration(ratchet: true, sendsOwnPresenceKeys: true),
             prekeys: ring,
             wall: wall,
@@ -267,10 +268,18 @@ final class FixedDraws: Sendable {
     }
 
     private let state = Lock(State())
-    private let plan: [String: [Int]] = [
-        "keyPair": EmittedRatchetFrames.keyPairSeeds, "iv": EmittedRatchetFrames.ivSeeds, "groupSeed": EmittedRatchetFrames.groupSeedSeeds,
-        "groupIv": EmittedRatchetFrames.groupIvSeeds, "presenceKey": EmittedRatchetFrames.presenceKeySeeds,
-    ]
+    private let plan: [String: [Int]]
+
+    /// Draws on `plan`, the main run's unless another run passes its own.
+    init(
+        plan: [String: [Int]] = [
+            "keyPair": EmittedRatchetFrames.keyPairSeeds, "iv": EmittedRatchetFrames.ivSeeds,
+            "groupSeed": EmittedRatchetFrames.groupSeedSeeds, "groupIv": EmittedRatchetFrames.groupIvSeeds,
+            "presenceKey": EmittedRatchetFrames.presenceKeySeeds,
+        ]
+    ) {
+        self.plan = plan
+    }
 
     /// The DM engine on this plan.
     var engine: RatchetEngine {

@@ -29,7 +29,7 @@ import Testing
         for (index, contact) in contacts.enumerated() {
             let android = try AndroidPeer(contact)
             try fixture.pin(android)
-            fixture.engine.accept(contact.nodeId.string)
+            fixture.befriend(contact) // Accepted before any session: an accept now would send our intro (ADR 2026-11.a25p).
             let hello = try android.dm(
                 MessageContent(body: "hi"), to: me, prekey: try fixture.ourPrekey(), id: frameIdOf("hello-\(index)"), sentAt: now)
             fixture.deliver(hello, from: android)

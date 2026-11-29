@@ -170,6 +170,8 @@ import Testing
             groupRoots: base.groupRoots,
             presenceKeys: base.presenceKeys,
             spoolMiner: base.spoolMiner,
+            contactRequests: base.contactRequests,
+            intros: base.intros,
             transactor: base.transactor
         )
         let fixture = EngineFixture(alice, stores: stores)

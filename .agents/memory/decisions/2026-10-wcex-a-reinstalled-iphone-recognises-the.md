@@ -189,3 +189,19 @@ iPhone was away.
 The kept ephemerals worked through the real Keychain, which the tests reach only through a double. The reset at once
 did not fire here, because three newer frames reached the heuristic first. It covers a reinstall that finds fewer
 than three frames newer than the opener.
+
+**Amended 2026-11-29 by ADR 2026-11.a25p:** "anchors" now means anchors, once we have sealed under that root or are its
+initiator. Since a25p, an init from someone the user hasn't added is opened and held unanswered, so an open that anchors
+no longer means we answered it. Keeping such an init made a reinstalled phone read the peer's still-waiting intro as
+answered, and the pair stayed split until the 48 h prune whenever the peer won the race. Now the anchor is kept once the
+session stops being a quiet responder: after the first seal under that root (carried in the seal's settlement), at
+every committed open after which the session isn't quiet, and at the start's pass. A reclaimed session counts as not
+quiet. The trade, both sides of it:
+
+- **The cost:** a phone that reinstalls while it holds a stranger's unanswered intro rebuilds that root fresh. If the
+  stranger reinstalled too and sent a newer init, the old copy can hold the newer one out for up to the replacement
+  floor, about an hour.
+- **The gain:** a reinstall no longer sends this ADR's flagged reset to someone the user never added.
+
+`MeshEngineOneSidedAddTests`' restore case converges in both node-id orders, and `RatchetRestoreLabTests` stays green.
+

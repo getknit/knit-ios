@@ -8,8 +8,8 @@ public enum ContactSource: Sendable, Equatable {
     /// asks the neighbours for the profile, and never marks the person verified, since the channel it came over is not
     /// authenticated (docs/CONTACT_CARD.md §3).
     case link
-    /// A code scanned off the person's own screen (`AddContactViewModel.onScanned`): pins and marks them verified, and
-    /// sends nothing.
+    /// A code scanned off the person's own screen (`AddContactViewModel.onScanned`): pins and marks them verified, and,
+    /// as a link does, asks the neighbours for the profile and sends the request to add us back (ADR 2026-11.a25p).
     case scan
 }
 
@@ -39,11 +39,14 @@ extension MeshEngine {
     ///   with no row gets a fresh one, both watermarks at 0, so the first profile that comes applies in full, whatever its
     ///   version (`PeerEntity(id)`, as Kotlin's `(existing ?: PeerEntity(id)).copy(…)`).
     /// - A scan (`AddContactViewModel.kt:221-267`) pins with no name, as Kotlin's scan drops the card's, or finds the same
-    ///   key pinned, and marks the person verified. It sends nothing and reads no block.
-    /// - A link (`ContactImporter.kt:97-114`, `MeshManager.kt:1108-1113`) lifts a block first when `unblock` says so, pins
-    ///   with the name held unless that is blank, the card's otherwise, keeps `verified` as it was, accepts the chat, and
-    ///   asks the neighbours for the profile (``requestKey(_:)``, `keyExchange.want`). The intro Kotlin's import also
-    ///   registers is not ported.
+    ///   key pinned, and marks the person verified. It reads no block.
+    /// - A link (`ContactImporter.kt:97-114`, `MeshManager.kt:2243-2248`) lifts a block first when `unblock` says so, pins
+    ///   with the name held unless that is blank, the card's otherwise, keeps `verified` as it was, and accepts the chat.
+    /// - Either then adds them (ADR 2026-11.a25p; the `one-sided-adds` contract §2): an answer they wait for goes
+    ///   (``onAccepted(_:)``), our intro to them is registered, marked as a request to add us back, and sent once their
+    ///   profile carries the ratchet and a prekey (``wantIntro(_:)``, `importContact`'s `introSync.want`), and the
+    ///   neighbours are asked for that profile (``requestKey(_:)``, `keyExchange.want`). A scan registering the intro and
+    ///   asking for the key is new in this change: Kotlin's scan sent nothing.
     ///
     /// Once the pin lands, the frames parked for its key are delivered, after a block that follows the device tag held,
     /// as ``handleProfile(_:_:)`` ends. Kotlin releases them only there (`InboundPipeline.kt:3649`), so on Android they
@@ -102,13 +105,15 @@ extension MeshEngine {
         for parked in pendingInbound.release(peer) {
             deliver(parked.frame, from: nil)
         }
-        if source == .link {
-            requestKey(peer)
-        } else {
+        if source == .scan {
             // A scan verifies, which accepts the peer's DM and the groups they post in: their photos are fetched now. A
             // link's accept above has wanted them (knit-ios #21).
             wantAcceptedPhotos()
+            // The link's accept above ran the hook; a scan's verify did not pass through `setVerified`.
+            onAccepted(peer)
         }
+        wantIntro(peer)
+        requestKey(peer)
         return .added(peer)
     }
 

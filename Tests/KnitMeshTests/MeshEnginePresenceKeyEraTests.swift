@@ -33,7 +33,7 @@ import Testing
         let fixture = try EngineFixture.ratcheting(me)
         let android = try AndroidPeer(alice)
         try fixture.pin(android)
-        fixture.engine.accept(alice.nodeId.string)
+        fixture.befriend(alice) // Accepted before any session: an accept now would send our intro (ADR 2026-11.a25p).
         fixture.deliver(try keyFrame(android, (1000, 1), prekey: try fixture.ourPrekey(), id: "pk-old", at: now), from: android)
         let oldTag = try #require(held(fixture).first?.rootTag)
         // Android reads our answer to its init, so its session is confirmed and its reset re-roots rather than marks.
@@ -70,7 +70,7 @@ import Testing
         let android = try AndroidPeer(alice)
         try #require(me.nodeId < alice.nodeId, "the iPhone wins the race")
         try fixture.pin(android)
-        fixture.engine.accept(alice.nodeId.string)
+        fixture.befriend(alice) // Accepted before any session: an accept now would send our intro (ADR 2026-11.a25p).
         fixture.engine.feedPresenceKeys()
         let ours = try #require(fixture.engine.sendDirectMessage("hi", to: alice.nodeId)).id
         let opener = try #require(fixture.transport.written(.chat).last { $0.envelope.id == ours })

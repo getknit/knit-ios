@@ -53,6 +53,7 @@ import Testing
         let fixture = try EngineFixture.ratcheting(me, stores: stores)
         let android = try AndroidPeer(alice)
         try fixture.pin(android)
+        fixture.befriend(alice) // Only an accepted sender is answered (ADR 2026-11.a25p).
         let dm = try android.dm("hello", to: me, prekey: try fixture.ourPrekey(), id: frameIdOf("dm-1"), sentAt: now)
         fixture.deliver(dm, from: android)
         fixture.engine.updateProfile(name: "Dana", status: "", openToChat: false)

@@ -137,6 +137,8 @@ final class FailingRatchetReads: RatchetStore, @unchecked Sendable {
     let held: any RatchetStore
     let transactor: any StoreTransactor
     var failsSessionList = false
+    /// Whether a session's own read fails too: every unit that reads a row then fails, and the row reads as none.
+    var failsSessions = false
 
     init(_ held: any RatchetStore, transactor: any StoreTransactor) {
         self.held = held
@@ -151,7 +153,13 @@ final class FailingRatchetReads: RatchetStore, @unchecked Sendable {
         return held.sessionPeerIds()
     }
 
-    func session(_ peer: NodeId) -> RatchetSessionRecord? { held.session(peer) }
+    func session(_ peer: NodeId) -> RatchetSessionRecord? {
+        guard !failsSessions else {
+            failUnit(transactor)
+            return nil
+        }
+        return held.session(peer)
+    }
     func upsertSession(_ session: RatchetSessionRecord) { held.upsertSession(session) }
     func localEpochPrivateKey(_ peer: NodeId, epoch: Int) -> [UInt8]? { held.localEpochPrivateKey(peer, epoch: epoch) }
     func lowestLocalEpoch(_ peer: NodeId) -> Int? { held.lowestLocalEpoch(peer) }
@@ -187,6 +195,8 @@ extension MeshStores {
             groupRoots: groupRoots,
             presenceKeys: presenceKeys,
             spoolMiner: spoolMiner,
+            contactRequests: contactRequests,
+            intros: intros,
             transactor: transactor
         )
     }

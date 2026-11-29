@@ -83,8 +83,9 @@ import Testing
         #expect(lab[0].stores.messages.message(frameIdOf("g-early"))?.body == "before the seed", "the instant replay opened our own copy")
         #expect(served(frameIdOf("g-early"), in: lab) == 0, "nobody served it again")
         #expect(relayed(frameIdOf("g-early"), in: lab) == 1, "and the replay sent no copy of its own")
-        // The seed was Alice's first DM, so its open answers her init with our profile, then acknowledges the seed.
-        let answers = [MessageContent.Control.profile, MessageContent.Control.groupKeyAck]
+        // The seed was Alice's first DM, and Alice is a co-member we never accepted, so her init's answer is held (ADR
+        // 2026-11.a25p) and only the seed's ack goes, which confirms her session as well.
+        let answers = [MessageContent.Control.groupKeyAck]
         #expect(ourChats(in: lab, after: before, android: android).map { $0?.ctl } == answers, "nothing of the replay's own")
         exchangeDigests(lab)
         #expect(served(frameIdOf("g-early"), in: lab) == 0)

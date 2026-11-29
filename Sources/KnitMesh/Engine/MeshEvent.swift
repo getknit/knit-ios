@@ -18,6 +18,10 @@ public enum MeshEvent: Sendable, Equatable {
     case groupChanged(String)
     /// A peer's profile pinned or changed.
     case peerUpdated(NodeId)
+    /// Someone who added us raised a contact request where none of theirs stood (ADR 2026-11.a25p): their marked intro
+    /// opened, they are not accepted, blocked or us, and the request is now in ``MeshStores/contactRequests``. Never for a
+    /// re-send of the same intro, nor for a new intro that replaced a request already standing.
+    case contactRequested(NodeId)
     /// Signed frames from these peers reached us, and the bank moved when each was last heard (knit-next ADR 2026-10.k8ge):
     /// a stranger's name clash that had faded may stand again. One event per bank, whatever it moved. When a peer was last
     /// heard decides how a label reads and nothing else.

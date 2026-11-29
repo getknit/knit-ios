@@ -217,7 +217,7 @@ extension MeshEngine {
     /// marked seen so its echo is ignored, the count moves, and a first seal is announced as sent.
     private func fly(_ send: RatchetSend, to recipient: NodeId, purpose: RatchetSendPurpose) {
         if let settlement = send.sealed.settlement {
-            ratchet.settle(settlement)
+            settleSeal(settlement)
         }
         let id = send.frame.envelope.id
         router.markOwn(id, now: clock.monotonicMilliseconds())

@@ -299,6 +299,16 @@ public final class DemoMesh: MeshService, DemoDirector.Stage {
         await mesh.addContact(card, from: source, unblock: unblock)
     }
 
+    /// Verifies a peer from a scan of their code that matched, and sends them a request to add us back.
+    public func verifyFromScan(_ peer: NodeId) async {
+        await mesh.verifyFromScan(peer)
+    }
+
+    /// Dismisses a peer's request to be added back.
+    public func dismissContactRequest(_ peer: NodeId) async {
+        await mesh.dismissContactRequest(peer)
+    }
+
     /// Our contact link, signed by this scene's identity: the demo's fixed one, or the sample chats' own.
     public func ownContactLink() async -> ContactCard.Links? {
         await mesh.ownContactLink()

@@ -113,8 +113,9 @@ public final class PeerProfileModel {
     }
 
     /// Compares a scanned code, a `knit-id` code or a contact card, with the key pinned for this person, and marks them
-    /// verified on an exact match (`ProfileDetailsViewModel.kt:439-453`, ADR 2026-10.tpr5). It never pins a key, and a
-    /// mismatch never clears an earlier verification.
+    /// verified on an exact match (`ProfileDetailsViewModel.kt:439-453`, ADR 2026-10.tpr5). A match also sends them a
+    /// request to add us back, as Add contact's scan does (ADR 2026-11.a25p). It never pins a key, and a mismatch never
+    /// clears an earlier verification and sends nothing.
     public func scanned(_ text: String) async -> VerifyScanOutcome {
         guard case .card(let code) = ContactCard.parse(text) else {
             return .notACode
@@ -128,7 +129,7 @@ public final class PeerProfileModel {
         else {
             return .mismatch
         }
-        await session.setVerified(nodeId, true)
+        await session.verifyFromScan(nodeId)
         return .match
     }
 

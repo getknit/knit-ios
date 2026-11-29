@@ -14,7 +14,10 @@ extension Copy {
             NSLocalizedString(
                 "add-contact.in-person",
                 bundle: .main,
-                value: "Show your code to someone nearby, or scan theirs, to add them as a verified contact, even if you've never chatted.",
+                value: """
+                    Show your code to someone nearby, or scan theirs to add them as a verified contact, even if you've never \
+                    chatted. Scanning sends them a request to add you back.
+                    """,
                 comment: "Add contact: what showing and scanning a code does"
             )
         }
@@ -51,7 +54,11 @@ extension Copy {
             NSLocalizedString(
                 "add-contact.link.caption",
                 bundle: .main,
-                value: "If you're too far apart to scan, send your link instead. They add you from yours, and you add them from theirs.",
+                value: """
+                    If you're too far apart to scan, send your link instead. Once they add you from it, you get a request to \
+                    add them back when your phones can reach each other over Bluetooth. If you won't be near each other, add \
+                    them from their link too.
+                    """,
                 comment: "Add contact: what sharing the user's link does"
             )
         }
@@ -80,7 +87,10 @@ extension Copy {
             NSLocalizedString(
                 "add-contact.by-link.caption",
                 bundle: .main,
-                value: "Paste a contact link someone sent you. Send them yours too, so they can add you.",
+                value: """
+                    Paste a contact link someone sent you. Once your phones can reach each other over Bluetooth, directly or \
+                    through other phones, they get a request to add you back. If you're far apart, send them your link too.
+                    """,
                 comment: "Add contact: how to add someone from a link"
             )
         }
@@ -181,7 +191,7 @@ extension Copy {
                 NSLocalizedString(
                     "add-contact.scan.added",
                     bundle: .main,
-                    value: "Verified and added to your contacts.",
+                    value: "Verified and added to your contacts. Knit sends them a request to add you back.",
                     comment: "Add contact: a scanned code added the person as a verified contact"
                 )
             case .mismatch:

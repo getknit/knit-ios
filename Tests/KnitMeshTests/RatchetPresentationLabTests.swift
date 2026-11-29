@@ -21,6 +21,9 @@ import Testing
     /// Alice and Bob, each with the switch on, linked, so each has pinned the other.
     private func pair() throws -> EngineLab {
         let lab = EngineLab([try EngineFixture.ratcheting(alice, seed: 11), try EngineFixture.ratcheting(bob, seed: 12)])
+        // Each has the other accepted, as only an accepted sender is answered (ADR 2026-11.a25p).
+        lab[0].befriend(bob)
+        lab[1].befriend(alice)
         lab.link(0, 1)
         return lab
     }
@@ -38,6 +41,8 @@ import Testing
         let lab = EngineLab([
             try EngineFixture.ratcheting(alice, seed: 11), EngineFixture(carol, seed: 13), try EngineFixture.ratcheting(bob, seed: 12),
         ])
+        lab[0].befriend(bob)
+        lab[2].befriend(alice)
         lab.link(0, 1)
         lab.link(1, 2)
         lab.link(0, 2)
@@ -127,6 +132,8 @@ import Testing
             try EngineFixture.ratcheting(alice, seed: 11), try EngineFixture.ratcheting(bob, seed: 12),
             try EngineFixture.ratcheting(carol, seed: 13),
         ])
+        lab[0].befriend(bob)
+        lab[2].befriend(alice)
         lab.link(0, 1)
         lab.link(1, 2)
         lab.link(0, 2)

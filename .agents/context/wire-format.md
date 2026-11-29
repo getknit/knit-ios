@@ -150,7 +150,7 @@ These only ever grow. A value is never reused, even after it is retired.
   | 5 | receipt |
   | 6 | reaction |
   | 7 | scope config (`CTL_SCOPE_CONFIG`, a spool's relays and bounds) |
-  | 8 | profile |
+  | 8 | profile (`pr`; since ADR 2026-11.a25p it may carry `contactRequest`, below) |
   | 9 | transfer |
   | 10 | call (`CTL_CALL`, only toward a profile carrying `CALL`) |
   | 11 | presence key (`CTL_PRESENCE_KEY`, knit-next ADR 2026-11.xp6d; named form only, the plaintext padded to 128 bytes, its map under `pk` naming `g`, `k`, `ng`, `nk` and `p`), only point to point over a proven link, `relay = false`, toward a peer carrying `BLIND_ADVERT` |
@@ -235,6 +235,14 @@ These only ever grow. A value is never reused, even after it is retired.
 - **`sentAt`** is the originator's wall clock in epoch milliseconds, and it is signed. Custody expires at
   `sentAt` plus the TTL. A frame dated more than 5 minutes ahead is refused, and a custodial frame with
   `sentAt = 0` expired in 1970, so nobody carries it.
+
+- **The sealed profile's `contactRequest`** (ADR 2026-11.a25p; the `one-sided-adds` contract §1): a `Boolean?` on
+  `ProfilePayload`, keyed `"contactRequest"` in the named layout (written last, after `loraKey`) and label 11 on
+  `ProfileV2` in the compact one, read whatever labels 9 and 10 hold. It marks an intro its sender's user asked for by
+  adding the recipient: written only as `true` and absent otherwise, a received `false` or `null` read as absent, and a
+  value of another type failing the content as kotlinx's decode does. It is sealed-only: it never rides the cleartext
+  `ProfileContent`, whose writer never names it, and it is a property of the frame, never stored as presentation. This
+  port models it as a plain `Bool`, false for absent.
 
 ## Additive rules
 

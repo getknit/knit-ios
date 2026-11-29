@@ -48,6 +48,7 @@ internal enum Schema {
         ("v29-group-roots", v29GroupRoots),
         ("v30-message-received-via", v30MessageReceivedVia),
         ("v31-spool-miner", v31SpoolMiner),
+        ("v32-contact-requests", v32ContactRequests),
     ]
 
     /// Schema v1: custody, peers, messages, accepted conversations and our own profile.

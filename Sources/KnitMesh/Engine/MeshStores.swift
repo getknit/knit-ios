@@ -38,6 +38,12 @@ public struct MeshStores: Sendable {
     /// The spool stamp miner's spend window and its cache (``SpoolMinerStore``, ADR 2026-11.adrq, G6a), which the spool plane
     /// alone reads and writes, each time inside a unit of its own.
     public let spoolMiner: any SpoolMinerStore
+    /// The contact requests of people who added us and the user's dismissals (ADR 2026-11.a25p), read and written by the
+    /// engine inside units of its own, and read by the app's Message Requests.
+    public let contactRequests: any ContactRequestStore
+    /// The intros we owe the people the user added until each session confirms (ADR 2026-11.a25p), which the engine alone
+    /// writes.
+    public let intros: any IntroStore
     /// The store unit a ratchet change commits in with everything it carries, or not at all (ADR 2026-10.5sk9): the
     /// database itself under the SQL stores, or a ``MemoryTransactor`` over the memory ones.
     public let transactor: any StoreTransactor
@@ -57,6 +63,8 @@ public struct MeshStores: Sendable {
         groupRoots: any GroupRootStore,
         presenceKeys: any PresenceKeyStore,
         spoolMiner: any SpoolMinerStore,
+        contactRequests: any ContactRequestStore,
+        intros: any IntroStore,
         transactor: any StoreTransactor
     ) {
         self.custody = custody
@@ -72,6 +80,8 @@ public struct MeshStores: Sendable {
         self.groupRoots = groupRoots
         self.presenceKeys = presenceKeys
         self.spoolMiner = spoolMiner
+        self.contactRequests = contactRequests
+        self.intros = intros
         self.transactor = transactor
     }
 
@@ -98,9 +108,12 @@ public struct MeshStores: Sendable {
         let memoryGroupRoots = MemoryGroupRootStore()
         let memoryPresenceKeys = MemoryPresenceKeyStore()
         let memorySpoolMiner = MemorySpoolMinerStore()
+        let memoryContactRequests = MemoryContactRequestStore()
+        let memoryIntros = MemoryIntroStore()
         let unit = MemoryTransactor(stores: [
             memoryCustody, memoryPeers, memoryMessages, memoryConversations, memoryBlocks, memoryGroups, ownProfileStore, memoryBlobs,
-            memoryRatchet, memoryGroupRatchet, memoryGroupRoots, memoryPresenceKeys, memorySpoolMiner,
+            memoryRatchet, memoryGroupRatchet, memoryGroupRoots, memoryPresenceKeys, memorySpoolMiner, memoryContactRequests,
+            memoryIntros,
         ])
         memoryPresenceKeys.commits(in: unit)
         return Self(
@@ -117,6 +130,8 @@ public struct MeshStores: Sendable {
             groupRoots: memoryGroupRoots,
             presenceKeys: memoryPresenceKeys,
             spoolMiner: memorySpoolMiner,
+            contactRequests: memoryContactRequests,
+            intros: memoryIntros,
             transactor: unit
         )
     }

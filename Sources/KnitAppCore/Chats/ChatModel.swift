@@ -274,30 +274,27 @@ public final class ChatModel {
                 .map { $0.lit(lights.spans(of: message, me: me.string)) }
         }
         let isBlocked = peer.map(directory.blocked.contains) ?? false
+        let request = DirectRequest(
+            peer: peer, hasMessages: !messages.isEmpty, isBlocked: isBlocked, threads: threads, directory: directory)
         var built = ChatState(
             title: peer.map { directory.label(for: $0).text } ?? Copy.ChatList.nearby,
             kind: kind,
             peer: peer,
             messages: messages,
-            isRequest: peer != nil && !isBlocked && !messages.isEmpty && threads.isRequest(conversationId),
-            requestTitle: Copy.Chat.requestTitle(peer.map { directory.label(for: $0).text } ?? ""),
-            requestBody: Copy.Chat.requestBody,
+            isRequest: request.isRequest,
+            requestTitle: request.title,
+            requestBody: request.body,
+            addedUs: request.addedUs,
             isLinked: false,
             isVerified: peer.map(directory.verified.contains) ?? false,
             memberCount: nil,
             nobodyElse: false,
             exists: kind != .group || group != nil,
-            face: peer.map(directory.face(for:)) ?? (kind == .group ? .group(conversationId, photo: nil, members: []) : .room),
+            face: request.face ?? (kind == .group ? .group(conversationId, photo: nil, members: []) : .room),
             isBlocked: isBlocked
         )
         if let group {
-            built.face = directory.face(of: group)
-            built.title = GroupNaming.title(of: group, me: me, directory: directory)
-            built.isRequest = threads.isRequest(conversationId)
-            built.requestTitle = Copy.Groups.requestTitle(GroupNaming.starter(of: group, me: me, directory: directory))
-            built.requestBody = Copy.Groups.requestBody
-            built.memberCount = group.members.count
-            built.nobodyElse = !group.members.contains { ExactKey($0) != ExactKey(me.string) }
+            built.adopt(group, isRequest: threads.isRequest(conversationId), me: me, directory: directory)
         }
         return (built, audience)
     }

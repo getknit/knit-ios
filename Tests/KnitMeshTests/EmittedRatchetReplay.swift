@@ -204,7 +204,15 @@ enum EmittedRatchetReplay {
             ack: content.ack,
             acks: content.acks,
             rp: content.rp.map { VectorContent.Reaction(messageId: $0.messageId, emoji: $0.emoji) },
-            pr: content.pr.map { VectorContent.Profile(name: $0.name, status: $0.status, version: $0.version, openToChat: $0.openToChat) },
+            pr: content.pr.map { profile in
+                VectorContent.Profile(
+                    name: profile.name,
+                    status: profile.status,
+                    version: profile.version,
+                    openToChat: profile.openToChat,
+                    contactRequest: profile.contactRequest ? true : nil
+                )
+            },
             gk: content.gk.map { payload in
                 VectorContent.GroupKey(
                     groupId: payload.groupId,

@@ -228,6 +228,8 @@ extension MeshEngine {
         events.append(.peerUpdated(peer))
         if verified {
             wantAcceptedPhotos()
+            // A verify accepts their DM: the answer it waited for goes now (ADR 2026-11.a25p).
+            onAccepted(peer)
         }
     }
 

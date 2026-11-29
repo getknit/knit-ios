@@ -141,6 +141,8 @@ import Testing
             groupRoots: memory.groupRoots,
             presenceKeys: memory.presenceKeys,
             spoolMiner: memory.spoolMiner,
+            contactRequests: memory.contactRequests,
+            intros: memory.intros,
             transactor: refusing.transactor
         )
         let fixture = ratchetEngine(stores: stores)

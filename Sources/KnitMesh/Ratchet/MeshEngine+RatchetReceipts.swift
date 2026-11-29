@@ -68,7 +68,7 @@ extension MeshEngine {
         let sealing = sealControl(RatchetOutbound.tick(acking: ids), to: author, in: .receipt(relay: false)) { plan }
         switch sealing {
         case .sealed(let tick):
-            ratchet.settle(tick.settlement)
+            settleSeal(tick.settlement)
             receiptCounts.receiptsSealed += 1
             // Whatever this tick covers is answered now (`sealTick`'s release, `MeshManager.kt:3634` at knit-next
             // `989abec66`).

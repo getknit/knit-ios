@@ -236,8 +236,8 @@ public final class MeshEngine {
         stores.messages.pruneDeleted(before: clock.wallMilliseconds())
         // The DMs first: a seed whose unit failed before we stopped adopts here, and its instant replay opens that sender's
         // group frames, which the group replay would otherwise count as keyless and ask for again.
-        replayCustodiedRatchetMessages()
-        replayCustodiedGroupFrames(in: nil, from: nil)
+        // Then the answers an accept owes that a restart lost (``answerAcceptedQuietResponders()``, ADR 2026-11.a25p).
+        replayCustodiedAndAnswerAccepted()
         sweepUnreferencedBlobs()
         rewantMissingBlobs(sparing: [])
         let now = clock.monotonicMilliseconds()

@@ -247,6 +247,8 @@ import Testing
     /// Alice, ratcheting, having pinned dave's ratchet profile, then handed his sealed profile advertising `photo`.
     private func sealedProfile(advertising photo: BlobHash, holding held: [UInt8]? = nil) throws -> EngineFixture {
         let fixture = try EngineFixture.ratcheting(alice)
+        // A sealed profile moves the photo only from someone accepted (ADR 2026-11.a25p).
+        fixture.befriend(dave)
         let sealer = try AndroidPeer(dave)
         fixture.deliver(
             try dave.profile(

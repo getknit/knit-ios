@@ -61,7 +61,8 @@ import Testing
         let model = PeerProfileModel(nodeId: AppRig.sam.nodeId, session: rig.session)
         #expect(await model.scanned(VerifyPayload.encode(AppRig.sam.bundle)) == .match)
         #expect(model.state.isVerified)
-        #expect(rig.mesh.calls.verified == ["\(AppRig.sam.nodeId): true"])
+        // A match sends them a request to add us back as well, which the engine's own tests follow (ADR 2026-11.a25p).
+        #expect(rig.mesh.contactCalls == ["verified by scan \(AppRig.sam.nodeId)"])
     }
 
     /// A contact card compares as their code does (ADR 2026-10.tpr5), as Android's profile reads either form.

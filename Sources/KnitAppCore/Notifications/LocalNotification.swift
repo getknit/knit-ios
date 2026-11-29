@@ -42,7 +42,8 @@ public protocol Notifier: Sendable {
 /// A message notifies once, when it first arrives, and never our own. Each conversation keeps one notification that
 /// shows its newest message, as Android's does, so a room's back-fill of 200 posts is one notification rather than
 /// 200. The thread on screen while the app is in front stays quiet. A stranger's DM is a message request: it never
-/// shows its words or its sender, and every request shares one notification that counts them. A message with no words
+/// shows its words or its sender, and every request shares one notification that counts them, someone who added us
+/// included (ADR 2026-11.a25p), which the engine announces once, never again for the same add. A message with no words
 /// says what it carries, such as "📷 Photo", and one whose words the content filter hides says only that (ADR
 /// 2026-10.e4kz). Control frames never arrive here: the engine stores and reports only messages.
 ///
@@ -57,6 +58,19 @@ public enum NotificationPolicy {
     /// The id of the notification for a message in `conversationId` that mentions us.
     public static func mentionId(_ conversationId: String) -> String {
         "mention:" + conversationId
+    }
+
+    /// The one notification that counts the requests waiting, `pending` of them, this one included: a stranger's DM, or
+    /// someone who added us and waits to be added back (ADR 2026-11.a25p). It never names anyone or shows their words, and
+    /// a replacement stays quiet while it still shows, so a burst alerts once.
+    public static func requests(pending: Int) -> LocalNotification {
+        LocalNotification(
+            id: requestsThread,
+            threadId: requestsThread,
+            conversationId: nil,
+            title: Copy.Notifications.requestTitle,
+            body: Copy.Notifications.requestBody(max(pending, 1))
+        )
     }
 
     /// What a decision reads besides the message.
@@ -94,13 +108,7 @@ public enum NotificationPolicy {
             return nil
         }
         if isRequest {
-            return LocalNotification(
-                id: requestsThread,
-                threadId: requestsThread,
-                conversationId: nil,
-                title: Copy.Notifications.requestTitle,
-                body: Copy.Notifications.requestBody(max(context.pendingRequests, 1))
-            )
+            return requests(pending: context.pendingRequests)
         }
         guard message.conversationId != context.visibleConversation else {
             return nil

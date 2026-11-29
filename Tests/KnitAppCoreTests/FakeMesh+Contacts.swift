@@ -54,11 +54,55 @@ extension FakeMesh {
             stores.conversations.accept(card.nodeId.string)
         }
         stores.peers.upsert(record)
+        // A link accepts and a scan verifies, either of which answers and clears their request (ADR 2026-11.a25p).
+        stores.contactRequests.clear(card.nodeId)
         return .added(card.nodeId)
+    }
+
+    /// What `MeshEngine.verifyFromScan` does to the stores: the person is verified and their request clears. The request
+    /// to add us back that it sends is the engine's to test.
+    func verifyFromScan(_ peer: NodeId) {
+        contactLog.withLock { $0.calls.append("verified by scan \(peer)") }
+        if var record = stores.peers.peer(peer) {
+            record.verified = true
+            stores.peers.upsert(record)
+        }
+        stores.contactRequests.clear(peer)
+    }
+
+    /// What `MeshEngine.dismissContactRequest` does to the stores: the request goes, remembered by its init.
+    func dismissContactRequest(_ peer: NodeId) {
+        contactLog.withLock { $0.calls.append("dismissed \(peer)") }
+        _ = stores.contactRequests.dismiss(peer, at: clock)
     }
 
     func ownContactLink() -> ContactCard.Links? {
         keys.flatMap { ContactCard.encode($0, name: stores.ownProfile.load().name, issuedAt: clock) }
+    }
+
+    /// What `MeshEngine.setVerified` does to the stores: a verify also clears their request (ADR 2026-11.a25p).
+    func setVerified(_ peer: NodeId, _ verified: Bool) {
+        state.withLock { $0.calls.verified.append("\(peer): \(verified)") }
+        if var record = stores.peers.peer(peer) {
+            record.verified = verified
+            stores.peers.upsert(record)
+        }
+        if verified {
+            stores.contactRequests.clear(peer)
+        }
+    }
+
+    /// What `MeshEngine.block` does to the stores: the block, their request cleared, and their photo let go.
+    func block(_ peer: NodeId) {
+        state.withLock { $0.calls.blocked.append("block \(peer)") }
+        stores.blocks.block(peer, deviceTag: stores.peers.peer(peer)?.deviceTag)
+        stores.contactRequests.clear(peer)
+        clearFace(of: peer)
+    }
+
+    func unblock(_ peer: NodeId) {
+        state.withLock { $0.calls.blocked.append("unblock \(peer)") }
+        stores.blocks.unblock(peer, deviceTag: stores.peers.peer(peer)?.deviceTag)
     }
 
     /// Clears the photo `peer` shows, as the engine's block does: their name and the photo they advertise stay

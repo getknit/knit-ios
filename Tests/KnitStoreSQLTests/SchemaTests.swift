@@ -18,7 +18,7 @@ import Testing
         "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16", "v17", "v18", "v19",
         "v20", "v21", "v22", "v23", "v24", "v25-own-profile-frame", "v26-prev-root-own-init",
         "v27-peer-last-seen", "v28-group-photo-shown", "v29-group-roots", "v30-message-received-via",
-        "v31-spool-miner",
+        "v31-spool-miner", "v32-contact-requests",
     ]
 
     @Test func migrationsOnlyEverGrowAtTheEnd() {
@@ -58,9 +58,10 @@ import Testing
         }
         #expect(
             tables.map(\.name) == [
-                "accepted_conversations", "blobs", "blocked_device_tags", "blocked_nodes", "deleted_messages", "forward_store",
+                "accepted_conversations", "blobs", "blocked_device_tags", "blocked_nodes", "contact_request_dismissals",
+                "contact_requests", "deleted_messages", "forward_store",
                 "group_key_sends", "group_members", "group_recv_chains", "group_roots", "group_send_chains", "group_skipped_keys", "groups",
-                "messages", "own_presence_keys", "own_profile", "own_profile_frame",
+                "intro_pending", "messages", "own_presence_keys", "own_profile", "own_profile_frame",
                 "peer_presence_keys", "peer_profiles", "peers", "ratchet_local_epochs", "ratchet_recv_epochs", "ratchet_sessions",
                 "ratchet_skipped_keys",
                 "reactions", "spool_miner_reached", "spool_miner_spend", "spool_miner_stamps",
@@ -238,6 +239,7 @@ enum SchemaPins {
         ("v29-group-roots", v29GroupRoots),
         ("v30-message-received-via", v30MessageReceivedVia),
         ("v31-spool-miner", v31SpoolMiner),
+        ("v32-contact-requests", v32ContactRequests),
     ]
 
     /// Every table, index and trigger this app made, sorted, with the statement SQLite keeps for it. GRDB's own

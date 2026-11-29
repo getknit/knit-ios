@@ -128,6 +128,12 @@ extension Directory {
         return .person(id, name: labels.label(for: id).name, photo: photo)
     }
 
+    /// The face of a stranger waiting in Requests: their name's tint, never their photo, which they chose and which the
+    /// user has not accepted (ADR 2026-11.a25p; ADR 2026-11.ra3t holds a group's the same way).
+    public func face(ofStranger id: String) -> Face {
+        .person(id, name: labels.label(for: id).name, photo: nil)
+    }
+
     /// The face of `group`, from our side: the photo it shows, which the engine sets only once the bytes are here and
     /// the group is accepted (ADR 2026-11.ra3t), else its other current members, or the glyph on its own tint. A renderer
     /// reads the shown photo, never the decided one (knit-next ADR 2026-09.nxcq).

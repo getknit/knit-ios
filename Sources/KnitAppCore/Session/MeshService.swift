@@ -72,6 +72,12 @@ public protocol MeshService: AnyObject, Sendable {
     /// Adds the person a contact link or a scanned code names: their key pins, verified from a scan, and accepted with
     /// their key asked for from a link (ADR 2026-10.tpr5).
     func addContact(_ card: ContactCard.Card, from source: ContactSource, unblock: Bool) async -> ContactAdded
+    /// Marks a pinned peer verified from a scan of their code that matched, and sends them a request to add us back
+    /// (``MeshEngine/verifyFromScan(_:)``, ADR 2026-11.a25p).
+    func verifyFromScan(_ peer: NodeId) async
+    /// Dismisses `peer`'s request to be added back, so the same add never raises it again
+    /// (``MeshEngine/dismissContactRequest(_:)``, ADR 2026-11.a25p).
+    func dismissContactRequest(_ peer: NodeId) async
     /// Our contact link, signed now, or `nil` when it could not be.
     func ownContactLink() async -> ContactCard.Links?
     /// Blocks a person: nothing they send is shown, and the mesh carries and relays it as before (ADR 2026-10.5wgg).

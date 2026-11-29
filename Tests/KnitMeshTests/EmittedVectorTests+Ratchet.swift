@@ -30,6 +30,14 @@ extension EmittedRatchetFrames {
             let kept = committed?.frames[name].map(\.wire).flatMap { isCurrent($0, signed: frame.wire.signed, by: carol.bundle) ? $0 : nil }
             frames[name] = kept.map(fresh.carrying) ?? fresh
         }
+        // Carol's first-contact intro, a run of its own, opened by a fresh Bob (ADR 2026-11.a25p).
+        let intro = try EmittedContactRequest.make(carol: carol, bob: bob)
+        let introBytes = try #require(
+            plaintext(try EmittedRatchetReplay.bob(bob).android.open(intro, from: TestPeer(keys: carol), now: intro.envelope.sentAt)))
+        let freshIntro = try EmittedRatchetReplay.entry(intro, opened: introBytes, names: names)
+        let keptIntro = committed?.frames[EmittedContactRequest.name].map(\.wire)
+            .flatMap { isCurrent($0, signed: intro.wire.signed, by: carol.bundle) ? $0 : nil }
+        frames[EmittedContactRequest.name] = keptIntro.map(freshIntro.carrying) ?? freshIntro
         let profileWire =
             try committed?.frames[Name.profile].map(\.wire).flatMap { isCurrentProfile($0, of: carol) ? $0 : nil }
             ?? signedWire(try profileFrame(of: carol), by: carol)

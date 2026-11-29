@@ -19,6 +19,12 @@ document:
 
 ## Unreleased
 
+### Added
+
+- Adding someone from their link or code now sends them a request to add you back, once your phones can reach
+  each other over Bluetooth, directly or through other phones. It waits in their Message requests, where they
+  can add you, block you or dismiss it.
+
 ## 1.1.0 — 2026-11-26
 
 > Voice messages now work in direct messages and groups, and a group can have a photo. Your iPhone sends far

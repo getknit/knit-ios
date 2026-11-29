@@ -15,9 +15,13 @@ import Testing
     private let alice = TestPeer(seed: 2)
     private let carol = TestPeer(seed: 3)
 
-    /// The iPhone with the switch on, Alice pinned (at `version`, with her prekey unless told otherwise), and Carol.
-    private func rig(version: Int64? = nil, prekey withPrekey: Bool = true) throws -> (EngineFixture, AndroidPeer) {
+    /// The iPhone with the switch on, Alice pinned (at `version`, with her prekey unless told otherwise), and Carol. Alice's
+    /// DM is accepted unless `accepted` is false: a stranger's sealed profile holds its photo (ADR 2026-11.a25p).
+    private func rig(version: Int64? = nil, prekey withPrekey: Bool = true, accepted: Bool = true) throws -> (EngineFixture, AndroidPeer) {
         let fixture = try EngineFixture.ratcheting(me)
+        if accepted {
+            fixture.stores.conversations.accept(alice.nodeId.string)
+        }
         let android = try AndroidPeer(alice)
         let profile = try alice.profile(
             name: "Ann",
@@ -137,6 +141,29 @@ import Testing
         #expect(fixture.stores.peers.peer(alice.nodeId)?.avatarHash == newHash)
         #expect(!fixture.stores.blobs.contains(oldHash), "the photo it replaced is let go after the commit")
         #expect(fixture.stores.blobs.contains(newHash))
+    }
+
+    /// A sealed profile from someone whose DM we have not accepted (ADR 2026-11.a25p's security pass, as Android holds it):
+    /// the name, status and open-to-chat apply, the photo fields stay as they stand, and nothing is wanted, so no blob want
+    /// tells anyone we opened their intro. Once accepted, the next one moves the photo.
+    @Test func aStrangersSealedProfileHoldsItsPhotoAndWantsNothing() throws {
+        let (fixture, android) = try rig(version: 10, accepted: false)
+        let prekey = try fixture.ourPrekey()
+        let photo = BlobHash(of: Array("their face".utf8))
+        let update = ProfilePayload(name: "Annie", status: "Away", avatarHash: photo.string, version: 20, openToChat: true)
+        fixture.deliver(
+            try android.dm(profileUpdate(update), to: me, prekey: prekey, id: frameIdOf("ctl-held-1"), sentAt: now), from: android)
+        let after = try #require(fixture.stores.peers.peer(alice.nodeId))
+        #expect(after.name == "Annie" && after.status == "Away" && after.openToChat && after.updatedAt == 20)
+        #expect(after.advertisedAvatarHash == nil && after.avatarHash == nil, "the photo fields stand as they were")
+        #expect(fixture.engine.blobExchange.wants[photo] == nil, "and nothing is wanted")
+        #expect(fixture.transport.written(.blobRequest).isEmpty)
+
+        fixture.stores.conversations.accept(alice.nodeId.string)
+        let later = ProfilePayload(name: "Annie", status: "Away", avatarHash: photo.string, version: 30, openToChat: true)
+        fixture.deliver(
+            try android.dm(profileUpdate(later), to: me, prekey: prekey, id: frameIdOf("ctl-held-2"), sentAt: now + 1), from: android)
+        #expect(fixture.stores.peers.peer(alice.nodeId)?.advertisedAvatarHash == photo, "accepted, the photo moves")
     }
 
     /// knit-next #228 (`InboundPipeline.kt:1662,1667`): a sealed profile's name and status are cleaned as a cleartext

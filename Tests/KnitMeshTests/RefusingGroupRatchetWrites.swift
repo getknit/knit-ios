@@ -116,6 +116,8 @@ extension StoreKind {
             groupRoots: base.groupRoots,
             presenceKeys: base.presenceKeys,
             spoolMiner: base.spoolMiner,
+            contactRequests: base.contactRequests,
+            intros: base.intros,
             transactor: base.transactor
         )
         return (stores, refusing)

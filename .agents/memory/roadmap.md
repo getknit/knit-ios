@@ -755,7 +755,9 @@ explicit direction.** Update this file in the change that ships an item.
   session at root `054c9626`, and the iPhone dropped nothing as `pinChangeRefused` or `keyMismatch`. The Pixel's
   `knit://c/…` link, opened on the iPhone through `devicectl --payload-url`, showed Add contact's preview with the same
   safety number. What remains:
-  - **The intro** (`IntroSync`'s send half), deferred by the maintainer on 2026-10-19. This port answers Android's.
+  - **The intro** (`IntroSync`'s send half), deferred on 2026-10-19, is ported in the paired change `one-sided-adds`
+    (ADR 2026-11.a25p): Add contact and a profile scan send a request to add us back, and the answer waits until the
+    user adds the sender. Done. Adds at a distance (the token invite) are phase 2, a later order.
   - **Remove contact** (knit-next ADR 2026-09.adgd), and a contacts list beyond New message.
   - **A share extension,** so a link shared to Knit from another app lands in Add contact.
   - **The device trial's other half:** a scan with the camera in Add contact, which needs someone at the phones, and a

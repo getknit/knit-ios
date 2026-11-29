@@ -83,13 +83,48 @@ public struct VectorContent: Codable, Sendable, Equatable {
         public let version: Int64
         /// Whether the person is open to chat.
         public let openToChat: Bool
+        // swiftlint:disable:next discouraged_optional_boolean - absent from every entry but a marked intro's, as on the wire
+        public let contactRequest: Bool? // The contact request's mark (ADR 2026-11.a25p): `true`, or absent.
 
-        /// Makes a sealed profile's fields.
-        public init(name: String, status: String, version: Int64, openToChat: Bool) {
+        // Makes a sealed profile's fields.
+        // swiftlint:disable:next discouraged_optional_boolean - absent from every entry but a marked intro's, as on the wire
+        public init(name: String, status: String, version: Int64, openToChat: Bool, contactRequest: Bool? = nil) {
             self.name = name
             self.status = status
             self.version = version
             self.openToChat = openToChat
+            self.contactRequest = contactRequest
+        }
+
+        private enum CodingKeys: CodingKey {
+            case name
+            case status
+            case version
+            case openToChat
+            case contactRequest
+        }
+
+        /// Reads a description, `openToChat` absent read as off.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            name = try container.decode(String.self, forKey: .name)
+            status = try container.decode(String.self, forKey: .status)
+            version = try container.decode(Int64.self, forKey: .version)
+            openToChat = try container.decodeIfPresent(Bool.self, forKey: .openToChat) ?? false
+            contactRequest = try container.decodeIfPresent(Bool.self, forKey: .contactRequest)
+        }
+
+        /// Writes the description as Kotlin describes the plaintext: `openToChat` only while on, as the wire carries it
+        /// (`ProfileV2`'s label 5), and the mark only when set.
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(name, forKey: .name)
+            try container.encode(status, forKey: .status)
+            try container.encode(version, forKey: .version)
+            if openToChat {
+                try container.encode(true, forKey: .openToChat)
+            }
+            try container.encodeIfPresent(contactRequest, forKey: .contactRequest)
         }
     }
 

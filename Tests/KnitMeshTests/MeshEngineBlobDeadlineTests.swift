@@ -38,6 +38,8 @@ import Testing
             groupRoots: memory.groupRoots,
             presenceKeys: memory.presenceKeys,
             spoolMiner: memory.spoolMiner,
+            contactRequests: memory.contactRequests,
+            intros: memory.intros,
             transactor: memory.transactor
         )
         return (stores, messages)

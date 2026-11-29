@@ -172,6 +172,10 @@ extension RatchetSessions {
         var peerReplaced = false
         /// Every row dropped: the one settlement that clears `replacedAt` (`forget`, knit-next `RatchetSessions.kt:929`).
         private(set) var forgotten = false
+        /// A seal that ended a quiet responder's quiet (``QuietSession/keepsAnchor(_:)``) under this anchor: the peer's init,
+        /// which the engine keeps in the identity's item once the outermost unit commits (ADR 2026-10.wcex, amended by ADR
+        /// 2026-11.a25p). Memory and the Keychain alone; the facade's floors ignore it.
+        var keepsAnchor: [UInt8]?
 
         /// Whether the peer's root generation moves (``RatchetSessions/rootGeneration(of:)``): a replacement or race
         /// adopted, which a reclaim's purge reports too, our own re-root, or every row forgotten, Kotlin's sites

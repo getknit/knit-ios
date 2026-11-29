@@ -2,8 +2,9 @@
     import KnitAppCore
     import SwiftUI
 
-    /// Message requests: strangers' DMs, each with Accept, and Delete, Block and Report a swipe away (ADR 2026-10.u7cq,
-    /// ADR 2026-10.f6kf). A row opens the thread to read it first, where Block also waits under Accept.
+    /// Message requests: strangers' DMs and the people who added us, each with Accept, or Add for someone who added us,
+    /// and Delete (Dismiss for an add with no thread), Block and Report a swipe away (ADR 2026-10.u7cq, ADR 2026-10.f6kf,
+    /// ADR 2026-11.a25p). A row opens the thread to read it first, where Block also waits under Accept.
     internal struct RequestsView: View {
         @State private var model: RequestsModel
         /// The request whose sender Block is asking about.
@@ -33,9 +34,10 @@
                                 RequestLabel(row: row)
                             }
                             .accessibilityIdentifier(AccessibilityID.requestRow(row.id))
-                            Button(Copy.Requests.accept) {
+                            Button(row.addedUs ? Copy.Requests.add : Copy.Requests.accept) {
                                 Task { await model.accept(row.id) }
                             }
+                            .accessibilityLabel(row.addedUs ? Copy.Requests.addBack(row.title) : Copy.Requests.accept)
                             .secondaryButton()
                             .accessibilityIdentifier(AccessibilityID.requestAccept(row.id))
                         }
@@ -59,13 +61,21 @@
             }
         }
 
-        /// A request's swipe: Delete, and Block and Report for a stranger's DM, since a group's request has nobody to block.
-        /// None is a destructive role: the row stays until the alert's Delete, Block or Report, which takes it.
+        /// A request's swipe: Delete, or Dismiss for someone who added us and wrote nothing, which deletes nothing and asks
+        /// nothing first, and Block and Report for a stranger, since a group's request has nobody to block. Delete, Block and
+        /// Report take no destructive role: the row stays until the alert's Delete, Block or Report, which takes it.
         @ViewBuilder
         private func swipes(for row: RequestRow) -> some View {
-            Button(Copy.Delete.delete) { deleting = row }
-                .tint(Palette.critical)
-                .accessibilityIdentifier(AccessibilityID.requestDelete(row.id))
+            if row.hasThread {
+                Button(Copy.Delete.delete) { deleting = row }
+                    .tint(Palette.critical)
+                    .accessibilityIdentifier(AccessibilityID.requestDelete(row.id))
+            } else {
+                Button(Copy.Requests.dismiss) {
+                    Task { await model.dismiss(row.id) }
+                }
+                .accessibilityIdentifier(AccessibilityID.requestDismiss(row.id))
+            }
             if !row.isGroup {
                 Button(Copy.Block.block) { blocking = row }
                     .tint(Palette.critical)
@@ -97,10 +107,18 @@
                 VStack(alignment: .leading, spacing: Layout.hairline) {
                     Text(row.title)
                         .font(.headline)
-                    Text(row.preview ?? Copy.ChatList.noMessages)
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.secondaryText)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : Layout.previewLines)
+                    // Someone who added us says so, above what they wrote, if anything (ADR 2026-11.a25p).
+                    if row.addedUs {
+                        Text(Copy.Requests.addedYou)
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.secondaryText)
+                    }
+                    if row.preview != nil || !row.addedUs {
+                        Text(row.preview ?? Copy.ChatList.noMessages)
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.secondaryText)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : Layout.previewLines)
+                    }
                 }
             }
         }

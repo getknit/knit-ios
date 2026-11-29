@@ -53,6 +53,8 @@
                         RequestBar(
                             title: state.requestTitle,
                             explanation: state.requestBody,
+                            // Someone who added us is added back (ADR 2026-11.a25p).
+                            acceptLabel: state.addedUs ? Copy.Chat.add : Copy.Chat.accept,
                             accept: { Task { await model.accept() } },
                             // A group's request has nobody to block.
                             block: state.peer == nil ? nil : { confirmsBlock = true }
@@ -230,6 +232,7 @@
     private struct RequestBar: View {
         let title: String
         let explanation: String
+        let acceptLabel: String
         let accept: () -> Void
         let block: (() -> Void)?
 
@@ -241,7 +244,7 @@
                     .font(.subheadline)
                     .foregroundStyle(Palette.secondaryText)
                     .multilineTextAlignment(.center)
-                Button(Copy.Chat.accept, action: accept)
+                Button(acceptLabel, action: accept)
                     .prominentButton()
                 if let block {
                     Button(Copy.Block.block, role: .destructive, action: block)
