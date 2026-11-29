@@ -812,3 +812,47 @@ Not run yet:
 - **The Keychain attribute check.** It needs the debug diagnostic, which does not exist yet.
 - **Replace identity with the nonce's delete refused, and a release build's log capture.**
 - **The reverse reset with a stale copy on real phones.** `SpoolSeenSetsTests` covers it.
+
+### What the 2026-11-28 trials showed (P9, G4, G6a)
+
+The lab iPhone ran the debug build at 2ac7d2a, installed over a build whose database stood at v28. The Pixel 7 ran
+knit-next's debug build, 2.13.0-alpha.1. Both went through `public-1`, which asked for 20 bits. To keep the Pixel 7
+apart, its Bluetooth and its Knit's Wi-Fi Aware plane were off (`…debug.NANOFF`). Its relay switch, turned off to hold
+it back, took about 30 s to drop its connections.
+
+- **The upgrade.** v29 to v31 applied over the v28 database: `group_roots`, the three `spool_miner_*` tables and
+  `messages.receivedVia`, every older row reading 0. Nothing was refused, and the log had no column error.
+- **Consent first.** The iPhone had no DM thread with the Pixel 7, so the scope table left their scope out and the
+  Pixel 7's DM waited at the relay. Once the iPhone wrote to the Pixel 7, the scope joined, and the waiting DM arrived
+  with `via` 2.
+- **The globe (G4).** Over the relay, the Pixel 7's DM carried the arrival globe. The iPhone's DM showed the globe
+  beside its tick in the thread and on the chat list, with `via` 2 on the bridge, and the Pixel 7 marked both
+  `Internet`. With Bluetooth back on, both directions read `via` 3 and showed no globe.
+- **A reset over the relay (P9).** The iPhone's reset reached the Pixel 7 in about 14 s. Both sides showed one
+  `rootHash` and `establishedAt`, and DMs went both ways with ✓✓ in under 6 s. Then, with the Pixel 7's relays off, the
+  iPhone sent two resets a minute apart. Once released, the Pixel 7 adopted the first from the scope it read, found the
+  second in the first one's scope, and was on the iPhone's root 1 min 48 s after release. In an earlier run the first
+  reset had reached the Pixel 7 but its answer never came back; that pair converged on the second reset in 13 s.
+- **The miner at rest (G6a).** A search's spend, 696,387 hashes, read the same after a relaunch, from rows in all three
+  shares at the current hour. A search sent to the background stopped and then resumed from its counter (`minerStopped`
+  and `minerResumed` at 1). Each search at 20 bits found its stamp within about 15 s. A search killed by the bridge's
+  `crash-now` left its whole reservation, 2^26, charged after the relaunch, and the next request for that scope was
+  refused over the peer's share without a run.
+- **The log.** Knit's own lines carried no relay URL, no `k=`, no 64-hex run and no word for the plane, and none rose
+  above Notice. The Error lines in Knit's process came from the system's frameworks.
+
+Found:
+
+- **An over-budget miner parks a scope's reads for up to a day.** After the kill, the relay refused the pair's new scope
+  with `pow`, and the miner, over the peer's share, parked the scope until that share frees, held to a day: about 24 h.
+  A parked scope is neither subscribed nor healed, so the iPhone could not read the Pixel 7's answer under the new root.
+  By then the Pixel 7 had made the scope, and the relay would have taken a plain `sub` (S-6.4-2). Kotlin parks a refused
+  `sub` for the spool's `retryMs`, held to 5 min to 1 h. The radio carried the answer once the Pixel 7 was back in
+  range, and a relaunch clears the park, which lives in memory.
+- **Settings' relay rows keep their first state.** The rows read the mesh once a second from a `.task` on the Paste
+  section, which runs only while that section is on screen. The `public-1` row read "Connecting…" for six minutes while
+  the relay carried DMs, and turned "Connected" once the Paste button scrolled into view.
+
+Not run: the lock-screen notification for a relayed DM (the spool pauses with the scene, so a relayed DM lands only
+while Knit is open, and no notification code reads the plane), a stamp answered from the cache after a relaunch
+(`public-1` asks only for a scope it does not hold), and anything at 24 bits (the lab relay asks for no stamp).
