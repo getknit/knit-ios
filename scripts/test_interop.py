@@ -1689,6 +1689,27 @@ class ContactRequestTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "read 1: the added side sealed"):
             interop._hold_answer(adder=phone, added=peer, adder_id=PHONE, added_id=IPHONE, hold=0)
 
+    def test_only_link_reaches_the_peers_command_line(self) -> None:
+        started: list[list[str]] = []
+
+        class Process:
+            stdin = io.StringIO()
+            stdout = io.StringIO("")
+
+        def popen(command: list[str], **_: object) -> Process:
+            started.append(command)
+            return Process()
+
+        peer = interop.Peer("android", "p", set(), "info", None, instance="t", only_link={PHONE, IPHONE})
+        with (
+            mock.patch.object(interop.subprocess, "Popen", popen),
+            mock.patch.object(interop.Peer, "wait", return_value={"nodeId": IPHONE}),
+            mock.patch("builtins.open", mock.mock_open()),
+        ):
+            peer.start()
+        command = started[0]
+        self.assertEqual(command[command.index("--only-link") + 1], ",".join(sorted({PHONE, IPHONE})))
+
     def test_a_fresh_emulator_is_cleared_granted_opened_and_airs_its_id(self) -> None:
         phone = FreshPhone(PHONE)
         with mock.patch.object(interop.time, "sleep"):

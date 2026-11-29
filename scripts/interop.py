@@ -11,7 +11,7 @@ driven through knit-next's debug bridge on the other (.agents/specs/mvp.md, .age
     scripts/interop.py group   --device SERIAL [--radio-profile android|ios]
     scripts/interop.py ratchet --device SERIAL [--radio-profile android|ios]
     scripts/interop.py ratchet-group --device SERIAL --second-device SERIAL
-    scripts/interop.py contact-request --device emulator-NNNN [--directions peer-adds,phone-adds] [--hold 150]
+    scripts/interop.py contact-request --device emulator-NNNN [--directions peer-adds,phone-adds] [--hold 150] [--converge 180]
     scripts/interop.py iphone  --device SERIAL [--udid UDID] [--skip-offline] [--links N] [--hold 60] [--edge-wait SECONDS]
     scripts/interop.py iphone-relay --device SERIAL [--udid UDID] [--expect-avatar] [--peer-avatar JPEG]
     scripts/interop.py iphone-group --device SERIAL [--udid UDID]
@@ -663,8 +663,12 @@ class Peer(Node):
         gatt_reads: bool | None = None,
         ratchet: bool = True,
         lying: bool = False,
+        only_link: set[str] | None = None,
     ) -> None:
         super().__init__()
+        # knit-peer's `--only-link` (knit-ios #58): it links with these nodes alone, both ways, never dials a blinded advert
+        # it cannot resolve to one of them, and refuses every other dialer at its HELLO. None leaves it off.
+        self.only_link = only_link
         # knit-peer's lying switches (`run --lying`, linux-peer.md "Lying on purpose"): off unless a door-cap trial asks.
         self.lying = lying
         # knit-peer's forward-secrecy ratchet (ADR 2026-10.5sk9): on by default, as in the app, and passed as `--ratchet`;
@@ -698,6 +702,8 @@ class Peer(Node):
         if self.gatt_reads is not None:
             arguments.append("--gatt-reads" if self.gatt_reads else "--no-gatt-reads")
         arguments.append("--ratchet" if self.ratchet else "--no-ratchet")
+        if self.only_link:
+            arguments += ["--only-link", ",".join(sorted(self.only_link))]
         if self.lying:
             arguments.append("--lying")
         if ON_MAC:
@@ -7865,7 +7871,11 @@ def _contact_request_once(phone: Phone, run: Run, direction: str, arguments: arg
     instance = f"contact-request-{direction}"
     peer_id = _keygen(instance, "--above", max(others | {phone_id}))
     print(json.dumps({"run": "contact-request", "direction": direction, "phone": phone_id, "peer": peer_id, "refused": sorted(others)}))
-    peer = Peer(arguments.radio_profile, f"knit-peer {nonce}", others, arguments.peer_log, arguments.rssi_floor, instance=instance)
+    # Blinded lab phones in range air tags that deny-link cannot name, and a tag dial or their dials crowd the dongle:
+    # the peer links with the emulator alone (`--only-link`), as a lease that excludes the phones wants.
+    peer = Peer(
+        arguments.radio_profile, f"knit-peer {nonce}", others, arguments.peer_log, arguments.rssi_floor, instance=instance, only_link={phone_id}
+    )
     peer.start()
     stop = threading.Event()
     keeper = threading.Thread(target=_keep_to, args=(peer, {phone_id}, set(others), stop, "peer"), daemon=True)
@@ -7876,44 +7886,45 @@ def _contact_request_once(phone: Phone, run: Run, direction: str, arguments: arg
         run.step(f"{direction}-pinned", lambda: poll(lambda: _ratchet_pinned(peer, phone, phone_id), 180, every=3))
         if run.failed > failed:
             return
+        converge = arguments.converge
         if direction == "peer-adds":
-            _peer_adds_phone(phone, peer, phone_id, run, arguments.hold)
+            _peer_adds_phone(phone, peer, phone_id, run, arguments.hold, converge)
         else:
-            _phone_adds_peer(phone, peer, phone_id, run, arguments.hold)
+            _phone_adds_peer(phone, peer, phone_id, run, arguments.hold, converge)
         to_phone = f"contact-request dm to the phone {nonce}"
         peer.command(cmd="dm", to=phone_id, text=to_phone)
-        run.step(f"{direction}-dm-peer-to-phone", lambda: _timed(lambda: _has(phone.state(peer.node_id), to_phone), 120))
+        run.step(f"{direction}-dm-peer-to-phone", lambda: _timed(lambda: _has(phone.state(peer.node_id), to_phone), converge))
         to_peer = f"contact-request dm to the peer {nonce}"
         phone.send(to_peer, conversation=peer.node_id)
-        run.step(f"{direction}-dm-phone-to-peer", lambda: _timed(lambda: _ios_has_body(peer, phone_id, to_peer), 120))
+        run.step(f"{direction}-dm-phone-to-peer", lambda: _timed(lambda: _ios_has_body(peer, phone_id, to_peer), converge))
     finally:
         stop.set()
         peer.stop()
 
 
-def _peer_adds_phone(phone: Phone, peer: Peer, phone_id: str, run: Run, hold: float) -> None:
+def _peer_adds_phone(phone: Phone, peer: Peer, phone_id: str, run: Run, hold: float, converge: float) -> None:
     """knit-peer adds the emulator from its link: the emulator lists the request and holds its answer until Add."""
     card = phone.bridge("INTRO", card=True)["url"]
     run.step("peer-adds-add", lambda: _contact_added(peer.command(cmd="add-contact", text=card), phone_id))
-    run.step("peer-adds-request-on-phone", lambda: _phone_added_you(phone, peer.node_id))
+    run.step("peer-adds-request-on-phone", lambda: _phone_added_you(phone, peer.node_id, converge))
     run.step("peer-adds-answer-held", lambda: _hold_answer(adder=peer, added=phone, adder_id=peer.node_id, added_id=phone_id, hold=hold))
     run.step("peer-adds-phone-adds-back", lambda: _phone_adds_back(phone, peer.node_id))
-    run.step("peer-adds-one-session", lambda: _ratchet_agreement(peer, phone, phone_id, 180))
+    run.step("peer-adds-one-session", lambda: _ratchet_agreement(peer, phone, phone_id, converge))
 
 
-def _phone_adds_peer(phone: Phone, peer: Peer, phone_id: str, run: Run, hold: float) -> None:
+def _phone_adds_peer(phone: Phone, peer: Peer, phone_id: str, run: Run, hold: float, converge: float) -> None:
     """The emulator adds knit-peer from its link: the peer records the request and holds its answer until it adds back."""
     # The `knit://c/…` form, which carries no `#` through `adb shell` (knit-next's `ble-pair-test.sh`, `card_of`).
     card = peer.command(cmd="contact-link")["scheme"]
     run.step("phone-adds-add", lambda: _phone_imported(phone.bridge("INTRO", **{"import": card}), peer.node_id))
     run.step(
         "phone-adds-request-on-peer",
-        lambda: {"at": peer.wait(lambda line: line.get("event") == "contactRequest" and line.get("from") == phone_id, 180)["_at"]},
+        lambda: {"at": peer.wait(lambda line: line.get("event") == "contactRequest" and line.get("from") == phone_id, converge)["_at"]},
     )
     run.step("phone-adds-answer-held", lambda: _hold_answer(adder=phone, added=peer, adder_id=phone_id, added_id=peer.node_id, hold=hold))
     back = phone.bridge("INTRO", card=True)["url"]
     run.step("phone-adds-peer-adds-back", lambda: _contact_added(peer.command(cmd="add-contact", text=back), phone_id))
-    run.step("phone-adds-one-session", lambda: _ratchet_agreement(peer, phone, phone_id, 180))
+    run.step("phone-adds-one-session", lambda: _ratchet_agreement(peer, phone, phone_id, converge))
 
 
 def _fresh_android(phone: Phone) -> str:
@@ -7939,12 +7950,12 @@ def _fresh_android(phone: Phone) -> str:
     return node
 
 
-def _phone_added_you(phone: Phone, node: str) -> dict:
+def _phone_added_you(phone: Phone, node: str, timeout: float) -> dict:
     """The emulator lists `node` under Message requests as someone who added it (knit-next's `request_added_you_` tag),
     which its bridge does not report, so this reads the Requests screen."""
     phone.wake()
     phone.open_route("requests")
-    poll(lambda: phone.tagged(f"request_added_you_{node}"), 180, every=3)
+    poll(lambda: phone.tagged(f"request_added_you_{node}"), timeout, every=3)
     return {"request": True}
 
 
@@ -10332,6 +10343,12 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     )
     commands.choices["contact-request"].add_argument(
         "--hold", type=float, default=150, help="seconds the added side must hold its answer, heals included, before it adds back"
+    )
+    commands.choices["contact-request"].add_argument(
+        "--converge",
+        type=float,
+        default=180,
+        help="seconds each request, session and DM may take to cross: raise it where other phones in range keep the link short",
     )
     commands.choices["soak"].add_argument("--minutes", type=float, default=60)
     commands.choices["soak"].add_argument("--per-minute", type=float, default=20, help="posts a minute, both sides together")
