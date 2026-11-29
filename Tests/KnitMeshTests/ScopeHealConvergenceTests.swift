@@ -46,24 +46,23 @@ import Testing
         lab.expectQuiet(scope)
     }
 
-    @Test func membersConvergeWhenOnesStampSearchesAreAnsweredOverBudgetTwice() {
+    /// Alone at the spool, Alice's searches are answered over budget twice: each answer ends the demand, the plain `sub`
+    /// after each park is refused again, and the third search's stamp makes the scope.
+    @Test func aMemberConvergesWhenItsStampSearchesAreAnsweredOverBudgetTwice() {
+        var lab = HealLab([Fixture.alice], spool: FakeSpool(powBits: 8, now: Fixture.wall), manualMiner: Fixture.alice)
+        let cancelled = lab.answerOverBudget(2)
+        #expect(cancelled == 2 && lab.members[0].mineRequests.count == 3)
+        #expect(lab.spool.liveIds(scope) == [Fixture.sealed(Fixture.dm(1)).id])
+        lab.expectQuiet(scope)
+    }
+
+    /// Bob makes the scope with his stamp while Alice's search is answered over budget: her plain `sub` after the park takes
+    /// it, with no second search (ADR 2026-11.adrq, amended after the 2026-11-28 trial).
+    @Test func membersConvergeWhenOnesStampSearchIsAnsweredOverBudgetAndThePeerMadeTheScope() {
         var lab = HealLab([Fixture.alice, Fixture.bob], spool: FakeSpool(powBits: 8, now: Fixture.wall), manualMiner: Fixture.alice)
-        let alice = lab.members[0]
-        alice.hold([Fixture.dm(1)])
-        var cancelled = 0
-        for _ in 0..<(3 * SpoolSession.minParkMilliseconds / ScopeHeal.healFloorMilliseconds) {
-            for request in alice.pendingMining {
-                if cancelled < 2 {
-                    cancelled += 1
-                    alice.failMining(request)
-                } else {
-                    alice.pendingMining.removeAll { $0 == request }
-                    alice.mine(request)
-                }
-            }
-            lab.advance(by: ScopeHeal.healFloorMilliseconds)
-        }
-        #expect(cancelled == 2)
+        let cancelled = lab.answerOverBudget(2)
+        #expect(cancelled == 1 && lab.members[0].mineRequests.count == 1, "the plain sub after the park was taken")
+        #expect(lab.members[0].subs.allSatisfy { $0.subs.allSatisfy { $0.pow == nil } })
         #expect(lab.spool.liveIds(scope) == [Fixture.sealed(Fixture.dm(1)).id])
         lab.expectQuiet(scope)
     }
@@ -305,5 +304,28 @@ extension HealLab {
     /// The XOR fold of `ids` (§6.3).
     static func fold(_ ids: [SpoolID]) -> UInt64 {
         ScopeCrypto.digest(of: ids.map(\.bytes))
+    }
+}
+
+extension HealLab {
+    /// Alice (member 0) holds a DM; her first `count` searches are answered over budget and every later one mined, for three
+    /// parks. Answers how many were answered over budget.
+    mutating func answerOverBudget(_ count: Int) -> Int {
+        let alice = members[0]
+        alice.hold([ScopeFixture.dm(1)])
+        var cancelled = 0
+        for _ in 0..<(3 * SpoolSession.minParkMilliseconds / ScopeHeal.healFloorMilliseconds + 2) {
+            for request in alice.pendingMining {
+                if cancelled < count {
+                    cancelled += 1
+                    alice.failMining(request)
+                } else {
+                    alice.pendingMining.removeAll { $0 == request }
+                    alice.mine(request)
+                }
+            }
+            advance(by: ScopeHeal.healFloorMilliseconds)
+        }
+        return cancelled
     }
 }

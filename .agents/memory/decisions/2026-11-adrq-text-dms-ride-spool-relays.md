@@ -585,3 +585,39 @@ port's own.
 
 `SpoolMinerStoreTests`, `SQLSpoolMinerStoreTests`, `SchemaTests+V31`, `SpoolMinerBudgetTests+Rest`,
 `SpoolMinerTests+Rest`, `SpoolMinerPlaneTests+Rest` and `SpoolMinerMeshTests+Rest` hold it.
+
+**Amended 2026-11-29 (an unmet stamp demand ends; found by the 2026-11-28 device trial):** an answer that brings no
+stamp no longer sets how long a scope parks. P3b's "past them the scope parks until the day rolls", P4b2's exhausted
+answer parking "until the UTC day after the request's day" and its over-budget park "at most a day", and "The budget"'s
+"park until that much frees" all gave way. On the lab iPhone, a killed search left the miner over the Pixel 7's share.
+The spool refused the pair's new scope with `pow`, and the heal parked it for about 24 hours. The Pixel 7 then made the
+scope, so the spool would have taken a plain `sub` (S-6.4-2). But the heal kept its demand and only asked the miner
+again, so no `sub` went out, and the iPhone could not read the Pixel 7's answer over the relay until the radio carried
+it.
+
+Every answer that brings no stamp now ends the demand: exhausted, over budget (the unloaded miner's answer and a failed
+reservation's included), the day's two stamps spent, and the retiring skip. The scope parks for the spool's own hint,
+the clamped `parkMilliseconds` (5 minutes to an hour) of the `pow` refusal that started or last met the demand. The heal
+keeps it per scope (`ScopeState.demandPark`) and clears it with the demand and on a digest. With none kept, the scope
+parks 5 minutes; the retiring skip keeps its own park. After the park, the next pass sends a plain `sub`, and a
+subscribed scope's next push goes without a stamp. A spool that holds the scope by then takes it. One that refuses `pow`
+again starts a new demand, which the miner answers in the same turn from its cache or its budget with no search, and the
+scope parks again: one `sub` and one `err` per park, and no hashing for that value. A demand for a new value, as when
+the spool changes its bits, may search again: an exhausted answer no longer holds a scope to one search a day, and only
+the miner's shares and the day's two found stamps bound it. A found stamp, a search in flight and a refused stamp keep
+the demand, as before, so a refused stamp is asked again within the day's two. The miner's own answer now bounds only
+its CPU; `SpoolMinerBudget` and the cache are unchanged. A spool whose hello asks no bits but refuses a push with `pow`
+parks that scope for the refusal's park and starts no demand, as a `sub` refused so already did; before, the demand
+stayed set and the push went again every round.
+
+Kotlin keeps `stampDemanded` until a digest. When `stampFor` mines nothing, it sends the SUB with no stamp, and a second
+`pow` parks the scope for `retryMs` held to 5 minutes to an hour (`ScopeSync.kt:1995-2005`, `:3312-3334` and
+`:3697-3723` at `989abec66`). This port ends the demand instead and lets the miner's cache and budget answer the next
+ask, where Kotlin mines again on every SUB. The records on the wire are the same.
+
+G6a's "The cost of a kill" changes with it. A kill still costs up to 25 hours of the hashing budget, but a scope goes
+dark for at most one park, and a peer that made the scope is reached at the next plain `sub`. The heal's park lives in
+memory, so a relaunch ends it too. One limit stays: a parked scope takes no room in a pass. On a spool at its
+`maxScopes`, a later scope can take the room during the park, and a reset's new scope then waits for the connection to
+end. Kotlin does the same, filtering `refusedUntil` before `take(room)`. `ScopeHealUnmetDemandTests` and
+`SpoolUnmetDemandLabTests` hold it.

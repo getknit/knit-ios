@@ -128,14 +128,14 @@ final class HealMember {
 
     init(
         _ identity: TestPeer, spool: FakeSpool, scopes: [SpoolScope], custody: MemoryCustodyStore = MemoryCustodyStore(), at now: SpoolNow,
-        minesStamps: Bool = true
+        minesStamps: Bool = true, relay: SpoolRelayHandle = SpoolRelayHandle(number: 1)
     ) {
         self.identity = identity
         self.minesStamps = minesStamps
         self.spool = spool
         self.custody = custody
         self.now = now
-        heal = ScopeHeal(relay: SpoolRelayHandle(number: 1), me: identity.nodeId)
+        heal = ScopeHeal(relay: relay, me: identity.nodeId)
         heal.adopt(scopes)
         let others = [ScopeFixture.alice, ScopeFixture.bob, ScopeFixture.carol]
         pinned = Dictionary(uniqueKeysWithValues: others.map { ($0.nodeId, $0.keys.bundle) })

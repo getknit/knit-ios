@@ -59,6 +59,8 @@ final class FakeSpool {
     /// Scopes this spool will hold at most; a new one past it is refused `quota` (the daemon's store rule).
     var scopeQuota: Int?
     var quotaRetryMs: Int64?
+    /// The `retryMs` every `pow` refusal carries, a `sub`'s and a push's: none unless a test names one.
+    var powRetryMs: Int64?
     /// The most scopes one `sub` may name; a larger one is refused whole with an unscoped `malformed` carrying its `q`, as
     /// the daemon refuses a batch past its own `maxScopes` (knit-spool `SpoolServer.kt:1622-1628` at `a682524`).
     var subBatchLimit: Int?
@@ -215,7 +217,7 @@ final class FakeSpool {
                 continue
             }
             if powRefused(scope, entry.pow) {
-                emit(SpoolErr(code: SpoolErrorCode.pow, request: sub.request, scope: entry.scope), to: connection)
+                emit(SpoolErr(code: SpoolErrorCode.pow, request: sub.request, scope: entry.scope, retryMs: powRetryMs), to: connection)
                 continue
             }
             let applied = applied(entry.bounds)
@@ -323,7 +325,7 @@ extension FakeSpool {
     /// The refusal a test mode answers `push` with: `pow` every time, or `rate` for the next ``ratedPushes``.
     func modeRefusal(_ push: SpoolPush) -> SpoolErr? {
         if refusesEveryPushPow {
-            return SpoolErr(code: SpoolErrorCode.pow, request: push.request, scope: push.scope)
+            return SpoolErr(code: SpoolErrorCode.pow, request: push.request, scope: push.scope, retryMs: powRetryMs)
         }
         guard ratedPushes > 0 else {
             return nil

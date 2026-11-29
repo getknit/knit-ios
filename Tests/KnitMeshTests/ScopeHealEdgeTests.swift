@@ -133,18 +133,6 @@ import Testing
         #expect(heal.nextDeadline(sessionReady: false) == 1000 + ScopeHeal.tickMilliseconds)
         #expect(session.drain().isEmpty, "nothing is subscribed before the hello")
     }
-
-    @Test func aParkUntilTheDayRollsEndsAtUTCMidnightWithinItsBounds() {
-        let day = SpoolPow.utcDay(nowMs: Fixture.wall)
-        let midnight = (day + 1) * SpoolPow.dayMilliseconds
-        let now = SpoolNow(monotonic: 0, wall: Fixture.wall)
-        #expect(ScopeHeal.untilNextDay(day, now: now) == max(midnight - Fixture.wall, SpoolSession.minParkMilliseconds))
-        let late = SpoolNow(monotonic: 0, wall: midnight - 1)
-        #expect(ScopeHeal.untilNextDay(day, now: late) == SpoolSession.minParkMilliseconds, "never shorter than the shortest park")
-        #expect(ScopeHeal.untilNextDay(.max, now: now) == SpoolPow.dayMilliseconds, "a day past the clock's end")
-        let farBack = Int64.min / SpoolPow.dayMilliseconds
-        #expect(ScopeHeal.untilNextDay(farBack, now: SpoolNow(monotonic: 0, wall: .max)) == SpoolPow.dayMilliseconds)
-    }
 }
 
 /// The plane's small values: what each prints, how relays order, the table's ids, and the seal cache's order across

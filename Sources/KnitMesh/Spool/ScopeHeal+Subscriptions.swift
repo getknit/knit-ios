@@ -88,6 +88,9 @@ extension ScopeHeal {
     /// ``SpoolRefusal/parkMilliseconds``, which is set for every code, so the gate is the code. A first `pow` for a `sub`
     /// that carried no stamp asks one mined and parks nothing. A `malformed` refusal is the batch's: the next pass sends
     /// `sub`s half the size, down to one scope each (P3a's review). Anything else is subscribed again on the next pass.
+    ///
+    /// Every `pow` keeps its park with the demand (``ScopeState/demandPark``): an answer that ends the demand with no stamp
+    /// parks the scope for it (``endUnmetDemand(_:now:)``).
     mutating func scopeRefused(_ scope: SpoolID, _ refusal: SpoolRefusal, session: inout SpoolSession, now: SpoolNow) {
         guard states[scope] != nil else {
             return
@@ -95,6 +98,7 @@ extension ScopeHeal {
         let wasStamped = stampedSubs.remove(scope) != nil
         subsWanted = true
         if refusal.code.is(SpoolErrorCode.pow) {
+            states[scope]?.demandPark = refusal.parkMilliseconds
             if !wasStamped, session.powBits > 0, states[scope]?.stampDemanded == false {
                 demandStamp(scope, session: session, now: now)
             } else {
@@ -141,6 +145,12 @@ extension ScopeHeal {
     /// The spool asked a stamp of `scope`: one is mined for today at the session's bits, unless one is already, one held
     /// meets them, the day's allowance is spent, or the scope is retiring and its drain ends within the table's reconcile.
     /// Every caller passes a scope of the table.
+    ///
+    /// The day's allowance spent ends the demand (``endUnmetDemand(_:now:)``): the scope parks for the spool's hint and then
+    /// sends a plain `sub`, which a spool that has since been given the scope takes. The retiring skip ends it too, with its
+    /// own park, at most until the drain ends; the scope leaves the table within it. Neither parks until the day rolls (ADR
+    /// 2026-11.adrq, amended after the 2026-11-28 trial). The early return (no bits, a search in flight, a usable stamp)
+    /// keeps the demand: a search answers it, and a stamp goes in the next request.
     mutating func demandStamp(_ scope: SpoolID, session: SpoolSession, now: SpoolNow) {
         states[scope]?.stampDemanded = true
         guard session.powBits > 0, mining[scope] == nil, usableStamp(scope, session: session, now: now) == nil else {
@@ -150,6 +160,7 @@ extension ScopeHeal {
         // this phone's own wall clock; a wrapped difference is far off and parks nothing.
         if let until = scopesById[scope]?.retiringUntil, until &- now.wall < SpoolPlane.reconcileMilliseconds {
             counts.stampsRetiring += 1
+            endDemand(scope)
             park(scope, for: max(until &- now.wall, SpoolSession.minParkMilliseconds), now: now)
             return
         }
@@ -160,7 +171,7 @@ extension ScopeHeal {
         }
         if let state = states[scope], state.minedToday >= Self.maxStampsPerDay {
             counts.stampsCapped += 1
-            park(scope, for: Self.untilNextDay(day, now: now), now: now)
+            endUnmetDemand(scope, now: now)
             return
         }
         let request = SpoolMiningRequest(serial: nextSerial, relay: relay, scope: scope, day: day, bits: session.powBits)
@@ -169,20 +180,34 @@ extension ScopeHeal {
         outbox.append(.mine(request))
     }
 
-    /// The milliseconds from `now` to the start of UTC day `day + 1`, at least the shortest park and never past a day.
-    static func untilNextDay(_ day: Int64, now: SpoolNow) -> Int64 {
-        let (start, overflow) = (day &+ 1).multipliedReportingOverflow(by: SpoolPow.dayMilliseconds)
-        guard !overflow else {
-            return SpoolPow.dayMilliseconds
-        }
-        let (left, under) = start.subtractingReportingOverflow(now.wall)
-        return under ? SpoolPow.dayMilliseconds : min(max(left, SpoolSession.minParkMilliseconds), SpoolPow.dayMilliseconds)
+    /// A demand met with no stamp ends (ADR 2026-11.adrq, amended after the 2026-11-28 trial; this port's own mechanism):
+    /// the scope parks for the spool's hint, the clamped park of the `pow` refusal that started or last met the demand
+    /// (``ScopeState/demandPark``, Kotlin's `refusedUntil`, `ScopeSync.kt:3312-3334` at knit-next `989abec66`), or the
+    /// shortest park when none was kept. The next pass then sends a plain `sub` and a subscribed scope's next push goes
+    /// stampless, as Kotlin's `SUB` does when `stampFor` finds none (`:1995-2005`, `:3707-3723`): a spool a peer has since
+    /// given the scope takes it (spec S-6.4-2, C-8-4), and one that refuses it again starts a new demand, which the miner
+    /// answers from its cache or its budget with no search. So a spool that keeps refusing costs a `sub` and an `err` per
+    /// park, and the scope is dark at most a park, never the miner's own wait of up to a day (the lab iPhone's trial).
+    ///
+    /// Kotlin keeps the demand until a `digest` and mines again on every `SUB`, which its park bounds; the wire is the same.
+    mutating func endUnmetDemand(_ scope: SpoolID, now: SpoolNow) {
+        let milliseconds = states[scope]?.demandPark ?? SpoolSession.minParkMilliseconds
+        endDemand(scope)
+        park(scope, for: milliseconds, now: now)
+    }
+
+    /// Forgets `scope`'s demand and the park kept with it: the spool holds the scope (a `digest`), or the demand was met
+    /// with no stamp.
+    mutating func endDemand(_ scope: SpoolID) {
+        states[scope]?.stampDemanded = false
+        states[scope]?.demandPark = nil
     }
 
     /// The miner's answer to `request` (P4b2). Found: the stamp is kept with the bits it actually meets and counts toward
     /// ``maxStampsPerDay`` whether a search or the engine's cache produced it, and the scope is subscribed and pushed again
-    /// at once. Exhausted: no stamp exists below ``SpoolPow/maxTries`` for that (scope, day, bits), so the scope parks until
-    /// the next UTC day after the request's. Over budget: it parks for the answer's park.
+    /// at once. Exhausted (no stamp exists below ``SpoolPow/maxTries`` for that (scope, day, bits)) and over budget end the
+    /// demand (``endUnmetDemand(_:now:)``): the scope parks for the spool's hint, never for the answer's own wait, which
+    /// binds the miner alone. A later ask for the value is answered from the miner's cache or budget with no search.
     ///
     /// The answer reaches the heal whether or not a session is open (P4b1): `mining` is cleared, the stamp kept and counted
     /// and the scope marked wanted, and only the `sub` waits for a session. So a search outlives the connection that asked
@@ -210,10 +235,8 @@ extension ScopeHeal {
                 syncSubscriptions(&open, now: now)
                 session = open
             }
-        case .exhausted:
-            park(request.scope, for: Self.untilNextDay(request.day, now: now), now: now)
-        case .overBudget(let milliseconds):
-            park(request.scope, for: milliseconds, now: now)
+        case .exhausted, .overBudget:
+            endUnmetDemand(request.scope, now: now)
         }
         return true
     }

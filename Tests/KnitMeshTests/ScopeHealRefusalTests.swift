@@ -255,9 +255,10 @@ import Testing
         #expect(alice.heal.state(scope)?.minedToday == 0)
     }
 
-    /// An exhausted answer settles the (scope, day, bits) for the day: the scope parks until the next UTC day after the
-    /// request's, counted, and costs none of the allowance (P4b2).
-    @Test func anExhaustedAnswerParksUntilTheNextDay() throws {
+    /// An exhausted answer ends the demand and costs none of the allowance: the scope parks for the spool's hint, counted,
+    /// never until the next UTC day (ADR 2026-11.adrq, amended after the 2026-11-28 trial); the miner's cache keeps the
+    /// (scope, day, bits) settled for the day.
+    @Test func anExhaustedAnswerParksForTheSpoolsHint() throws {
         var lab = HealLab([Fixture.alice], spool: FakeSpool(powBits: 8, now: Fixture.wall), manualMiner: Fixture.alice)
         let alice = lab.members[0]
         lab.run(2)
@@ -265,11 +266,10 @@ import Testing
         let parks = alice.heal.counts.parks
         alice.failMining(request, with: .exhausted)
         let parkedUntil = try #require(alice.heal.state(scope)?.parkedUntil)
-        let nextDay = (request.day + 1) * SpoolPow.dayMilliseconds
-        #expect(parkedUntil == lab.now.monotonic + max(nextDay - lab.now.wall, SpoolSession.minParkMilliseconds))
+        #expect(parkedUntil == lab.now.monotonic + SpoolSession.minParkMilliseconds, "the refusal named no retryMs")
         #expect(alice.heal.counts.parks == parks + 1 && alice.heal.state(scope)?.minedToday == 0)
         lab.run(4)
-        #expect(alice.mineRequests.count == 1, "nothing asked before the day rolls")
+        #expect(alice.mineRequests.count == 1, "nothing asked while parked")
     }
 
     /// A `sub` past the spool's `maxRecord` cannot be sent: the session ends the connection as too large, and the pass sends

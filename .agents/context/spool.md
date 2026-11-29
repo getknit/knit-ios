@@ -106,7 +106,7 @@ commons, attachments, TURN, tickets, casts and signals stay out.
 | Offline recheck | 60 s | `ScopeSync.kt:3385` |
 | Heal tick, scope-table reconcile | 60 s, 60 s | `ScopeSync.kt:3373-3374` |
 | `push` refused with `rate` | waited out for at most 5 s | `ScopeSync.kt:2236-2251` |
-| Refused scope (`quota`, `pow`) parked | 5 min floor, 1 h cap, `retryMs` a hint inside | §12.2, C-9.1-5 |
+| Refused scope (`quota`, `pow`) parked | 5 min floor, 1 h cap, `retryMs` a hint inside; an unmet stamp demand's too | §12.2, C-9.1-5 |
 | Retiring scope's drain | 48 h | `PREV_ROOT_TTL_MS` |
 | Profile republish | 12 h | `PROFILE_REPUBLISH_MS` (this port's `republishMilliseconds`) |
 | Invite body, invite URL | ≤ 512 B, ≤ 256 characters | `RELAY_INVITE.md` §2 |
@@ -243,7 +243,8 @@ any set. What P4 wires:
 
 - A stamp search outlives the connection that asked for it: a dropped connection stops nothing, so `mining` stays set and
   the next connection starts no new search. Since P4b2 a stopped search is never answered at all (the miner resumes or
-  drops it), and only a whole search that found none answers exhausted, which parks the scope until the next UTC day.
+  drops it), and only a whole search that found none answers exhausted. Since 2026-11-29 that answer ends the demand and
+  parks the scope for the spool's hint, and the next pass sends a plain `sub` (ADR 2026-11.adrq, amended that day).
 - **Verify through the engine, never a second key picker.** Each candidate's `verified(by:)` takes the engine's own
   `verifierBundle(for:)` (ours for our own frame, the payload's own key for a profile, the pinned key otherwise), or the
   `ScopeFrame` passes through the engine's `verify` path; a candidate with no key settles `.unopenable`.
@@ -443,9 +444,11 @@ The rules are ADR 2026-11.adrq's P4b2 amendment; this is where each lives.
   which `Mesh.serviceSpool` calls after every input, takes the heals' asks, hands what the miner answers at once (the cache,
   the budget) back to the heals after their turn, and loops until no ask is left; then the runner's actions (`.start`,
   `.stop`, `.proceed`). `searchEnded` is the runner's result; `pause` and `resume` stop and restart the run.
-- **The heal's side.** `ScopeHeal.stampMined(_:_:session:now:)` takes a `SpoolStampAnswer` (found with its bits, exhausted,
-  over budget with its park), matched by serial. `usableStamp` is the one place a held stamp is judged (window and bits);
-  `stampNeed` and `demandStamp` both call it. `ScopeState.stampBits` keeps the bits. `SpoolScope.retiringUntil` (from
+- **The heal's side.** `ScopeHeal.stampMined(_:_:session:now:)` takes a `SpoolStampAnswer` (found with its bits,
+  exhausted, over budget with its park), matched by serial. Exhausted and over budget end the demand (`endUnmetDemand`)
+  and park the scope for `ScopeState.demandPark`, the kept park of the `pow` refusal behind the demand; the answer's own
+  park is the miner's. `usableStamp` is the one place a held stamp is judged (window and bits); `stampNeed` and
+  `demandStamp` both call it. `ScopeState.stampBits` keeps the bits. `SpoolScope.retiringUntil` (from
   `DMScopes.retiringUntil`) lets `demandStamp` park a retiring scope about to leave (`Counts.stampsRetiring`).
 - **The runner.** `SpoolStampRunner` (`Spool/SpoolStampRunner.swift`) is injected; `DispatchStampRunner` is the one a mesh
   makes on its first search: one serial `DispatchQueue(label:qos: .utility)`, `import Dispatch`. `SpoolStopFlag` is a KnitSync
@@ -848,7 +851,9 @@ Found:
   A parked scope is neither subscribed nor healed, so the iPhone could not read the Pixel 7's answer under the new root.
   By then the Pixel 7 had made the scope, and the relay would have taken a plain `sub` (S-6.4-2). Kotlin parks a refused
   `sub` for the spool's `retryMs`, held to 5 min to 1 h. The radio carried the answer once the Pixel 7 was back in
-  range, and a relaunch clears the park, which lives in memory.
+  range, and a relaunch clears the park, which lives in memory. Fixed on 2026-11-29: an answer that brings no stamp ends
+  the demand, and the scope parks for the spool's hint before a plain `sub` (ADR 2026-11.adrq's amendment of that day).
+  The device check is owed.
 - **Settings' relay rows keep their first state.** The rows read the mesh once a second from a `.task` on the Paste
   section, which runs only while that section is on screen. The `public-1` row read "Connecting…" for six minutes while
   the relay carried DMs, and turned "Connected" once the Paste button scrolled into view. Fixed on 2026-11-29: Settings

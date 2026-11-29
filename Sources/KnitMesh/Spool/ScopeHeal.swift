@@ -41,7 +41,7 @@ internal struct ScopeHeal: Sendable, CustomStringConvertible, CustomDebugStringC
     static let tombstonesPerFrame = 2
     static let minTombstoneBound = 1024
     /// The most stamps obtained per scope per UTC day, mined or from the engine's cache (P4b2), counting only answers that
-    /// found one; past it the scope parks until the day rolls.
+    /// found one; past it a demand ends unmet, and the scope parks for the spool's hint and then subscribes with no stamp.
     static let maxStampsPerDay = 2
     /// What a `sub` batch is divided by after the spool refuses one as `malformed` (P3a's review).
     static let subBatchShrink = 2
@@ -284,7 +284,7 @@ internal struct ScopeHeal: Sendable, CustomStringConvertible, CustomDebugStringC
             syncSubscriptions(&session, now: now)
         case .digest(let scope):
             // A digest is the spool holding the scope, so it asks no stamp again until it sheds it (`handleDigest`).
-            states[scope]?.stampDemanded = false
+            endDemand(scope)
             // A digest of no blob is the spool letting the scope go: what it stored from us there goes back up (P3b's shed
             // rule), whatever the upload memo says. A false one costs at most the hour's upload budget.
             // The upload memo damps re-pushes within one connection: the first digest of each session for the scope, and one

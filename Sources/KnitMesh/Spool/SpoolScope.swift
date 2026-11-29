@@ -110,8 +110,9 @@ internal enum SpoolStampAnswer: Sendable, Equatable {
     case found(counter: Int64, bits: Int)
     /// No counter below ``SpoolPow/maxTries`` meets the request's bits: the (scope, day, bits) is settled for the day.
     case exhausted
-    /// The engine's budget or a share of it cannot hold the search; the scope parks this long (at least
-    /// ``SpoolSession/minParkMilliseconds``, at most a day).
+    /// The engine's budget or a share of it cannot hold the search for this long (at least
+    /// ``SpoolSession/minParkMilliseconds``, at most a day). The miner's own wait: the heal parks the scope for the spool's
+    /// hint instead (``ScopeHeal/endUnmetDemand(_:now:)``).
     case overBudget(parkMilliseconds: Int64)
 }
 

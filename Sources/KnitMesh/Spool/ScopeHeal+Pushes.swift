@@ -86,7 +86,9 @@ extension ScopeHeal {
     /// A push's answer (`pushMissing` and `survivable`, `:2139-2151`, `:2236-2251`): a stored blob folds into the anchor; a
     /// refusal of the blob (`tombstoned`, `too_large`, `bad_id`) makes it unpushable and the round steps over it; `rate`
     /// waits at most 5 s and goes on to the next; `pow` without a stamp asks one mined; anything else ends the scope's
-    /// pushes. A push refusal parks nothing: a park is a scope refusal's (`handleScopeError`).
+    /// pushes. A push's `pow` keeps its park with the demand (``ScopeState/demandPark``), and the scope parks for it on a
+    /// refused stamp, on a spool whose hello asks no bits, or on an answer with no stamp (``endUnmetDemand(_:now:)``). No
+    /// other push refusal parks.
     mutating func pushAnswered(_ held: HeldBlob, stamped: Bool, _ reply: SpoolReply, session: inout SpoolSession, now: SpoolNow) {
         // Every caller holds a step.
         if var current = step {
@@ -115,12 +117,14 @@ extension ScopeHeal {
                 step = current
             case .refused(let refusal) where refusal.code.is(SpoolErrorCode.pow):
                 // `stampDemand` (`:3271-3283`): a demand for a stamp we did not send is met next time. A refused stamp on a push
-                // parks the scope, as on a `sub`.
-                if stamped {
+                // parks the scope, as on a `sub`, and so does a `pow` from a spool whose hello asks no bits, which no stamp can
+                // meet (as ``scopeRefused(_:_:session:now:)`` does). Either way the refusal's park is kept, for an unmet answer.
+                states[scope]?.demandPark = refusal.parkMilliseconds
+                if !stamped, session.powBits > 0 {
+                    demandStamp(scope, session: session, now: now)
+                } else {
                     states[scope]?.stamp = nil
                     park(scope, for: refusal.parkMilliseconds, now: now)
-                } else {
-                    demandStamp(scope, session: session, now: now)
                 }
                 current.pushes.removeAll()
                 step = current

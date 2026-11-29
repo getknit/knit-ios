@@ -24,7 +24,9 @@ import Testing
         }
     }
 
-    @Test func aRunnerThatAlwaysExhaustsRunsOncePerValueAndTheScopeParksUntilTheNextDay() throws {
+    /// An exhausted run ends the demand: the scope parks for the spool's hint (the shortest park, as the fake spool's `pow`
+    /// names no `retryMs`), then sends a plain `sub`, refused again; the cache answers every later ask, with no second run.
+    @Test func aRunnerThatAlwaysExhaustsRunsOncePerValueAndTheScopeParksForTheSpoolsHint() throws {
         let lab = try SpoolEngineLabTests.greeted(spool: FakeSpool(powBits: 8, now: EngineFixture.start))
         lab.holdsRuns = true
         lab.connect(1)
@@ -32,13 +34,15 @@ import Testing
         let job = try #require(lab.endRun(1, .exhausted(tried: SpoolPow.maxTries)))
         let scope = try #require(lab.scopes(1).first)
         let heal = try #require(lab.heal(1))
-        let wall = lab[1].clock.wallMilliseconds()
-        let nextDay = (job.day + 1) * SpoolPow.dayMilliseconds
-        #expect(heal.state(scope.id)?.parkedUntil == lab[1].clock.monotonicMilliseconds() + nextDay - wall)
-        // The spool keeps demanding for the rest of the day; no second run is asked for the value.
+        #expect(heal.state(scope.id)?.parkedUntil == lab[1].clock.monotonicMilliseconds() + SpoolSession.minParkMilliseconds)
+        // The spool keeps demanding for the rest of the day: each park costs one plain sub, and no second run is asked.
+        let before = Self.subs(lab, 1, naming: scope.id).count
         lab.run(60, every: SpoolEngineLabTests.minute)
+        let later = Self.subs(lab, 1, naming: scope.id).dropFirst(before)
+        #expect(later.count >= 9 && later.count <= 12 && later.allSatisfy { $0.pow == nil }, "one plain sub per park: \(later.count)")
         #expect(Self.starts(lab, 1).count { $0.scope == job.scope && $0.day == job.day && $0.bits == job.bits } == 1)
         #expect(lab.planes[1].miner.counts.exhausted == 1 && lab.heldRuns.isEmpty)
+        #expect(lab.planes[1].miner.counts.fromCache == later.count, "every later ask answered from the cache")
         let status = lab.planes[1].status(inbound: lab[1].engine.spoolInbound.counts, now: lab[1].clock.monotonicMilliseconds())
         #expect(status.counts["minerExhausted"] == 1 && status.counts["minerSpent"] == Int(SpoolPow.maxTries))
     }

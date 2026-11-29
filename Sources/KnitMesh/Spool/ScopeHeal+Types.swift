@@ -92,8 +92,13 @@ extension ScopeHeal {
         var minedToday = 0
         /// Until when the scope is neither subscribed nor healed, on the monotonic clock.
         var parkedUntil: Int64?
-        /// Whether the spool asked a stamp of it (`stampDemanded`); a `digest` clears it.
+        /// Whether the spool asked a stamp of it (`stampDemanded`). ``ScopeHeal/endDemand(_:)`` clears it: a `digest`, or an
+        /// answer with no stamp (``ScopeHeal/endUnmetDemand(_:now:)``).
         var stampDemanded = false
+        /// The clamped park (``SpoolRefusal/parkMilliseconds``) of the `pow` refusal that started the demand or last met it:
+        /// what an answer that ends the demand with no stamp parks the scope for, the spool's own hint (Kotlin's
+        /// `refusedUntil`, `ScopeSync.kt:3330-3332` at knit-next `989abec66`). It goes with the demand, and a `digest`.
+        var demandPark: Int64?
         var stamp: PowStamp?
         /// The leading zero bits ``stamp`` actually meets (P4b2): it is sent only while they are at least the session's
         /// `powBits` (``ScopeHeal/usableStamp(_:session:now:)``).
