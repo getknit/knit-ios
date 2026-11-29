@@ -853,13 +853,29 @@ Found:
   `sub` for the spool's `retryMs`, held to 5 min to 1 h. The radio carried the answer once the Pixel 7 was back in
   range, and a relaunch clears the park, which lives in memory. Fixed on 2026-11-29: an answer that brings no stamp ends
   the demand, and the scope parks for the spool's hint before a plain `sub` (ADR 2026-11.adrq's amendment of that day).
-  The device check is owed.
+  The iPhone passed the device check the same day (below).
 - **Settings' relay rows keep their first state.** The rows read the mesh once a second from a `.task` on the Paste
   section, which runs only while that section is on screen. The `public-1` row read "Connecting…" for six minutes while
   the relay carried DMs, and turned "Connected" once the Paste button scrolled into view. Fixed on 2026-11-29: Settings
   runs the loop from its form (`InternetRelaySection.followStatus(of:)`). The Simulator's taller screen builds Paste's
-  row anyway, so the UI walk cannot catch this; it checks only that the row reads Connected.
+  row anyway, so the UI walk cannot catch this; it checks only that the row reads Connected. The iPhone passed the
+  device check the same day (below).
 
 Not run: the lock-screen notification for a relayed DM (the spool pauses with the scene, so a relayed DM lands only
 while Knit is open, and no notification code reads the plane), a stamp answered from the cache after a relaunch
 (`public-1` asks only for a scope it does not hold), and anything at 24 bits (the lab relay asks for no stamp).
+
+### What the 2026-11-29 check showed (both fixes)
+
+The lab iPhone ran the debug build at 26f442a, installed over 2ac7d2a's database with no migration. The Pixel 7 was kept
+apart as on 2026-11-28, with its relays on `public-1` and the lab relay. The iPhone had `public-1` alone.
+
+- **Settings' rows.** After a relaunch, with the `public-1` row on the iPhone 12's screen and Paste below the fold, the
+  row read Connected.
+- **The park.** The miner's spend, 71,126,681 hashes, read the same after the install, so the iPhone was still over the
+  Pixel 7's share from the 2026-11-28 kill. The iPhone reset the pair, and the Pixel 7 adopted the reset within 3 s.
+  The new scope's stamp demand reached the miner, which answered over the peer's share without a run, and the scope
+  parked once (`parks` 1). 5 min 6 s after that answer, the iPhone read the Pixel 7's answer over the relay and
+  confirmed the new root, with no relaunch and no radio. `minerOverPeerShare` stayed at 1 and the spend did not move,
+  so the spool took the plain `sub`. DMs then crossed both ways over the relay in about 6 s, `via` 2 on the iPhone and
+  `Internet` on the Pixel 7. The park was the 5-minute floor, so `public-1`'s refusal carried no `retryMs` above it.
