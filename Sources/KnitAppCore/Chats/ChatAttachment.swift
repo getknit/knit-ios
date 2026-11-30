@@ -50,14 +50,16 @@ public enum AttachmentKind: Sendable, Equatable {
         }
     }
 
-    /// The line a list or a notification shows for `message`: its words, or, when it has none, what it carries. When
-    /// `hiding`, the content filter's word for them stands in their place.
+    /// The line a list or a notification shows for `message` (`messagePreview` and `notificationBody` in knit-next): its
+    /// words, with a shared location named rather than printed (ADR 2026-11.6rgb), or, when it has none, what it carries.
+    /// When `hiding`, the content filter's word for them stands in their place.
     static func line(of message: MessageRecord, hiding: Bool) -> String {
         if hiding {
             return Copy.Moderation.hiddenMessage
         }
-        guard TextLimits.isBlank(message.body), let attachment = message.attachment else {
-            return message.body
+        let words = GeoUri.describe(message.body, label: Copy.Attachments.locationPreview)
+        guard TextLimits.isBlank(words), let attachment = message.attachment else {
+            return words
         }
         return preview(of: attachment)
     }

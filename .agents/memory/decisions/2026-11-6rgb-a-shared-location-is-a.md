@@ -51,12 +51,26 @@ the thread's toolbar, as it sits in Android's overflow.
   not a finite number, where Android would write `NaN`.
 - **A point prints no coordinates.** `GeoPoint`'s `description`, `debugDescription` and mirror are redacted, so a log
   line, an error or a crash text that interpolates one leaks no place.
-- **P2, the receive half, and P3, the send half,** follow the plan the security reviewer's design pass revised on
-  2026-11-29. They are recorded here as they land.
-  - The offsets a bubble uses (links, mentions, the link card's match) are measured on the words it shows, not on the
-    raw body.
-  - No position, `CLLocation` or body reaches a log line, an error or a crash text.
-  - Device trials run on a simulated point, never a real fix.
+- **P2, the receive half** (every build), as the security reviewer's design pass revised the plan on 2026-11-29:
+  - **The row.** A thread's row carries the location `GeoUri.find` reads (`ChatMessage.position`). The bubble shows
+    `shownBody`, the words without the token. Its links, its mentions and the link card's match are measured on those
+    words, as Android's `annotateMessageBody(shownBody, …)` is. So none lands on text the reader can't see, and a link
+    inside a token's query is no link. Copy takes the body whole.
+  - **The card** (`Sources/Knit/Location/`) shows the coordinates and the radius the sender's phone gave. It draws no
+    map and fetches nothing, and it hides with the words: one verdict, one reveal, as on Android.
+    - A tap opens Maps on a pin named "Shared Location", never the sender's name, since Maps keeps a history that iCloud
+      syncs. It asks for no directions. Android names the pin for the sender.
+    - When Maps doesn't open, an alert offers to copy the coordinates. Android copies them unasked.
+    - Copy writes to this iPhone's clipboard alone, for ten minutes, and so does the bubble's Copy for a body that
+      carries a location.
+  - **The lines.** Every line that names a message names a location "📍 Location": the chat list, a notification
+    (`AttachmentKind.line`), the quote a reply carries (`MessageReply.quoting`) and the engine's rebuilt one
+    (`MeshConfiguration.positionLabel`, which knit-peer leaves at Android's English label). The receiver's quote line
+    names one too.
+  - **MapKit and CoreLocation** stay in `Sources/Knit/Location/`, which `seam_location` enforces.
+- **P3, the send half** (a debug build), follows the same plan and is recorded here as it lands. No position,
+  `CLLocation` or body reaches a log line, an error or a crash text, and device trials run on a simulated point, never a
+  real fix.
 - **The alternatives:**
   - **A wire field or an attachment.** Android chose text so an older build shows a line and LoRa carries the position
     in the frame. A field here would break the wire for both.
@@ -80,3 +94,8 @@ the thread's toolbar, as it sits in Android's overflow.
   - `FuzzGeoUri`: nothing traps, `strip` is idempotent, a position `find` sees is removed and named, and a formatted
     point parses back within rounding.
   - `WordFilterTests` and `TextScreeningTests` keep the filter reading the words without the position.
+  - `ChatLocationTests`: the card's row, offsets on the shown words, a link in a query, the lines, a claimed quote, and
+    a query's words on no surface. `MessageReplyTests+Locations` and `MeshEngineQuoteCheckTests` name a quoted
+    location before the cut, by the reader's label.
+  - `KnitUITests+Location` walks the `location` demo scene: two cards, a lit mention, no token or query link on screen,
+    and the audit.

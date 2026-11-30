@@ -12,12 +12,15 @@
             isMine ? Palette.onOwnBubble : Palette.mention
         }
 
+        /// The words the bubble shows (``ChatMessage/shownBody``, without a shared location's token), which its mentions'
+        /// and links' offsets are measured on (ADR 2026-11.6rgb).
         static func body(_ message: ChatMessage) -> AttributedString {
-            var styled = AttributedString(message.body)
-            let units = message.body.utf16
+            let words = message.shownBody
+            var styled = AttributedString(words)
+            let units = words.utf16
             for span in message.mentionSpans where span.upperBound <= units.count {
-                let lower = String.Index(utf16Offset: span.lowerBound, in: message.body)
-                let upper = String.Index(utf16Offset: span.upperBound, in: message.body)
+                let lower = String.Index(utf16Offset: span.lowerBound, in: words)
+                let upper = String.Index(utf16Offset: span.upperBound, in: words)
                 guard let range = Range(lower..<upper, in: styled) else {
                     continue
                 }
@@ -27,8 +30,8 @@
                 }
             }
             for link in message.links where link.range.upperBound <= units.count {
-                let lower = String.Index(utf16Offset: link.range.lowerBound, in: message.body)
-                let upper = String.Index(utf16Offset: link.range.upperBound, in: message.body)
+                let lower = String.Index(utf16Offset: link.range.lowerBound, in: words)
+                let upper = String.Index(utf16Offset: link.range.upperBound, in: words)
                 guard let url = link.target, let range = Range(lower..<upper, in: styled) else {
                     continue
                 }

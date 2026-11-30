@@ -24,6 +24,9 @@ document:
 - Adding someone from their link or code now sends them a request to add you back, once your phones can reach
   each other over Bluetooth, directly or through other phones. It waits in their Message requests, where they
   can add you, block you or dismiss it.
+- A location someone shares from Knit for Android now shows as a card with its coordinates and how accurate
+  they are, and a tap opens it in Maps. Chat lists, notifications and replies name it as a location instead of
+  printing the coordinates.
 
 ## 1.1.0 — 2026-11-26
 

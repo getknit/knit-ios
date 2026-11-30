@@ -51,6 +51,9 @@ public enum DemoScene: String, Sendable, CaseIterable {
     /// A DM with Sam's voice notes, one played and one ours, one streaming in and one still owed, for the walk and the
     /// shots that draw them (knit-next ADR 034). Only a debug build plays them.
     case voice = "voice"
+    /// The room with two shared locations, one beside a mention and one alone, for the walk that draws their cards (ADR
+    /// 2026-11.6rgb).
+    case location = "location"
 
     /// Who and what the scene seeds.
     var cast: DemoCast {
@@ -75,6 +78,8 @@ public enum DemoScene: String, Sendable, CaseIterable {
             .sample
         case .voice:
             .voice
+        case .location:
+            .location
         }
     }
 

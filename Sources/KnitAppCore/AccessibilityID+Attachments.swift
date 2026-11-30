@@ -17,6 +17,10 @@ extension AccessibilityID {
     public static let chatLinkCard = "chat_link_card"
     /// A link's preview card the content filter hides until it is tapped (`chat_link_card_hidden`).
     public static let chatLinkCardHidden = "chat_link_card_hidden"
+    /// A shared location's card in a bubble (`chat_location_card`, ADR 2026-11.6rgb).
+    public static let chatLocationCard = "chat_location_card"
+    /// The card's button that copies its coordinates (`chat_location_copy`).
+    public static let chatLocationCopy = "chat_location_copy"
     /// The card the composer holds for Send (`chat_link_staged`).
     public static let chatLinkStaged = "chat_link_staged"
     /// The composer's cross on the card it holds. Android has no tag here.

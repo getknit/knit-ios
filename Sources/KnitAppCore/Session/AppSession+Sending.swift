@@ -5,8 +5,9 @@ public import KnitWire
 // What a session sends: a message in any thread, with a photo and a quote if it has them.
 extension AppSession {
     /// The quote a reply to message `id` carries, as Android's composer writes one (`ChatScreen.kt:1352-1388`, ADR
-    /// 2026-10.mn29): the author's own name, ours included, never "You"; words the filter hides from us left out; a label
-    /// for a GIF, a file or a voice note with no words. `nil` for a message not held, or a status line.
+    /// 2026-10.mn29): the author's own name, ours included, never "You"; words the filter hides from us left out; a shared
+    /// location named, not printed (ADR 2026-11.6rgb); a label for a GIF, a file or a voice note with no words. `nil` for a
+    /// message not held, or a status line.
     public func quote(of id: String) -> MessageReply? {
         guard let parent = stores.messages.message(id), !parent.kind.isNotice else {
             return nil
@@ -15,7 +16,8 @@ extension AppSession {
             parent,
             authorName: directory.label(for: parent.senderId).name,
             hidesWords: parent.hidesWords(filtering: filtersContent, me: identity.nodeId),
-            attachmentLabel: TextLimits.isBlank(parent.body) ? AttachmentKind.quoteLabel(of: parent.attachment) : nil
+            attachmentLabel: TextLimits.isBlank(parent.body) ? AttachmentKind.quoteLabel(of: parent.attachment) : nil,
+            positionLabel: Copy.Attachments.locationPreview
         )
     }
 

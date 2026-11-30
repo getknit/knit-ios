@@ -306,7 +306,8 @@ public final class ChatModel {
         let me = session.identity.nodeId
         let isMine = message.senderId == me
         let named = kind != .direct && !isMine
-        let links = LinkText.links(in: message.body)
+        let position = GeoUri.find(message.body)
+        let links = LinkText.links(in: ChatMessage.shown(message.body, position: position))
         var built = ChatMessage(
             id: message.id,
             body: message.body,
@@ -322,6 +323,8 @@ public final class ChatModel {
             card: card(of: message, links: links, inRoom: kind == .room, photos: photos)
         )
         built.arrivedOverInternet = !isMine && message.receivedVia == .internet
+        // A location shows with the words: none while the filter has yet to read them, and a flagged one behind their tap.
+        built.position = built.hiddenWords == .unscreened ? nil : position
         return built
     }
 

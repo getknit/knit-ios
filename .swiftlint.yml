@@ -158,6 +158,13 @@ custom_rules:
       - 'Tests/(KnitAppCoreTests|KnitWebPTests)/ImageIOTests\.swift'
     message: Only the app's Images directory picks, decodes, encodes and saves photos; what a face or thread shows is KnitAppCore's.
     severity: error
+  seam_location:
+    name: Maps and Core Location stay in the app's Location
+    regex: '^\s*(@\w+\s+)*(\w+\s+)?import\s+(MapKit|CoreLocation|CoreLocationUI)\b'
+    excluded: 'Sources/Knit/Location/'
+    message: Only the app's Location directory opens Maps and reads where the phone is (ADR 2026-11.6rgb).
+    # A location's text form, the geo: token, is KnitWire's GeoUri.
+    severity: error
   seam_storekit:
     name: StoreKit stays in the app's Platform
     regex: '^\s*(@\w+\s+)*(\w+\s+)?import\s+StoreKit\b'

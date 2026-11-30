@@ -34,11 +34,14 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
     /// The message it replies to, as this phone checked the quote, or `nil` (ADR 2026-10.mn29, knit-next ADR 2026-10.gpa3).
     /// Its words hide with the reply's, and a reply whose quoted words are flagged hides whole.
     public var quote: ChatQuote?
-    /// Where the names it mentions sit in ``body``, in UTF-16 offsets, which the bubble sets apart (ADR 2026-10.nbhj).
+    /// Where the names it mentions sit in ``shownBody``, in UTF-16 offsets, which the bubble sets apart (ADR 2026-10.nbhj).
     public var mentionSpans: [Range<Int>] = []
-    /// The web addresses in ``body``, which the bubble makes links, as Android's does (ADR 2026-11.w5ew).
+    /// The web addresses in ``shownBody``, which the bubble makes links, as Android's does (ADR 2026-11.w5ew).
     public var links: [MessageLink] = []
     /// The preview card the sender fetched for one of ``links``, or `nil` (ADR 2026-11.hcvg). Only a build with link
     /// previews draws one, once its blob is here and opens as a card describing a link the words hold.
     public var card: LinkCard?
+    /// The location its words carry as a `geo:` token, which the bubble draws as a card in the token's place, or `nil`
+    /// (`ChatRow.location`, ADR 2026-11.6rgb). It hides with the words when the content filter hides them.
+    public var position: GeoPoint?
 }

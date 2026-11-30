@@ -15,6 +15,7 @@
     /// when the thread shows it (ADR 2026-10.mn29). A web address in the words opens on a tap, as on Android, and
     /// VoiceOver offers each as an action of the row it is part of (ADR 2026-11.w5ew). In a build with link previews, the
     /// card the sender fetched for one of them sits where a photo would, and hides behind the same tap (ADR 2026-11.hcvg).
+    /// A location the words carry draws as a card in its token's place, and hides with the words (ADR 2026-11.6rgb).
     internal struct MessageBubble: View {
         let message: ChatMessage
         /// Where it sits in its run.
@@ -111,6 +112,7 @@
                     Button(Copy.Report.report, action: report)
                 }
             }
+            .modifier(LocationActions(point: hidden == nil ? message.position : nil))
             .accessibilityValue(value)
             .accessibilityIdentifier(identifier)
         }
@@ -126,7 +128,7 @@
             if hidden == nil {
                 ForEach(Array(message.links.enumerated()), id: \.offset) { _, link in
                     if let url = link.target {
-                        Button(Copy.Chat.openLink(link.written(in: message.body))) { openURL(url) }
+                        Button(Copy.Chat.openLink(link.written(in: message.shownBody))) { openURL(url) }
                     }
                 }
             }
@@ -168,7 +170,7 @@
         /// Why the filter hides the words now, a quote's with the reply's, or `nil` while they show. Words it has yet to read
         /// never show on a tap.
         private var hidden: HiddenWords? {
-            let wordless = message.body.isEmpty && message.quote?.line == nil
+            let wordless = message.position == nil && message.body.isEmpty && message.quote?.line == nil
             return wordless || (revealed && message.hiddenWords == .flagged) ? nil : message.hiddenWords
         }
 
@@ -209,11 +211,15 @@
                 Button(Copy.Replies.reply, systemImage: "arrowshape.turn.up.left", action: reply)
                     .accessibilityIdentifier(AccessibilityID.chatMessageReply)
             }
-            // Copy takes the words only while they show. The menu replaces the text's own selection, which a long press on
-            // the words would otherwise open in its place.
+            // Copy takes the words only while they show, a location's token whole, which stays off other devices. The menu
+            // replaces the text's own selection, which a long press on the words would otherwise open in its place.
             if copies, !message.body.isEmpty {
                 Button(Copy.Chat.copy, systemImage: "doc.on.doc") {
-                    UIPasteboard.general.string = message.body
+                    if message.position == nil {
+                        UIPasteboard.general.string = message.body
+                    } else {
+                        SharedLocation.copyLocally(message.body)
+                    }
                 }
                 .accessibilityIdentifier(AccessibilityID.chatMessageCopy)
             }
@@ -280,7 +286,7 @@
                 carried
                 if let hidden {
                     HiddenWordsView(hidden: hidden, shape: shape, reveal: reveal)
-                } else if !message.body.isEmpty {
+                } else if !message.shownBody.isEmpty {
                     Text(BubbleText.body(message))
                         .foregroundStyle(message.isMine ? AnyShapeStyle(Palette.onOwnBubble) : AnyShapeStyle(.primary))
                         // A link draws in the tint, which on our coral would vanish: it takes the mention's color.
@@ -298,14 +304,17 @@
             }
         }
 
-        /// What the message carries above its words: its photo or voice note, or its link's card. Never both: a card is no
-        /// attachment.
+        /// What the message carries above its words: its photo or voice note, or its link's card, never both, since a card
+        /// is no attachment; then a location its words carry, while they show.
         @ViewBuilder private var carried: some View {
             if let attachment = message.attachment {
                 AttachmentView(attachment: attachment, isMine: message.isMine, covered: covered, reveal: reveal) { open(attachment) }
             }
             if let card = message.card {
                 LinkCardView(card: card, isMine: message.isMine, covered: cardCovered, reveal: reveal)
+            }
+            if let position = message.position, hidden == nil {
+                LocationCardView(point: position)
             }
         }
 

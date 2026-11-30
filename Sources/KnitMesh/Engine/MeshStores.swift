@@ -189,6 +189,10 @@ public struct MeshConfiguration: Sendable {
     /// `cad69c77b`): a new generation, a sweep, a send, each naming ids and generations, never a key or a tag. Dated, these
     /// say when the user blocked someone, so the app sets it in a debug build alone, and knit-peer, a test bench, always.
     public var logsPresenceKeyTrail: Bool
+    /// What a quote rebuilt from its original says for a shared location in its words (`QuoteLabels.location`, ADR
+    /// 2026-11.6rgb), in the reader's language. The app passes its composer's own; knit-peer and the tests keep Android's
+    /// English one, ``GeoUri/label``, as Android's rigs do (`QuoteLabels.ENGLISH`).
+    public var positionLabel: String
     /// The label a quote rebuilt from its original carries for what the original carried with no words: a GIF, a file or
     /// a voice note, in the reader's language (`QuoteLabels`, knit-next ADR 2026-10.gpa3). The app passes its composer's
     /// own; without one, as in knit-peer and the tests, such a quote carries no words, and a photo reads as one.
@@ -225,6 +229,7 @@ public struct MeshConfiguration: Sendable {
         linkPreviews: Bool = false,
         sendsOwnPresenceKeys: Bool = false,
         logsPresenceKeyTrail: Bool = false,
+        positionLabel: String = GeoUri.label,
         quoteLabel: @escaping @Sendable (MessageAttachment) -> String? = { _ in nil }
     ) {
         self.router = router
@@ -240,6 +245,7 @@ public struct MeshConfiguration: Sendable {
         self.linkPreviews = linkPreviews
         self.sendsOwnPresenceKeys = sendsOwnPresenceKeys
         self.logsPresenceKeyTrail = logsPresenceKeyTrail
+        self.positionLabel = positionLabel
         self.quoteLabel = quoteLabel
     }
 }

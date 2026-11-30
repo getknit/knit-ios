@@ -80,7 +80,9 @@ internal struct MentionLights {
             return row.spans
         }
         let kept = vouch.kept(message.mentions, sender: message.senderId.string, me: me, roster: members, inWindow: inWindow)
-        let spans = MentionText.spans(in: message.body, mentions: kept)
+        // Measured on the words the bubble shows, without a location's token (ADR 2026-11.6rgb).
+        let shown = ChatMessage.shown(message.body, position: GeoUri.find(message.body))
+        let spans = MentionText.spans(in: shown, mentions: kept)
         rows[id] = Row(message, inWindow: inWindow, spans: spans)
         return spans
     }

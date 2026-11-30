@@ -20,15 +20,16 @@
                 random: SystemRandomNumberGenerator(),
                 // Every build queries a blob's holders before it asks, as Android's does since its `BLOB_QUERY` shipped
                 // on in release (knit-next `713b29d6`, ADR 2026-10.m9uq's amendment); the ratchet too, unless a debug `-ratchet off`.
-                // A quote rebuilt from its original names a GIF, a file or a voice note as the composer does
-                // (knit-next ADR 2026-10.gpa3).
+                // A quote rebuilt from its original names a shared location, a GIF, a file or a voice note as the
+                // composer does (knit-next ADR 2026-10.gpa3, ADR 2026-11.6rgb).
                 // Our presence keys go to our contacts in every build, their dated trail logged in debug alone (ADR 2026-11.prsp).
                 configuration: MeshConfiguration(
                     queriesBlobHolders: true,
                     ratchet: ratchet,
                     linkPreviews: linkPreviews,
                     sendsOwnPresenceKeys: true,
-                    logsPresenceKeyTrail: logsPresenceKeyTrail
+                    logsPresenceKeyTrail: logsPresenceKeyTrail,
+                    positionLabel: Copy.Attachments.locationPreview
                 ) { attachment in
                     AttachmentKind.quoteLabel(of: attachment)
                 },

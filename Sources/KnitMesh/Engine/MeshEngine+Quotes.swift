@@ -91,6 +91,7 @@ extension MeshEngine {
 
     /// What `reply`'s quote becomes against `original`, with the reader's labels.
     private func settlement(of reply: MessageRecord, against original: MessageRecord) -> QuoteSettlement {
-        MessageReply.settlement(of: reply, against: original, attachmentLabel: configuration.quoteLabel)
+        MessageReply.settlement(
+            of: reply, against: original, positionLabel: configuration.positionLabel, attachmentLabel: configuration.quoteLabel)
     }
 }

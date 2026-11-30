@@ -88,7 +88,9 @@
                 return .object(line)
             }
             card.inRoom = ExactKey(conv) == ExactKey(Conversations.nearby)
-            let matches = LinkText.links(in: message.body).contains { LinkPreviewPolicy.sameURL($0.url, card.url) }
+            // On the words the bubble shows, as the thread matches a card (ADR 2026-11.6rgb).
+            let shown = GeoUri.find(message.body) == nil ? message.body : GeoUri.strip(message.body)
+            let matches = LinkText.links(in: shown).contains { LinkPreviewPolicy.sameURL($0.url, card.url) }
             let hidden = await screening.hides(card: card, isMine: message.senderId == session.identity.nodeId)
             line["card"] = .object([
                 "opens": true, "drawn": .bool(matches), "hidden": .bool(hidden), "url": .string(card.url),

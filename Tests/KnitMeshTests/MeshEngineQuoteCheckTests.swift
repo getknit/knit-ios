@@ -13,8 +13,10 @@ import Testing
     private let carol = TestPeer(seed: 3)
     private let start = EngineFixture.start
 
-    private func fixture(stores: MeshStores = .inMemory(), started: Bool = true) throws -> EngineFixture {
-        let configuration = MeshConfiguration { _ in "📎 file" }
+    private func fixture(
+        stores: MeshStores = .inMemory(), started: Bool = true, positionLabel: String = GeoUri.label
+    ) throws -> EngineFixture {
+        let configuration = MeshConfiguration(positionLabel: positionLabel) { _ in "📎 file" }
         let fixture = EngineFixture(alice, stores: stores, configuration: configuration, started: started)
         fixture.link(bob, carol)
         try fixture.pin(bob)
@@ -156,6 +158,18 @@ import Testing
         fixture.deliver(try carol.directMessage("", to: alice, id: frameIdOf("q1"), sentAt: start + 1, content: reply), from: carol)
         let stored = try stored("q1", in: fixture)
         #expect(stored.replyCheck == .verified && stored.replyTo?.snippet == "📎 file" && stored.replyTo?.hasAttachment == true)
+    }
+
+    /// A quote rebuilt from an original that shared a location names it by the reader's label, before the cut, whatever
+    /// the replier claimed (ADR 2026-11.6rgb): the token's coordinates and its query never reach the quote. Without the
+    /// app's label, as in knit-peer, it is Android's English one.
+    @Test(arguments: [("📍 Ort", "📍 Ort"), (GeoUri.label, "📍 Location")])
+    func aRebuiltQuoteNamesALocationByTheReadersLabel(label: String, shown: String) throws {
+        let fixture = try fixture(positionLabel: label)
+        try carolPosts("o1", "here\ngeo:37.421998,-122.084000;u=12?q=words", in: fixture)
+        try bobReplies("q1", quoting: "o1", by: carol, claiming: "geo:1,2?q=other", in: fixture)
+        let reply = try stored("q1", in: fixture)
+        #expect(reply.replyCheck == .verified && reply.replyTo?.snippet == "here \(shown)")
     }
 
     /// Without the app's labels, as in knit-peer, a quote rebuilt from a wordless original carries no words.

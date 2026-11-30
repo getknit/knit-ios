@@ -91,9 +91,10 @@ public struct ChatQuote: Sendable, Equatable {
     }
 
     /// The words under the name: the snippet on one line, or the photo's label for a photo quoted without words, which
-    /// the replier leaves to the receiver (`chat_reply_photo`).
+    /// the replier leaves to the receiver (`chat_reply_photo`). A location the snippet carries as a token is named, as
+    /// every other line names one (ADR 2026-11.6rgb).
     private static func line(of reply: MessageReply) -> String? {
-        let snippet = TextLimits.normalizeSingleLine(reply.snippet)
+        let snippet = TextLimits.normalizeSingleLine(GeoUri.describe(reply.snippet, label: Copy.Attachments.locationPreview))
         if !snippet.isEmpty {
             return snippet
         }

@@ -1,4 +1,4 @@
-import KnitWire
+public import KnitWire
 
 /// How far a received quote was checked against the original it names (`MessageEntity.replyCheck`, knit-next ADR
 /// 2026-10.gpa3): not yet, because the original is not held; held and matching; or held and not what the quote claims.
@@ -72,17 +72,25 @@ extension MessageReply {
     }
 
     /// The quote `reply` shows once `original` is judged (`settleQuote`, `QuoteCheck.kt:128-155`). A verified quote is
-    /// rebuilt from the original by the composer's own rule (``quoting(_:authorName:hidesWords:attachmentLabel:)``, with
-    /// nothing hidden), so the composer and the receiver cannot drift, and `attachmentLabel` names a GIF, a file or a voice
-    /// note in the reader's language. It carries the original's own verdict on its words, so a reply to a reply hidden only
-    /// for its quote is not hidden too. A mismatch keeps nothing of the claim.
+    /// rebuilt from the original by the composer's own rule
+    /// (``quoting(_:authorName:hidesWords:attachmentLabel:positionLabel:)``, with nothing hidden), so the composer and the
+    /// receiver cannot drift: `positionLabel` names a shared location and `attachmentLabel` a GIF, a file or a voice note,
+    /// in the reader's language. It carries the original's own verdict on its words, so a reply to a reply hidden only for
+    /// its quote is not hidden too. A mismatch keeps nothing of the claim.
     public static func settlement(
-        of reply: MessageRecord, against original: MessageRecord, attachmentLabel: (MessageAttachment) -> String?
+        of reply: MessageRecord, against original: MessageRecord, positionLabel: String = GeoUri.label,
+        attachmentLabel: (MessageAttachment) -> String?
     ) -> QuoteSettlement {
         guard verdict(of: reply, against: original) == .verified else {
             return .mismatch
         }
-        let rebuilt = quoting(original, authorName: "", hidesWords: false, attachmentLabel: original.attachment.flatMap(attachmentLabel))
+        let rebuilt = quoting(
+            original,
+            authorName: "",
+            hidesWords: false,
+            attachmentLabel: original.attachment.flatMap(attachmentLabel),
+            positionLabel: positionLabel
+        )
         return QuoteSettlement(
             check: .verified, snippet: rebuilt.snippet, hasAttachment: rebuilt.hasAttachment, moderation: original.moderation.ofQuote)
     }

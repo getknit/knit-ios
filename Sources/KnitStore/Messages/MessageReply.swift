@@ -1,4 +1,4 @@
-import KnitWire
+public import KnitWire
 
 /// The message a reply quotes, as the reply carries it (`ReplyRef` in knit-next's `Wire.kt`, kept in
 /// `MessageEntity.replyTo*`): a snapshot the replier took, which a thread draws without looking the original up. Only a
@@ -35,21 +35,26 @@ extension MessageReply {
     /// shows two lines of them.
     public static let snippetLimit = 120
 
-    /// The quote a reply to `parent` carries (`ChatScreen.kt:1352-1388` and `buildReplySnippet`): the author by
-    /// `authorName`, and the words flattened to one line and cut at ``snippetLimit``. Words the replier could not see
-    /// (`hidesWords`) are left out, so a quote never shows what a tap on the original would have had to reveal. With no
-    /// words, `attachmentLabel` stands in, which names a GIF, a file or a voice note in the replier's language, since the
-    /// wire says only whether there was an attachment; a still photo takes none, and the receiver writes its own.
+    /// The quote a reply to `parent` carries (`ChatScreen.kt:1352-1388` and `quoteSnippet`, `QuoteCheck.kt:73-93`): the
+    /// author by `authorName`, and the words flattened to one line and cut at ``snippetLimit``. A shared location in them
+    /// reads as `positionLabel` before the cut (``GeoUri/describe(_:label:)``, ADR 2026-11.6rgb), so the cut never leaves
+    /// half a token. Words the replier could not see (`hidesWords`) are left out, so a quote never shows what a tap on the
+    /// original would have had to reveal. With no words, `attachmentLabel` stands in, which names a GIF, a file or a voice
+    /// note in the replier's language, since the wire says only whether there was an attachment; a still photo takes none,
+    /// and the receiver writes its own.
     ///
     /// Kotlin's `take` can split a surrogate pair at the cut; ``TextLimits/truncated(_:toUTF16:)`` stops before one.
-    public static func quoting(_ parent: MessageRecord, authorName: String, hidesWords: Bool, attachmentLabel: String?) -> Self {
+    public static func quoting(
+        _ parent: MessageRecord, authorName: String, hidesWords: Bool, attachmentLabel: String?, positionLabel: String = GeoUri.label
+    ) -> Self {
+        let words = GeoUri.describe(parent.body, label: positionLabel)
         let snippet: String
         if hidesWords {
             snippet = ""
-        } else if TextLimits.isBlank(parent.body), let attachmentLabel {
+        } else if TextLimits.isBlank(words), let attachmentLabel {
             snippet = TextLimits.truncated(attachmentLabel, toUTF16: snippetLimit)
         } else {
-            snippet = TextLimits.truncated(TextLimits.normalizeSingleLine(parent.body), toUTF16: snippetLimit)
+            snippet = TextLimits.truncated(TextLimits.normalizeSingleLine(words), toUTF16: snippetLimit)
         }
         return MessageReply(
             messageId: parent.id,

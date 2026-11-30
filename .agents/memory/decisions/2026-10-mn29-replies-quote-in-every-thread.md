@@ -76,8 +76,10 @@ wire changes, and Android needs no change.
 - **What may differ from Android:**
   - a reply hidden because of its quote;
   - a quote under our label where Android shows the replier's name;
-  - a snippet one unit shorter where Kotlin's cut splits an emoji;
-  - a shared `geo:` position quoted as its words, since this build draws no map, where Android writes "📍 Location".
+  - a snippet one unit shorter where Kotlin's cut splits an emoji.
+
+  A shared `geo:` position was quoted as its words until ADR 2026-11.6rgb's P2 (2026-11-29). A quote now names it
+  "📍 Location" before the cut, as Android's `quoteSnippet` does, in the composer and in the engine's rebuilt quote.
 - **Not built:**
   - search of quotes, which Android doesn't search either;
   - a quote in a notification's inline reply, which Android doesn't write either;

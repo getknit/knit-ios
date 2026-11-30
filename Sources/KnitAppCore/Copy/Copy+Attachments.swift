@@ -57,6 +57,17 @@ extension Copy {
             )
         }
 
+        /// What stands for a shared location in a line: a list's preview, a notification, and a reply's quote, which name
+        /// it rather than print its coordinates (`chat_list_preview_location`, ADR 2026-11.6rgb).
+        public static var locationPreview: String {
+            NSLocalizedString(
+                "attachments.preview.location",
+                bundle: .main,
+                value: "📍 Location",
+                comment: "Chat list, notifications and reply quotes: in place of a location someone shared in a message"
+            )
+        }
+
         /// A photo in a thread, for VoiceOver.
         public static var photo: String {
             NSLocalizedString(
