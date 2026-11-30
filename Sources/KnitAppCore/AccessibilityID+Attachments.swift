@@ -21,6 +21,22 @@ extension AccessibilityID {
     public static let chatLocationCard = "chat_location_card"
     /// The card's button that copies its coordinates (`chat_location_copy`).
     public static let chatLocationCopy = "chat_location_copy"
+    /// The thread's ⋯ menu, in a build that sends locations. Android's overflow has no tag.
+    public static let chatMore = "chat_more"
+    /// The menu's Send Your Location (`chat_attach_location`, ADR 2026-11.6rgb, P3).
+    public static let chatSendLocation = "chat_attach_location"
+    /// The disclosure Send Your Location opens with, the first time.
+    public static let chatLocationConsent = "chat_location_consent"
+    /// The disclosure's Continue (`chat_location_consent_accept`).
+    public static let chatLocationConsentAccept = "chat_location_consent_accept"
+    /// The disclosure's Not Now. Android has no tag here.
+    public static let chatLocationConsentDecline = "chat_location_consent_decline"
+    /// The location the composer holds for Send (`chat_location_staged`).
+    public static let chatLocationStaged = "chat_location_staged"
+    /// The composer's cross on the location it holds (`chat_location_clear`).
+    public static let chatRemoveLocation = "chat_location_clear"
+    /// The staged location's Try Again, Refresh or Open Settings (`chat_location_action`).
+    public static let chatLocationAction = "chat_location_action"
     /// The card the composer holds for Send (`chat_link_staged`).
     public static let chatLinkStaged = "chat_link_staged"
     /// The composer's cross on the card it holds. Android has no tag here.

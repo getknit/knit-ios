@@ -35,6 +35,39 @@
             set { defaults.set(newValue, forKey: Self.linkPreviewsKey) }
         }
 
+        /// Whether Send Your Location's disclosure was accepted, in a debug build alone while sending a location is (ADR
+        /// 2026-11.6rgb, P3): a release build reads and keeps none.
+        var locationConsented: Bool {
+            get {
+                #if DEBUG
+                    defaults.bool(forKey: Self.locationConsentKey)
+                #else
+                    false
+                #endif
+            }
+            set {
+                #if DEBUG
+                    defaults.set(newValue, forKey: Self.locationConsentKey)
+                #endif
+            }
+        }
+
+        /// Whether Nearby's disclosure was accepted, as ``locationConsented`` is kept.
+        var locationRoomConsented: Bool {
+            get {
+                #if DEBUG
+                    defaults.bool(forKey: Self.locationRoomConsentKey)
+                #else
+                    false
+                #endif
+            }
+            set {
+                #if DEBUG
+                    defaults.set(newValue, forKey: Self.locationRoomConsentKey)
+                #endif
+            }
+        }
+
         /// Internet relays' list as the bytes kept, in a debug build alone (ADR 2026-11.adrq, P6): a release build reads and
         /// keeps none. Bytes that do not read as a list are left as they are (``StoredRelayBook/unreadable``), never written
         /// over.
@@ -56,6 +89,10 @@
         #if DEBUG
             // `scripts/check.sh release` fails when a release build holds this key: it would mean the relay list ships.
             private static let relayBookKey = "debug.spool.relays"
+            // `scripts/check.sh release` fails when a release build holds this key: it would mean sending a location ships.
+            private static let locationConsentKey = "debug.location.consented"
+            // The same marker finds this key, which begins with it.
+            private static let locationRoomConsentKey = "debug.location.consented.room"
         #endif
     }
 #endif

@@ -353,12 +353,17 @@ check_release_app() {
 	# socket factory logs as it is made (URLSessionSpoolSocketFactory, ADR 2026-11.adrq), since a store build has no spool
 	# plane until it is approved, with the relay settings' own: the line their composition logs (AppEnvironment.startRelays),
 	# the line a relay invite logs as it opens (Launch.open(url:)), the defaults key of the relay list (DefaultsPreferences)
-	# and the Keychain service of relay addresses (KeychainRelayStore). Any one here means a debug path ships.
+	# and the Keychain service of relay addresses (KeychainRelayStore), and the line location sharing logs as it is made
+	# (AppEnvironment.locationSharing), the defaults key of its disclosure (DefaultsPreferences), and CoreLocation's grant
+	# request and service session (DeviceLocation), since a store build sends no location until it is approved (ADR
+	# 2026-11.6rgb). Any one here means a debug path ships.
 	for marker in app.getknit.knit.bridge "running the demo on seeded stores in memory" debug.launch.ratchet \
 		"link previews are on in this debug build" debug.launch.blind \
 		"the blinded advert writer is on in this debug build" "ble will skip the next unpublish" \
 		"spool sockets are on in this debug build" "internet relays are on in this debug build" \
-		"a relay invite opened in this debug build" debug.spool.relays app.getknit.knit.spool-relay; do
+		"a relay invite opened in this debug build" debug.spool.relays app.getknit.knit.spool-relay \
+		"location sharing is on in this debug build" debug.location.consented requestWhenInUseAuthorization \
+		CLServiceSession; do
 		if grep -q -a -F "$marker" "$app/Knit"; then
 			echo "$app/Knit holds debug-only code: it contains \"$marker\"" >&2
 			return 1
@@ -375,6 +380,8 @@ app = pathlib.Path(sys.argv[1])
 info = plistlib.load(open(app / "Info.plist", "rb"))
 if info.get("ITSAppUsesNonExemptEncryption") is not False:
 	sys.exit(f"{app}/Info.plist lacks ITSAppUsesNonExemptEncryption = NO: Knit's encryption is iOS's CryptoKit (ADR 2026-10.nwt2)")
+if "NSLocationWhenInUseUsageDescription" in info:
+	sys.exit(f"{app}/Info.plist asks for the location: sending one is a debug build's alone until it is approved (ADR 2026-11.6rgb)")
 if not info.get("NSMicrophoneUsageDescription"):
 	sys.exit(f"{app}/Info.plist lacks NSMicrophoneUsageDescription: iOS ends Knit when a voice note asks for the microphone (ADR 2026-11.9847)")
 if info.get("UIDeviceFamily") != [1]:

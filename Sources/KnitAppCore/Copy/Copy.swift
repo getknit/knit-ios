@@ -99,6 +99,17 @@ extension Copy {
             )
         }
 
+        /// `NSLocationWhenInUseUsageDescription`: why Knit asks for the location. Only a debug build carries the key while
+        /// sending a location is a debug build's alone (ADR 2026-11.6rgb, P3), so `App/project.yml` holds the copy.
+        public static var locationUsage: String {
+            NSLocalizedString(
+                "system.location-usage",
+                bundle: .main,
+                value: "Knit reads your location only when you choose to send it in a chat, and never in the background.",
+                comment: "The system's location permission prompt"
+            )
+        }
+
         /// `NSPhotoLibraryAddUsageDescription`: why Knit asks to add to Photos.
         public static var photoLibraryAddUsage: String {
             NSLocalizedString(

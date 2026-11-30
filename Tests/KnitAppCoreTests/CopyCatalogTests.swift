@@ -165,10 +165,10 @@ import Testing
             Copy.Diagnostics.link(version: 3, capabilities: "9"),
             Copy.Diagnostics.clockAhead(seconds: 5),
             Copy.Diagnostics.clockBehind(seconds: 5),
-        ] + Self.groupStrings + Self.newMessageStrings + Self.verifyStrings + Self.photoStrings + Self.blockStrings + Self.deleteStrings
-            + Self.moderationStrings + Self.reactionStrings + Self.reportStrings + Self.termsStrings + Self.infoStrings + Self.voiceStrings
-            + Self.supportStrings + Self.replyStrings + Self.typingStrings + Self.mentionStrings + Self.unreadStrings + Self.addedYouStrings
-            + Self.shareStrings + Self.sampleStrings + Self.addContactStrings + Self.crashReportStrings + Self.linkStrings
+        ] + groupStrings + newMessageStrings + verifyStrings + photoStrings + blockStrings + deleteStrings + moderationStrings
+            + reactionStrings + reportStrings + termsStrings + infoStrings + voiceStrings + supportStrings + replyStrings + typingStrings
+            + mentionStrings + unreadStrings + addedYouStrings + shareStrings + sampleStrings + addContactStrings + crashReportStrings
+            + linkStrings + locationStrings
     }
 
     private static var photoStrings: [String] {

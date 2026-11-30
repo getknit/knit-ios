@@ -68,9 +68,48 @@ the thread's toolbar, as it sits in Android's overflow.
     (`MeshConfiguration.positionLabel`, which knit-peer leaves at Android's English label). The receiver's quote line
     names one too.
   - **MapKit and CoreLocation** stay in `Sources/Knit/Location/`, which `seam_location` enforces.
-- **P3, the send half** (a debug build), follows the same plan and is recorded here as it lands. No position,
-  `CLLocation` or body reaches a log line, an error or a crash text, and device trials run on a simulated point, never a
-  real fix.
+- **P3, the send half** (a debug build, 2026-11-30), ports Android's composer (`ChatViewModel.kt:2467-2686`). No
+  position, `CLLocation` or body reaches a log line, an error or a crash text. A device trial of it launches Knit with
+  `-demoLocation` and runs on that fixed point, never a real fix.
+  - **The entry point.** A ⋯ menu in the thread's toolbar holds Send Your Location while the composer shows and holds
+    no location. The first use on an install opens a disclosure: what goes out, when Knit reads it, and who sees it.
+    In a DM or a group that is the chat's members, end-to-end encrypted. In Nearby it is everyone in Bluetooth range,
+    unencrypted. Phones keep a room post and carry it for 6 hours, a LoRa board carries it farther, and its signature
+    ties it to the sender. Continue sets `AppPreferences.locationConsented` and goes on to the grant. Not now sets
+    nothing. Nearby's yes is its own, `locationRoomConsented`, and covers DMs and groups. A yes given in a DM or a group
+    never stands for Nearby, which reaches further (security-reviewer, 2026-11-30). Android keeps one answer for both.
+  - **The rules** (`LocationFixPolicy`, `LocationFix`) are Android's: good enough at 8 m, a 60 s window, a cached
+    reading only if it is 0 to 120 s old, and between two readings, one newer by more than 10 s wins. A reading's
+    radius rounds up and saturates as `GeoPoint`'s does. Neither type prints a coordinate.
+  - **The composer** (`LocationComposer`, one per `ChatModel`) checks Location Services first, since with them off iOS
+    reads Knit's grant as refused. Then it asks for the grant once, seeds from a fresh cached reading, and listens
+    until a reading is good enough or the window closes. A refusal stages nothing and offers Settings.
+    - Leaving the thread or Knit freezes a window under way, and coming back opens a fresh one. A tile waiting on
+      Location Services looks again on the way back from Settings, which Android misses.
+    - It is the only reader of `LocationSource.readings()`, and it notes state names alone, never a position.
+    - A staged location belongs to its thread, so it never follows the user into another chat.
+  - **Sending.** Send before a first reading sends nothing and says so, and the draft stays. Otherwise `AppSession.send`
+    takes the position, and `GeoUri.body` lays the words out first and the token on a line of its own. The words are cut
+    so the token fits under 2,000 units. A location alone is the token.
+  - **The source** (`DeviceLocation`) asks with `requestWhenInUseAuthorization`. It reads under a `CLServiceSession`
+    that lasts only while the composer listens, through `CLLocationUpdate.liveUpdates()`. Reduced accuracy is
+    Android's coarse grant. There is no `CLBackgroundActivitySession`, Always key or background mode. It logs only
+    CoreLocation's error codes. `CrashRedactor` takes a `geo:` token, a coordinate pair or a labelled coordinate out of
+    a crash text.
+  - **The release gate** follows link previews (ADR 2026-11.hcvg), not the plan's `#if DEBUG` in `KnitAppCore`, which
+    ADR 2026-10.8cy5 keeps free of build conditions. The session takes a `LocationSharing` bundle that only a debug
+    build hands it (`AppEnvironment.locationSharing`). `DeviceLocation` and `DemoLocation` compile into a debug build
+    alone, and so does the disclosure's defaults key. `NSLocationWhenInUseUsageDescription` sits in `App/project.yml`'s
+    Debug configuration, in `Copy.System.locationUsage`'s words. `check.sh release` fails a build that holds the key,
+    the composition's log line, the defaults key, `requestWhenInUseAuthorization` or `CLServiceSession`. On 2026-11-30
+    all four strings were in the Debug build's `Knit.debug.dylib`, and the key in its Info.plist, and none was in the
+    Release `Knit`. The sample
+    chats get no location. `App/PrivacyInfo.xcprivacy` is unchanged: a location goes phone to phone and is never
+    collected (ADR 2026-10.8cy5). That needs another look if a relay or bridge the project runs ever carries room posts.
+  - **`-demoLocation`** reads Android's public demo point, good to 5 m, in place of the phone's, for the UI tests and
+    a device trial. No test sends the lab's position. A demo offers Send Your Location only under it, so the demo's
+    scenes and the store's screenshots show no ⋯ menu the store build lacks. A debug build's live launch always
+    offers it.
 - **The alternatives:**
   - **A wire field or an attachment.** Android chose text so an older build shows a line and LoRa carries the position
     in the frame. A field here would break the wire for both.
@@ -102,7 +141,13 @@ the thread's toolbar, as it sits in Android's overflow.
   - `MeshEngineLocationTests`: the same crafted shapes reach the room, a DM and a group as sent, without a trap, and a
     quote the engine rebuilds from one names it and holds none of the token.
   - `KnitUITests+Location` walks the `location` demo scene: two cards, a lit mention, no token or query link on screen,
-    and the audit.
+    and the audit. Under `-demoLocation` it walks the send too: the menu, Nearby's disclosure (audited), the staged
+    location (audited) and the card the send draws.
+  - For P3, `LocationFixPolicyTests` ports `LocationFixPolicyTest.kt`. `LocationComposerTests` and
+    `ChatLocationSendingTests` port Android's composer cases against a fake source, and add the iPhone's: Location
+    Services before the grant, the return from Settings, a location bound to its thread, and no coordinate in what the
+    composer notes. `GeoUriBodyTests`, `LocationLinesStagedTests`, `CopyTests` (the Debug key) and
+    `CrashRedactorTests` (a place) cover the rest.
   - The device trial (2026-11-30, the lab iPhone on a debug build of P2 and a Pixel 7, on Android's demo points, never a
     fix): a Pixel's location drew as a card in a DM, a group and Nearby, and the chat list and a notification named it.
     Quotes verified both ways, and a tap opened Maps on "Shared Location" at the sent point. Thirteen crafted and

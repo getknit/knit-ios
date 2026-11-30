@@ -71,6 +71,9 @@ public final class AppSession {
     @ObservationIgnored public let linkPreviews: LinkPreviews?
     /// The link-preview cards opened so far, which a thread draws; `nil` in a build without link previews.
     public let linkCards: LinkCards?
+    /// What reads this phone's position for Send Your Location, or `nil` in a build that sends none: a release build until
+    /// the maintainer approves it (``LocationSharing``, ADR 2026-11.6rgb, P3).
+    @ObservationIgnored public let location: LocationSharing?
     /// The wall clock a stranger's name clash fades by (``LabelFade``, knit-next ADR 2026-10.k8ge), or `nil` for a session
     /// whose clashes never fade, as one built without a `LabelFade` keeps the old forever-universe there. The app always
     /// passes one.
@@ -78,7 +81,7 @@ public final class AppSession {
 
     @ObservationIgnored let mesh: any MeshService
     @ObservationIgnored let notifier: (any Notifier)?
-    @ObservationIgnored private let preferences: any AppPreferences
+    @ObservationIgnored let preferences: any AppPreferences
     /// The thread on screen, if any; internal only for `AppSession+Reading`.
     @ObservationIgnored var visible: String?
     /// What Knit's icon shows, or `nil` before the session first set it; internal only for `AppSession+Reading`.
@@ -88,8 +91,9 @@ public final class AppSession {
 
     /// A session over `mesh` and the stores it writes, posting notifications through `notifier`, screening words with
     /// `textScreening` and names with `names`, reading photos' sizes with `photoDimensions`, recording, playing and
-    /// reading voice notes with `voiceNotes`, drawing link previews' cards with `linkPreviews`, keeping the content
-    /// filter's toggle in `preferences`, and letting a stranger's name clash fade by the wall clock `now`.
+    /// reading voice notes with `voiceNotes`, drawing link previews' cards with `linkPreviews`, reading the position Send
+    /// Your Location sends with `location`, keeping the content filter's toggle in `preferences`, and letting a stranger's
+    /// name clash fade by the wall clock `now`.
     @preconcurrency
     public init(
         identity: OwnIdentity, stores: MeshStores, mesh: any MeshService,
@@ -99,6 +103,7 @@ public final class AppSession {
         photoDimensions: (@Sendable ([UInt8]) -> PhotoDimensions?)? = nil,
         voiceNotes: VoiceNotes? = nil,
         linkPreviews: LinkPreviews? = nil,
+        location: LocationSharing? = nil,
         preferences: any AppPreferences = MemoryPreferences(),
         now: (@Sendable () -> Int64)? = nil
     ) {
@@ -111,6 +116,7 @@ public final class AppSession {
         self.photoDimensions = photoDimensions
         self.voiceNotes = voiceNotes
         self.linkPreviews = linkPreviews
+        self.location = location
         let blobs = stores.blobs
         linkCards = linkPreviews.map { _ in LinkCards { blobs.bytes(of: $0) } }
         self.preferences = preferences

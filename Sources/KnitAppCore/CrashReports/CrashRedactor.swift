@@ -30,6 +30,12 @@ public enum CrashRedactor {
             rule(pattern) { _, _ in placeholder }
         }
         let all = [
+            // A shared location's token, its query among it, and a bare pair of coordinates as a card or CLLocation
+            // prints them (ADR 2026-11.6rgb): a crash text never names a place.
+            fixed(#"(?<![A-Za-z0-9])(?i:geo):\S*"#, "[place]"),
+            fixed(#"[+-]?\b\d{1,3}\.\d{4,}\s*,\s*[+-]?\d{1,3}\.\d{4,}\b"#, "[place]"),
+            // A coordinate by its label, as Swift prints `CLLocationCoordinate2D`, at any number of decimals.
+            fixed(#"\b(?i:lat|latitude|lon|lng|long|longitude)\s*[:=]\s*[+-]?\d+(?:\.\d+)?"#, "[place]"),
             fixed(#"\bfile://\S*"#, "file://[uri]"),
             // A web address keeps its scheme and host and loses the rest, a token in a query among it.
             rule(#"\b((?i:wss?|https?))://([A-Za-z0-9.\-:\[\]]+)(\S*)"#) { text, match in

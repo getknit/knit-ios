@@ -41,6 +41,11 @@ public struct LaunchOptions: Sendable, Equatable {
     /// Whether the composer's mic records the clip a debug build bundles, with the microphone allowed, in the demo and in
     /// a debug build's live launch: the Simulator has no microphone a UI test can speak into (``DemoVoiceCapture``).
     public var demoVoice = false
+    /// Whether Send Your Location reads a fixed point, Android's public demo point, in place of the phone's, in a debug
+    /// build's demo and live launch (ADR 2026-11.6rgb, P3): the lab's position must never be the one a test sends. A demo
+    /// offers Send Your Location only with it, so its scenes and the store's screenshots show no menu the store build
+    /// lacks.
+    public var demoLocation = false
     /// Whether the demo's Settings shows Internet relays (ADR 2026-11.adrq, P6), kept in memory over ``DemoRelays``, which opens
     /// no socket, so the UI tests walk the switch, consent and invites. Off, the demo shows no relays, as its screenshots must.
     public var demoRelays = false
@@ -83,6 +88,7 @@ public struct LaunchOptions: Sendable, Equatable {
         demoSensitive = arguments.contains("-demoSensitive")
         demoCrash = arguments.contains("-demoCrash")
         demoVoice = arguments.contains("-demoVoice")
+        demoLocation = arguments.contains("-demoLocation")
         demoRelays = arguments.contains("-demoRelays")
         demoShare = arguments.firstIndex(of: "-demoShare").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
         ratchetChoice = Choice(after: "-ratchet", in: arguments)

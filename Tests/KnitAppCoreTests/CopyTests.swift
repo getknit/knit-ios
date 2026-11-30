@@ -98,6 +98,23 @@ import Testing
         #expect(plist["NSMicrophoneUsageDescription"] as? String == Copy.System.microphoneUsage)
     }
 
+    /// Sending a location is a debug build's alone (ADR 2026-11.6rgb, P3): only the Debug configuration carries the key, in
+    /// the catalog's words, and the store's Info.plist none.
+    @Test func onlyADebugBuildAsksForTheLocationInTheCatalogsWords() throws {
+        let data = try Data(contentsOf: Self.root.appendingPathComponent("App/Info.plist"))
+        let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        #expect(plist["NSLocationWhenInUseUsageDescription"] == nil)
+        #expect(plist["NSLocationAlwaysAndWhenInUseUsageDescription"] == nil, "Knit never reads the location in the background")
+        let project = try Self.text("App/project.yml").components(separatedBy: "\n")
+        let key = "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: >-"
+        let at = try #require(project.firstIndex { $0.trimmingCharacters(in: .whitespaces) == key })
+        let indent = project[at].prefix { $0 == " " }.count
+        let folded = project[(at + 1)...].prefix { line in line.prefix { $0 == " " }.count > indent && !line.isEmpty }
+        #expect(folded.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ") == Copy.System.locationUsage)
+        let above = project[..<at].last { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#") }
+        #expect(above?.contains("KNIT_APP_GROUP: group.app.getknit.knit.dev") == true, "the key sits in the Debug configuration")
+    }
+
     @Test func infoPlistAsksToAddToPhotosInTheCatalogsWords() throws {
         let data = try Data(contentsOf: Self.root.appendingPathComponent("App/Info.plist"))
         let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])

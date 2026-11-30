@@ -59,6 +59,8 @@
                 photoDimensions: { PhotoDecoder.dimensions($0) },
                 voiceNotes: voiceNotes(log: parts.log, demoClip: parts.demoVoice),
                 linkPreviews: linkPreviews,
+                // The sample chats send no location: they are App Review's walk of the store build, which has none.
+                location: parts.sendsLocation && !parts.isSample ? locationSharing(log: parts.log, demo: parts.demoLocation) : nil,
                 preferences: parts.preferences,
                 now: now
             )

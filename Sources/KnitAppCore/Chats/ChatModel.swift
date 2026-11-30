@@ -58,6 +58,9 @@ public final class ChatModel {
     /// The composer's link previews (ADR 2026-11.hcvg): a card fetched for the draft's link and held for Send, in a build
     /// that sends cards; `nil` in any other.
     @ObservationIgnored public private(set) var linkComposer: LinkComposer?
+    /// The composer's location (ADR 2026-11.6rgb, P3): a position staged for Send, in a build that sends one; `nil` in any
+    /// other. It is this thread's alone, so it never follows the user into another chat.
+    @ObservationIgnored public let location: LocationComposer?
 
     /// The thread `conversationId` over `session`, making picked photos ready with `codec` and checking them with `screening`,
     /// with `draft` seeded in the composer, which cues no typing, as a share drained in the background must not (ADR 2026-10.z7a8).
@@ -69,6 +72,7 @@ public final class ChatModel {
         self.codec = codec
         self.screening = screening
         voice = session.voiceNotes?.recorder()
+        location = session.locationComposer(in: conversationId)
         text = Composer.clamp(draft)
         linkComposer = makeLinkComposer()
         // A seeded draft, a link from the share sheet, is fetched for as a typed one is.
@@ -99,16 +103,18 @@ public final class ChatModel {
         Composer.remaining(text)
     }
 
-    /// Whether Send has anything to send, to anyone.
+    /// Whether Send has anything to send, to anyone. A location still being found counts: Send says to wait, and keeps the
+    /// draft (`chat_location_not_ready`).
     public var canSend: Bool {
         let thread = state
-        return (Composer.body(of: text) != nil || staged != nil || voice?.staged != nil) && !thread.nobodyElse && !thread.isBlocked
+        let holds = Composer.body(of: text) != nil || staged != nil || voice?.staged != nil || location?.staged != nil
+        return holds && !thread.nobodyElse && !thread.isBlocked
     }
 
-    /// Whether the composer's button adds a photo rather than sending: nothing is typed and no photo is held, so there
-    /// is nothing to send (`SendAction.Attach` in knit-next).
+    /// Whether the composer's button adds a photo rather than sending: nothing is typed and no photo, voice note or
+    /// location is held, so there is nothing to send (`SendAction.Attach` in knit-next).
     public var offersPhoto: Bool {
-        Composer.body(of: text) == nil && staged == nil && voice?.staged == nil
+        Composer.body(of: text) == nil && staged == nil && voice?.staged == nil && location?.staged == nil
     }
 
     /// The thread, rebuilt only when something changed. Who is linked and who is typing are laid over it each time, since
@@ -123,8 +129,8 @@ public final class ChatModel {
         return reading
     }
 
-    /// Sends the draft, the photo and the quote held, and clears each once the message is stored, unless it changed
-    /// meanwhile.
+    /// Sends the draft, the photo, the location and the quote held, and clears each once the message is stored, unless it
+    /// changed meanwhile. A location still being found sends nothing, and says so (`bodyWithLocation`).
     ///
     /// Words that look abusive are not posted in the room, whatever the content filter says, which governs only what we
     /// are shown (`MeshManager.sendChat`). A DM or a group sends them unread: the receiver's phone screens what arrives,
@@ -141,6 +147,11 @@ public final class ChatModel {
         let photo = staged
         let note = photo == nil ? voice?.staged : nil
         let reply = replying
+        let held = location?.staged
+        guard held == nil || held?.point != nil else {
+            location?.notReady = true
+            return false
+        }
         // The picks the words still hold, in the order they were picked, read from the words as typed
         // (`ChatScreen.kt:535-540`).
         let mentions = MessageMention.carried(pendingMentions, in: sending)
@@ -151,11 +162,18 @@ public final class ChatModel {
         // Nothing else held: the draft's link may bring its card, waited for a moment (ADR 2026-11.hcvg).
         let card = photo == nil && note == nil ? await linkComposer?.attachment(forSending: sending) : nil
         let attachment = photo?.photo ?? note.map { OutgoingPhoto(bytes: $0.bytes, mime: VoiceAudio.mime) } ?? card
-        guard await session.send(sending, photo: attachment, replyTo: reply?.reply, mentions: mentions, in: conversationId) != nil
+        guard
+            await session.send(
+                sending, photo: attachment, replyTo: reply?.reply, mentions: mentions, position: held?.point, in: conversationId
+            ) != nil
         else {
             return false
         }
         linkComposer?.sent()
+        // The position went with the message, and nothing listens any more.
+        if held != nil {
+            location?.clear()
+        }
         if text == sending {
             text = ""
             pendingMentions = []
@@ -213,37 +231,6 @@ public final class ChatModel {
         if let peer = NodeId(conversationId) {
             await session.unblock(peer)
         }
-    }
-
-    /// The thread came on screen. In the room, under `-demoScene trailer`, it then follows the director's composer
-    /// until it leaves the screen (ADR 2026-10.g3k9).
-    public func appear() async {
-        await session.show(conversationId)
-        if let director = session.director, state.isRoom {
-            await follow(director)
-        }
-    }
-
-    /// Raises `director`'s curtain and does in the composer what it does: the words it types, and Send.
-    func follow(_ director: DemoDirector) async {
-        director.curtain()
-        for await step in director.composer {
-            switch step {
-            case .draft(let words):
-                draft = words
-            case .send:
-                await send()
-            }
-        }
-    }
-
-    /// The thread left the screen.
-    public func disappear() {
-        session.hide(conversationId)
-        // A recording is kept for the composer's next visit, and a note playing here stops (`ChatViewModel.onCleared`).
-        voice?.leave()
-        session.voiceNotes?.playback.stop()
-        linkComposer?.leave()
     }
 
     private func build() -> (state: ChatState, audience: ReactionAudience) {

@@ -17,6 +17,40 @@ extension CopyCatalogTests {
             Copy.Location.pinName,
             Copy.Location.mapsFailedTitle,
             Copy.Location.mapsFailedBody,
+        ] + sendingStrings
+    }
+
+    /// Sending one (ADR 2026-11.6rgb, P3): the menu, the composer's location, its alerts and the disclosure.
+    private static var sendingStrings: [String] {
+        [
+            Copy.System.locationUsage,
+            Copy.Location.more,
+            Copy.Location.send,
+            Copy.Location.finding,
+            Copy.Location.approximate("2.0 km"),
+            Copy.Location.preciseHint,
+            Copy.Location.asOf("Accurate to 12 m", "14:05"),
+            Copy.Location.failed,
+            Copy.Location.tryAgain,
+            Copy.Location.refresh,
+            Copy.Location.servicesOff,
+            Copy.Location.scopeChat,
+            Copy.Location.scopeRoom,
+            Copy.Location.remove,
+            Copy.Location.staged("37.421998, -122.084000, Accurate to 12 m"),
+            Copy.Location.notReadyTitle,
+            Copy.Location.notReadyBody,
+            Copy.Location.refusedTitle,
+            Copy.Location.refusedBody,
+            Copy.LocationConsent.title,
+            Copy.LocationConsent.whatTitle,
+            Copy.LocationConsent.whatBody,
+            Copy.LocationConsent.whenTitle,
+            Copy.LocationConsent.whenBody,
+            Copy.LocationConsent.scopeChat,
+            Copy.LocationConsent.scopeRoom,
+            Copy.LocationConsent.accept,
+            Copy.LocationConsent.notNow,
         ]
     }
 

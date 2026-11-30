@@ -50,7 +50,7 @@ Linux. The Linux build is therefore the proof that the platform-free targets imp
   | PhotosUI, Photos, ImageIO, UniformTypeIdentifiers and CoreTransferable | `Knit`'s `Images/`, which picks, decodes, encodes and saves photos |
   | CoreML | `Knit`'s `Moderation/`, which runs the content filter's photo and text models (ADR 2026-10.rpmq, ADR 2026-10.e4kz) |
   | StoreKit | `Knit`'s `Platform/`, which reads the storefront for Support Knit (ADR 2026-10.zv5c) |
-  | MapKit, CoreLocation and CoreLocationUI | `Knit`'s `Location/`, which opens a shared location in Maps (ADR 2026-11.6rgb) |
+  | MapKit, CoreLocation and CoreLocationUI | `Knit`'s `Location/`, which opens a shared location in Maps and, in a debug build, reads this phone's position for Send Your Location (ADR 2026-11.6rgb) |
   | GRDB | `KnitStoreSQL` |
   | libwebp | `KnitWebP`, and `KnitWebPTests`, which reads back what it writes |
   | CDBus and the socket shim | `KnitBlueZ`, and `KnitBlueZTests`, which hosts a fake BlueZ |

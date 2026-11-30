@@ -56,6 +56,8 @@
                     notification: options.demoNotification ? DemoSeed.notification(in: stores, me: identity.nodeId) : nil
                 )
                 parts.shareInbox = options.demoShare.map(ShareContainer.demoInbox)
+                parts.sendsLocation = options.demoLocation
+                parts.demoLocation = options.demoLocation
                 return demoWithRelays(parts, relays: options.demoRelays)
             }
         #endif

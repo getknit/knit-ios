@@ -12,6 +12,12 @@ public protocol AppPreferences: AnyObject, Sendable {
     /// Whether the composer fetches a card for a link it holds: off until it is turned on (ADR 2026-11.hcvg). Only a
     /// build with link previews offers it.
     var linkPreviews: Bool { get set }
+    /// Whether the disclosure Send Your Location opens with in a DM or a group was read and accepted on this install
+    /// (`locationShareConsented`, ADR 2026-11.6rgb, P3). Only a build that sends locations reads or keeps it.
+    var locationConsented: Bool { get set }
+    /// Whether Nearby's disclosure, which says the room's wider reach, was read and accepted on this install. It covers
+    /// DMs and groups too; theirs does not cover Nearby. Android keeps one answer for both.
+    var locationRoomConsented: Bool { get set }
     /// Internet relays' list and switch as the bytes kept, `nil` until the list is first written (ADR 2026-11.adrq, P6):
     /// handles, flags and the consent nonce's copy, never an address. Only a debug build reads or keeps them.
     var relayBookData: Data? { get set }
@@ -30,6 +36,8 @@ public final class MemoryPreferences: AppPreferences {
     private let filters: Lock<Bool>
     private let terms: Lock<Int>
     private let previews: Lock<Bool>
+    private let location = Lock(false)
+    private let roomLocation = Lock(false)
     private let relays = Lock<Data?>(nil)
 
     /// Preferences starting from `hasOnboarded`, `filtersContent`, `acceptedTerms` and `linkPreviews`.
@@ -58,6 +66,16 @@ public final class MemoryPreferences: AppPreferences {
     public var linkPreviews: Bool {
         get { previews.withLock { $0 } }
         set { previews.withLock { $0 = newValue } }
+    }
+
+    public var locationConsented: Bool {
+        get { location.withLock { $0 } }
+        set { location.withLock { $0 = newValue } }
+    }
+
+    public var locationRoomConsented: Bool {
+        get { roomLocation.withLock { $0 } }
+        set { roomLocation.withLock { $0 = newValue } }
     }
 
     public var relayBookData: Data? {

@@ -209,6 +209,7 @@
                 // The device tests pick a demo photo too: the system's picker is out of their reach.
                 parts.demoPhoto = options.demoPhoto ? DemoPictures.picked(moving: options.demoPhotoMoves) : nil
                 parts.demoVoice = options.demoVoice ? DemoVoice.reply() : nil
+                parts.demoLocation = options.demoLocation
                 // The live environment alone dials relays (ADR 2026-11.adrq, P6), and reads their list here, after the identity.
                 return liveWithRelays(parts, ratchet: options.ratchet, preferences: defaults) { keys in try keyStore.write(keys.storedForm)
                 }
@@ -239,6 +240,12 @@
             var demoPhoto: Data?
             /// The clip the mic records, under `-demoVoice`; a release build has none.
             var demoVoice: [UInt8]?
+            /// Whether the session sends locations: a live launch does, and a demo only under `-demoLocation`, so the demo's
+            /// scenes and the store's screenshots show no ⋯ menu the store build lacks. A release build and the sample chats
+            /// send none, whatever this says.
+            var sendsLocation = true
+            /// Whether Send Your Location reads ``DemoLocation``'s fixed point, under `-demoLocation`, in place of the phone's.
+            var demoLocation = false
             /// What the demo posts as Knit goes to the background, under `-demoNotification`.
             var notification: LocalNotification?
             /// The share sheet's inbox: the App Group's in a live launch, or a folder of the demo's own under `-demoShare`.

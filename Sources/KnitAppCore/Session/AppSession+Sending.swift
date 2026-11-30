@@ -27,18 +27,20 @@ extension AppSession {
         MessageMention(nodeId: person.string, name: directory.label(for: person).text)
     }
 
-    /// Sends `text` in a thread, with `photo` if one is given, quoting `replyTo` if it replies, and mentioning `mentions`
-    /// (ADR 2026-10.nbhj): the room, a group, or a DM to the node id the thread is named for. A photo may go with no words.
-    /// Answers what was stored, or `nil` when there is nothing to send. The engine keeps the mentions the words carry.
+    /// Sends `text` in a thread, with `photo` if one is given, quoting `replyTo` if it replies, mentioning `mentions` (ADR
+    /// 2026-10.nbhj), and carrying `position` as a `geo:` token on the body's last line (``GeoUri/body(_:with:)``, ADR
+    /// 2026-11.6rgb): the room, a group, or a DM to the node id the thread is named for. A photo or a position may go with
+    /// no words. Answers what was stored, or `nil` when there is nothing to send. The engine keeps the mentions the words
+    /// carry.
     ///
     /// A voice note never goes to the room: no model screens its sound, and the room floods to everyone in range (knit-next
     /// ADR 034 §4, where only the composer refuses it). Refusing it here also closes the debug bridge's `room` command.
     @discardableResult
     public func send(
         _ text: String, photo: OutgoingPhoto? = nil, replyTo: MessageReply? = nil, mentions: [MessageMention] = [],
-        in conversationId: String
+        position: GeoPoint? = nil, in conversationId: String
     ) async -> MessageRecord? {
-        guard let body = Composer.body(of: text) ?? (photo == nil ? nil : ""),
+        guard let body = Self.body(text, photo: photo, position: position),
             conversationId != Conversations.nearby || !VoiceAudio.isVoice(photo?.mime)
         else {
             return nil
@@ -59,5 +61,15 @@ extension AppSession {
         }
         revision += 1
         return sent
+    }
+
+    /// The body `text` sends with `photo` and `position`: the words, trimmed and cut, with the position's token on a line of
+    /// its own when there is one; nothing but the token, or nothing at all beside a photo, when there are no words; `nil`
+    /// when there is nothing to send, or a position the token cannot write.
+    private static func body(_ text: String, photo: OutgoingPhoto?, position: GeoPoint?) -> String? {
+        if let position {
+            return GeoUri.body(Composer.trimmed(text), with: position)
+        }
+        return Composer.body(of: text) ?? (photo == nil ? nil : "")
     }
 }

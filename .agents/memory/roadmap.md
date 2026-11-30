@@ -863,8 +863,10 @@ explicit direction.** Update this file in the change that ships an item.
   iphone-reply` and `iphone-typing` ran against a phone on 2026-11-05. `iphone-mention` still waits on A8.
 - **Shared locations** (ADR 2026-11.6rgb). The receive half is in every build since 2026-11-29: a location from
   Android draws as a card that opens in Maps, and every line that names the message says "📍 Location". Sending one
-  comes next, in a debug build until a Pixel trial and the maintainer's approval, as link previews started. Left out,
-  as on Android: live location, a place picker, and a "guide me" readout that points the way to a shared pin.
+  is in a debug build since 2026-11-30, from the thread's ⋯ menu, until a Pixel trial and the maintainer's approval,
+  as link previews started. A store build then needs the location key in `App/Info.plist`, `check.sh release`'s
+  location checks turned around, and a CHANGELOG line. Left out, as on Android: live location, a place picker, and a
+  "guide me" readout that points the way to a shared pin.
 - **Search, drafts and backups.** Search has its place already: a `.searchable` on the chat list's stack, which iOS 26
   puts at the bottom on the iPhone, with Android's sections for results (Chats, People, Messages; ADR 2026-10.5waw).
 - **Moderation and report.** App Store rule 1.2 requires them before a store build. Block is in (ADR 2026-10.5wgg),

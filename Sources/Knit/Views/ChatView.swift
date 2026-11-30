@@ -91,6 +91,23 @@
                         )
                     }
                 }
+                // Send Your Location, in a build that sends one, where Android keeps it: the thread's overflow menu. It
+                // shows while the composer does and holds no location yet.
+                if model.offersLocation {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button {
+                                Task { await model.attachLocation() }
+                            } label: {
+                                Label(Copy.Location.send, systemImage: "location")
+                            }
+                            .accessibilityIdentifier(AccessibilityID.chatSendLocation)
+                        } label: {
+                            Label(Copy.Location.more, systemImage: "ellipsis.circle")
+                        }
+                        .accessibilityIdentifier(AccessibilityID.chatMore)
+                    }
+                }
             }
             .infoSheet(
                 isPresented: $showsEncryption,
@@ -118,6 +135,7 @@
             }
             .answersExplicitPhotos(of: model)
             .voiceAlerts(of: model)
+            .locationPrompts(of: model)
             .alert(Copy.Moderation.wordsRefusedTitle, isPresented: $model.wordsRefused) {
                 Button(Copy.Common.done, role: .cancel) {
                     // The alert closes itself, and the words stay in the composer.
@@ -139,10 +157,14 @@
                 await model.appear()
             }
             .onDisappear(perform: model.disappear)
-            // Leaving Knit keeps a recording for the composer and pauses a note: Knit records and plays only in front.
+            // Leaving Knit keeps a recording for the composer, pauses a note and freezes a location still being found: Knit
+            // records, plays and reads the location only in front. Coming back opens a fresh window on a location the leave
+            // froze.
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background {
                     model.leave()
+                } else if phase == .active {
+                    Task { await model.returned() }
                 }
             }
             // How far the photos on their way have got, sampled only while one is, as Android's window collects its

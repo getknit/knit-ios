@@ -96,6 +96,11 @@ targets:
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: app.getknit.knit.dev
           KNIT_APP_GROUP: group.app.getknit.knit.dev
+          # Send Your Location reads the phone's position while Knit is in use (ADR 2026-11.6rgb, P3), and iOS asks for it
+          # only with this key. Debug only: sending a location is a debug build's alone until it is approved, and
+          # `check.sh release` checks the key is absent. `CopyTests` holds it to `Copy.System.locationUsage`.
+          INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: >-
+            Knit reads your location only when you choose to send it in a chat, and never in the background.
         Release:
           PRODUCT_BUNDLE_IDENTIFIER: app.getknit.knit
           KNIT_APP_GROUP: group.app.getknit.knit

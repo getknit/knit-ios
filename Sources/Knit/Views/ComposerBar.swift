@@ -3,9 +3,10 @@
     import KnitAppCore
     import SwiftUI
 
-    /// The composer: the people an "@" offers, the quote it holds, the photo, voice note or link's card it holds, the field, what is
-    /// left near the limit, the mic in a build with voice notes, and Send, or Add photo while there is nothing to send
-    /// (`SendAction` in knit-next). While a note records, the recording bar takes the field's place (knit-next ADR 034).
+    /// The composer: the people an "@" offers, the quote it holds, the photo, voice note, link's card or location it holds,
+    /// the field, what is left near the limit, the mic in a build with voice notes, and Send, or Add photo while there is
+    /// nothing to send (`SendAction` in knit-next). While a note records, the recording bar takes the field's place
+    /// (knit-next ADR 034).
     /// From iOS 26 it sits in a glass panel (``SwiftUI/View/glassPanel()``), with the quote, the field and the count on
     /// opaque fills of their own. A reply started from a message gives the field focus (ADR 2026-10.mn29).
     internal struct ComposerBar: View {
@@ -51,6 +52,10 @@
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if model.linkComposer?.isLoading == true, model.staged == nil, model.voice?.staged == nil {
                 LinkLoadingLine()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let location = model.location, location.staged != nil {
+                LocationTile(location: location, inRoom: model.state.isRoom)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let voice = model.voice, voice.failure == .tooShort {

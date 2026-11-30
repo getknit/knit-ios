@@ -17,10 +17,12 @@ extension ChatModel {
         voice?.press(locked: locked)
     }
 
-    /// Knit left the screen: a recording is kept for the composer, and a note playing pauses where it is.
+    /// Knit left the screen: a recording is kept for the composer, a note playing pauses where it is, and a location still
+    /// being found freezes, so nothing listens behind the screen.
     public func leave() {
         voice?.leave()
         session.voiceNotes?.playback.pause()
+        location?.pause()
     }
 
     /// `attachment` as this thread shows a voice note: its player in a DM or a group in a build with voice notes, and the

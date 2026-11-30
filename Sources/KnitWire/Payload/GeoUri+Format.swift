@@ -21,6 +21,19 @@ extension GeoUri {
         return core + ";u=\(accuracy)"
     }
 
+    /// The body a message carrying `point` sends (`ChatViewModel.bodyWithLocation`, `ChatViewModel.kt:2653-2686`): the
+    /// words, already trimmed, then the token on a line of its own. The words go first, so a build that predates the card
+    /// reads them before the token, and they are cut first, so the token always fits under ``TextLimits/message``: the
+    /// receiver clamps the body there, and a token past it would be the part that vanished. No words send the token alone.
+    /// `nil` when ``format(_:)`` refuses the point.
+    public static func body(_ words: String, with point: GeoPoint) -> String? {
+        guard let token = format(point) else {
+            return nil
+        }
+        let kept = TextLimits.truncated(words, toUTF16: TextLimits.message - token.utf16.count - 1)
+        return kept.isEmpty ? token : kept + "\n" + token
+    }
+
     /// The plain `lat, lon` a person copies into a maps app's search box (`GeoUri.coordinates`), unclamped, as Android
     /// writes it.
     public static func coordinates(_ point: GeoPoint) -> String {
