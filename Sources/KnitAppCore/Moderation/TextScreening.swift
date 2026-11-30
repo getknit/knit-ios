@@ -73,7 +73,7 @@ public final class TextScreening: Sendable {
     /// shared position is taken out first (`MeshManager.isTextFlagged`), and words that were only positions, or blank,
     /// pass too.
     public func isAbusive(_ text: String, inRoom: Bool) async -> Bool {
-        let read = GeoTokens.strip(text)
+        let read = GeoUri.strip(text)
         guard !TextLimits.isBlank(read) else {
             return false
         }

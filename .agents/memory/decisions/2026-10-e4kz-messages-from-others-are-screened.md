@@ -52,7 +52,8 @@ everywhere they show, notifications and lists included. That goes further than A
     Android's goldens and the corners.
   - Neither port picks out a special token such as `[SEP]` typed in a message, which Hugging Face's library would.
 - **The policy** is KnitAppCore's, tested on Linux:
-  - `AbusiveText` holds the lines, `WordFilter` ports `LexicalTextFilter`, and `GeoTokens` ports `GeoUri.strip`.
+  - `AbusiveText` holds the lines, `WordFilter` ports `LexicalTextFilter`, and `GeoTokens` ports `GeoUri.strip`
+    (since 2026-11-29, KnitWire's `GeoUri.strip`, ADR 2026-11.6rgb).
   - `TextScreening` runs them in Android's order. Words the model cannot read pass, as Android's do.
 - **The store:** schema v7 adds `messages.moderation`.
   - 0 means clear and 1 flagged, Android's codes. 2 means waiting, a code of this port's own.
@@ -135,3 +136,6 @@ to words the filter hides from us carries no snippet. This port goes further tha
 body: someone else's reply waits for the filter when its quote has words, either its words or its quote flags it, and
 one tap shows both. The guards are `ReplyTests.aFlaggedQuoteHidesItsReply`, `wordsTheFilterHidesStayOutOfTheQuote` and
 `MeshEngineReplyTests.aPhotoOnlyReplyWaitsForTheFilterWhenItsQuoteHasWords`.
+
+**Amended 2026-11-29 (ADR 2026-11.6rgb):** `GeoTokens` became KnitWire's `GeoUri`, which ports all of `GeoUri.kt`
+for location sharing. `TextScreening` reads `GeoUri.strip`, which now splits tokens and lines by ART's rules.

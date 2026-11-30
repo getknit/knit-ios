@@ -133,4 +133,5 @@ the same number. Cite an ADR by its id, exactly as its heading spells it.
 | [2026-11.pxma](decisions/2026-11-pxma-a-member-who-left-changes.md) | A member who left changes neither a group's name nor its photo | groups |
 | [2026-11.73y4](decisions/2026-11-73y4-group-scopes-derive-from-a.md) | Group scopes derive from a per-group root, ordered as Android orders it | scope, spool, groups, crypto, interop |
 | [2026-11.em74](decisions/2026-11-em74-a-reopened-id-stays-unmarked.md) | A reopened id stays unmarked until a copy opens | ratchet, router, spool, interop |
+| [2026-11.6rgb](decisions/2026-11-6rgb-a-shared-location-is-a.md) | A shared location is a geo: token in the words, as on Android | messages, ui, privacy, interop |
 | [2026-11.a25p](decisions/2026-11-a25p-adding-someone-sends-them-a.md) | Adding someone sends them a request to add you back | contacts, crypto |

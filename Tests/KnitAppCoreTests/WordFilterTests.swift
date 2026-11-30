@@ -1,4 +1,5 @@
 import Foundation
+import KnitWire
 import Testing
 
 @testable import KnitAppCore
@@ -97,21 +98,21 @@ import Testing
     @Test func aRunOfCoordinatesCanSpellAListedWordWhichIsWhyPositionsComeOut() {
         // 4 reads as a and 5 as s, so the latitude's "9455" is "ass".
         #expect(filter.flags("geo:37.9455,-122.1"))
-        #expect(!filter.flags(GeoTokens.strip("meet here geo:37.9455,-122.1")))
+        #expect(!filter.flags(GeoUri.strip("meet here geo:37.9455,-122.1")))
     }
 
     @Test func positionsComeOutAndTheirLinesWithThem() {
-        #expect(GeoTokens.strip("meet here geo:37.9455,-122.1") == "meet here")
-        #expect(GeoTokens.strip("(geo:-41.2865,174.7762;u=12.5), by the gate.") == "(), by the gate.", "only the token goes")
-        #expect(GeoTokens.strip("first\ngeo:1,2\nlast") == "first\nlast")
-        #expect(GeoTokens.strip("GEO:1.5,2.5?q=cafe  and   more") == "and more")
-        #expect(GeoTokens.strip("geo:1,2").isEmpty)
+        #expect(GeoUri.strip("meet here geo:37.9455,-122.1") == "meet here")
+        #expect(GeoUri.strip("(geo:-41.2865,174.7762;u=12.5), by the gate.") == "(), by the gate.", "only the token goes")
+        #expect(GeoUri.strip("first\ngeo:1,2\nlast") == "first\nlast")
+        #expect(GeoUri.strip("GEO:1.5,2.5?q=cafe  and   more") == "and more")
+        #expect(GeoUri.strip("geo:1,2").isEmpty)
     }
 
     @Test func whatIsNoPositionStays() {
-        #expect(GeoTokens.strip("no position here") == "no position here")
-        #expect(GeoTokens.strip("geo:91,0 geo:0,181 geo:abc") == "geo:91,0 geo:0,181 geo:abc", "out of range or not a position")
-        #expect(GeoTokens.strip("geo:١,٢") == "geo:١,٢", "digits are ASCII, as Java's are")
-        #expect(GeoTokens.strip("ageo:1,2") == "ageo:1,2")
+        #expect(GeoUri.strip("no position here") == "no position here")
+        #expect(GeoUri.strip("geo:91,0 geo:0,181 geo:abc") == "geo:91,0 geo:0,181 geo:abc", "out of range or not a position")
+        #expect(GeoUri.strip("geo:١,٢") == "geo:١,٢", "digits are ASCII, as Java's are")
+        #expect(GeoUri.strip("ageo:1,2") == "ageo:1,2")
     }
 }

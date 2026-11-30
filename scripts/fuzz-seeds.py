@@ -78,6 +78,18 @@ PAGES = {
     "redirect-pair": b"https://example.com/a/b/c?q\n../../d;p?y#f",
 }
 
+# Message bodies carrying a shared location, for FuzzGeoUri: Android's own token, every optional part, a radius past
+# Kotlin's Int, a query with a link and a combining mark, ART's whitespace edges, and two tokens in prose.
+BODIES = {
+    "geo-android": "See you at the gate\ngeo:37.421998,-122.084000;u=12",
+    "geo-every-part": "GEO:-33.8688,151.2093,-12.5;crs=wgs84;u=2.1?q=-33.8688,151.2093(Home)&z=17",
+    "geo-huge-radius": "geo:1,2;u=" + "9" * 86,
+    "geo-query-link": "hi @Bob\ngeo:1,2?q=https://example.com/x\u0301",
+    "geo-whitespace": "x\u001cgeo:1,2\u0085geo:3,4\u00a0(geo:5,6), then \u00abgeo:7,8\u00bb.",
+    "geo-crlf": "first\r\n\r\ngeo:1,2  and\t\tmore\rlast geo:91,0",
+}
+
+
 def invite_body(url: str) -> bytes:
     """A relay invite's body, `{v: 1, u: url}`, as the house CBOR writes it."""
     encoded = url.encode()
@@ -92,7 +104,7 @@ def main() -> int:
     vectors = json.loads((ROOT / "Tests" / "Vectors" / "wire-v1.json").read_text(encoding="utf-8"))["vectors"]
     for harness in (
         "FuzzCBOR", "FuzzLinkRecords", "FuzzAdvert", "FuzzContactCard", "FuzzExiflessJPEG", "FuzzLinkPreview", "FuzzOpenGraph",
-        "FuzzSpool", "FuzzSpoolSession",
+        "FuzzSpool", "FuzzSpoolSession", "FuzzGeoUri",
     ):
         (out / harness).mkdir(parents=True, exist_ok=True)
     for name, hexed in vectors.items():
@@ -180,6 +192,8 @@ def main() -> int:
         (out / "FuzzLinkPreview" / name).write_bytes(address.encode())
     for name, page in PAGES.items():
         (out / "FuzzOpenGraph" / name).write_bytes(page)
+    for name, body in BODIES.items():
+        (out / "FuzzGeoUri" / name).write_bytes(body.encode())
     return 0
 
 

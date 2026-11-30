@@ -62,7 +62,8 @@ The tests that keep this true are `TextLimitsTests.everyCodePointIsWhitespaceExa
 every scalar against the pinned lists, the audit repros in `InteropAuditWireTests`
 (`mongolianVowelSeparatorIsNotWhitespaceAsOnCurrentART` pins the U+180E ruling), and
 `NameKeyTests.aNameKeyFoldsTheSpacesARTMatches`. Search screening (`WordFilter`, `GeoTokens`, the tokenizer)
-and `Monogram` keep their own whitespace rules. They decide nothing another phone sees.
+and `Monogram` keep their own whitespace rules. `GeoTokens` became `GeoUri` on 2026-11-29, which follows these rules
+(ADR 2026-11.6rgb). They decide nothing another phone sees.
 
 A lone surrogate is out of scope here. On ART, `toByteArray(UTF_8)` turns one into `?`. A Swift `String` can't
 hold one, and the UTF-16 cut that could make one is the order `android-interop-hardening`.
