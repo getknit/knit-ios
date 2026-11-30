@@ -85,7 +85,9 @@ the thread's toolbar, as it sits in Android's overflow.
 - **Digits.** The altitude's `Nd` set is Swift's Unicode version, not ART's ICU, so a digit block newer than one of them
   reads differently.
 - **The ART-only cases** are a Nd altitude, `ſ` in `crs`, a combining mark after `?` and U+0085 inside the query.
-  `GeoUriTests` holds this port's answers, and a Pixel trial owes ART's. Record any residue here.
+  `GeoUriTests` holds this port's answers. A Pixel 7 trial on 2026-11-30 (Knit for Android 2.13.0-alpha.1, Android 17)
+  gave ART's, and they match: for each of these cases, the crafted shapes and a non-BMP altitude digit, Android drew a
+  card where this port does and described the body to the same line, character for character. There is no residue.
 - **`describe` is not idempotent under Kotlin's own rules:** `x\u{85}geo:1,2` has no token, and collapses into one.
   Nothing should assert otherwise.
 - **The guards:**
@@ -101,3 +103,7 @@ the thread's toolbar, as it sits in Android's overflow.
     quote the engine rebuilds from one names it and holds none of the token.
   - `KnitUITests+Location` walks the `location` demo scene: two cards, a lit mention, no token or query link on screen,
     and the audit.
+  - The device trial (2026-11-30, the lab iPhone on a debug build of P2 and a Pixel 7, on Android's demo points, never a
+    fix): a Pixel's location drew as a card in a DM, a group and Nearby, and the chat list and a notification named it.
+    Quotes verified both ways, and a tap opened Maps on "Shared Location" at the sent point. Thirteen crafted and
+    ART-only bodies arrived byte for byte, Knit stayed up, and the two phones agreed on every card and every line.
