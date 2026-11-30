@@ -95,7 +95,9 @@ the thread's toolbar, as it sits in Android's overflow.
     point parses back within rounding.
   - `WordFilterTests` and `TextScreeningTests` keep the filter reading the words without the position.
   - `ChatLocationTests`: the card's row, offsets on the shown words, a link in a query, the lines, a claimed quote, and
-    a query's words on no surface. `MessageReplyTests+Locations` and `MeshEngineQuoteCheckTests` name a quoted
-    location before the cut, by the reader's label.
+    a query's words on no surface, for seven crafted token shapes in a DM and the room. `MessageReplyTests+Locations`
+    and `MeshEngineQuoteCheckTests` name a quoted location before the cut, by the reader's label.
+  - `MeshEngineLocationTests`: the same crafted shapes reach the room, a DM and a group as sent, without a trap, and a
+    quote the engine rebuilds from one names it and holds none of the token.
   - `KnitUITests+Location` walks the `location` demo scene: two cards, a lit mention, no token or query link on screen,
     and the audit.

@@ -120,27 +120,31 @@ import Testing
         #expect(message.quote?.line == "at 📍 Location")
     }
 
-    /// Words in a token's query show on no surface: the bubble, its links, the list, a notification, a quote of it, or a
-    /// quote a stranger claims. Each body is a shape a modified client can send: a radius past Kotlin's `Int`, a combining
-    /// mark after `?`, a token after U+001C, a link in the query, a token mid-line, and two tokens.
-    @Test(arguments: [
-        "hello geo:1,2?q=unread+words",
-        "geo:1,2;u=\(String(repeating: "9", count: 70))?q=unread",
-        "geo:1,2?\u{301}unread",
-        "hello\u{1C}geo:1,2?q=unread",
-        "see https://a.example geo:1,2?q=https://unread.example/x",
-        "before geo:1,2?q=unread after",
-        "geo:1,2?q=unread and geo:3,4;u=5?q=unread",
-    ])
-    func wordsInATokensQueryShowNowhere(body: String) async throws {
+    /// Words in a token's query show on no surface, in a DM or the room: the bubble, its links, the list, a notification,
+    /// a quote of it, or a quote a stranger claims. Each body is a shape a modified client can send: a radius past
+    /// Kotlin's `Int`, a combining mark after `?`, a token after U+001C, a link in the query, a token mid-line, and two
+    /// tokens.
+    @Test(
+        arguments: [
+            "hello geo:1,2?q=unread+words",
+            "geo:1,2;u=\(String(repeating: "9", count: 70))?q=unread",
+            "geo:1,2?\u{301}unread",
+            "hello\u{1C}geo:1,2?q=unread",
+            "see https://a.example geo:1,2?q=https://unread.example/x",
+            "before geo:1,2?q=unread after",
+            "geo:1,2?q=unread and geo:3,4;u=5?q=unread",
+        ], [false, true])
+    func wordsInATokensQueryShowNowhere(body: String, inRoom: Bool) async throws {
         let rig = AppRig()
         await rig.pin(sam, name: "Sam")
         rig.stores.conversations.accept(sam.nodeId.string)
         rig.session.filtersContent = false
-        await rig.receive(body, from: sam.nodeId, to: rig.me, id: "with-query", sentAt: 1)
+        let recipient = inRoom ? nil : rig.me
+        await rig.receive(body, from: sam.nodeId, to: recipient, id: "with-query", sentAt: 1)
         let claimed = MessageReply(messageId: "unheld", authorId: sam.nodeId.string, author: "Sam", snippet: body)
-        await rig.receive("again", from: sam.nodeId, to: rig.me, sentAt: 2, replyTo: claimed)
-        let thread = ChatModel(conversationId: sam.nodeId.string, session: rig.session).state.messages
+        await rig.receive("again", from: sam.nodeId, to: recipient, sentAt: 2, replyTo: claimed)
+        let conversation = inRoom ? Conversations.nearby : sam.nodeId.string
+        let thread = ChatModel(conversationId: conversation, session: rig.session).state.messages
         #expect(thread.first?.position != nil, "the token parses")
         let lines =
             thread.map(\.shownBody) + thread.flatMap { $0.links.map(\.url) } + thread.compactMap { $0.quote?.line }

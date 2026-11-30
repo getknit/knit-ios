@@ -861,6 +861,10 @@ explicit direction.** Update this file in the change that ships an item.
   in, in every thread (ADR 2026-10.mn29), and so are typing indicators, Android's row at a thread's foot (ADR
   2026-10.29z9), and mentions, with Android's chips and an alert of their own (ADR 2026-10.nbhj). `interop.py
   iphone-reply` and `iphone-typing` ran against a phone on 2026-11-05. `iphone-mention` still waits on A8.
+- **Shared locations** (ADR 2026-11.6rgb). The receive half is in every build since 2026-11-29: a location from
+  Android draws as a card that opens in Maps, and every line that names the message says "📍 Location". Sending one
+  comes next, in a debug build until a Pixel trial and the maintainer's approval, as link previews started. Left out,
+  as on Android: live location, a place picker, and a "guide me" readout that points the way to a shared pin.
 - **Search, drafts and backups.** Search has its place already: a `.searchable` on the chat list's stack, which iOS 26
   puts at the bottom on the iPhone, with Android's sections for results (Chats, People, Messages; ADR 2026-10.5waw).
 - **Moderation and report.** App Store rule 1.2 requires them before a store build. Block is in (ADR 2026-10.5wgg),
