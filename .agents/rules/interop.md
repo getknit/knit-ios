@@ -48,11 +48,12 @@ Everything this repo puts on the air must match what Knit for Android does. Thes
   `link-seal` contract, §1 and §7). Every start whose profile would
   carry other capabilities than its last publish recorded republishes it as an edit, so no older profile of ours can
   take a bit back where a peer holds it (the `link-hello-proof` contract, §7).
-- **`CAP_LINK_PREVIEW` (`0x400`) lives in the signed profile alone, in a debug build alone.** It promises that this
-  phone draws a link's preview card, and Android attaches one to a DM or a group only toward a pinned profile carrying
-  it. A debug build signs it beside the rest (`MeshConfiguration.linkPreviews`), reading `0x1C055F` with the prekey and
-  `0x1C040F` without; a release build signs `0x1C015F` until the maintainer approves link previews (ADR 2026-11.hcvg).
-  Never add it to `Capabilities.local`, which the HELLO and the advert send in every build.
+- **`CAP_LINK_PREVIEW` (`0x400`) lives in the signed profile alone.** It promises that this phone draws a link's
+  preview card, and Android attaches one to a DM or a group only toward a pinned profile carrying it. The app signs it
+  beside the rest in every build (`MeshConfiguration.linkPreviews`; ADR 2026-11.hcvg, ADR 2026-11.j45a), reading
+  `0x1C055F` with the prekey and `0x1C040F` without; the sample chats, knit-peer and the tests sign `local` without it
+  (`0x1C015F` with the prekey, `0x1C000F` without). Never add it to `Capabilities.local`, which the HELLO and the advert
+  send in every build.
 - **`CAP_DOORBELL` (`0x1000`) lives in the HELLO alone.** The HELLO adds it, reading `1c315f`, when the radio
   serves the doorbell (`Radio.servesDoorbell`). Nothing else ever advertises it: not `Capabilities.local`, not the
   signed profile, not the advert, and never the Linux peer's `android` profile, which serves no GATT.

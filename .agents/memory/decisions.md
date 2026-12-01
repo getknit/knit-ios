@@ -135,3 +135,4 @@ the same number. Cite an ADR by its id, exactly as its heading spells it.
 | [2026-11.em74](decisions/2026-11-em74-a-reopened-id-stays-unmarked.md) | A reopened id stays unmarked until a copy opens | ratchet, router, spool, interop |
 | [2026-11.6rgb](decisions/2026-11-6rgb-a-shared-location-is-a.md) | A shared location is a geo: token in the words, as on Android | messages, ui, privacy, interop |
 | [2026-11.a25p](decisions/2026-11-a25p-adding-someone-sends-them-a.md) | Adding someone sends them a request to add you back | contacts, crypto |
+| [2026-11.j45a](decisions/2026-11-j45a-link-previews-and-sending-a.md) | Link previews and sending a location ship in the store build | store, privacy, network, ui |

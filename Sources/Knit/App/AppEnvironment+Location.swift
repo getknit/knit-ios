@@ -3,26 +3,32 @@
     import KnitMesh
 
     extension AppEnvironment {
-        /// Sending a location, a debug build's alone until a Pixel trial and the maintainer's approval (ADR 2026-11.6rgb, P3).
-        /// A release build has none: no ⋯ menu, no tile, no grant asked for and no position read, and its Info.plist has no
-        /// location key. Under `-demoLocation` the composer reads ``DemoLocation``'s fixed point instead of the phone's, and a
-        /// demo offers it only then (``Parts/sendsLocation``).
+        /// Sending a location, in every build since the maintainer approved it for the store (ADR 2026-11.6rgb, ADR
+        /// 2026-11.j45a), the sample chats included. The composer reads the phone's position through ``DeviceLocation``, only
+        /// while Send Your Location listens and never in the background. Under `-demoLocation`, which only a debug build
+        /// reads, it reads ``DemoLocation``'s fixed point instead, and a demo offers it only then (``Parts/sendsLocation``).
         static func locationSharing(log: any KnitLog, demo: Bool) -> LocationSharing? {
+            let clock = SystemClock()
+            let now: @Sendable () -> Int64 = { clock.monotonicMilliseconds() }
+            // The composer's state names and CoreLocation's error codes: never a position.
+            let note: @Sendable (String) -> Void = { log.log(.info, $0) }
+            return LocationSharing(
+                source: { source(demo: demo, now: now, log: note) },
+                now: now,
+                log: note
+            )
+        }
+
+        /// The phone's position, or the demo's fixed point under `-demoLocation` in a debug build.
+        private static func source(
+            demo: Bool, now: @escaping @Sendable () -> Int64, log: @escaping @Sendable (String) -> Void
+        ) -> any LocationSource {
             #if DEBUG
-                // `scripts/check.sh release` fails when a release build holds this line: it would mean sending a location ships.
-                log.log(.info, "location sharing is on in this debug build")
-                let clock = SystemClock()
-                let now: @Sendable () -> Int64 = { clock.monotonicMilliseconds() }
-                // The composer's state names and CoreLocation's error codes: never a position.
-                let note: @Sendable (String) -> Void = { log.log(.info, $0) }
-                return LocationSharing(
-                    source: { demo ? DemoLocation() as any LocationSource : DeviceLocation(now: now, log: note) },
-                    now: now,
-                    log: note
-                )
-            #else
-                return nil
+                if demo {
+                    return DemoLocation()
+                }
             #endif
+            return DeviceLocation(now: now, log: log)
         }
     }
 #endif

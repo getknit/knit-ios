@@ -240,9 +240,8 @@
             var demoPhoto: Data?
             /// The clip the mic records, under `-demoVoice`; a release build has none.
             var demoVoice: [UInt8]?
-            /// Whether the session sends locations: a live launch does, and a demo only under `-demoLocation`, so the demo's
-            /// scenes and the store's screenshots show no ⋯ menu the store build lacks. A release build and the sample chats
-            /// send none, whatever this says.
+            /// Whether the session sends locations: a live launch and the sample chats do (ADR 2026-11.j45a), and a demo only
+            /// under `-demoLocation`, so the scrolling walk's tap on the room bar's empty end lands on nothing.
             var sendsLocation = true
             /// Whether Send Your Location reads ``DemoLocation``'s fixed point, under `-demoLocation`, in place of the phone's.
             var demoLocation = false
@@ -270,8 +269,9 @@
 
         static func compose(_ parts: Parts, ratchet: Bool, replace: IdentityReplacer?) -> AppEnvironment {
             let clock = SystemClock()
-            // The session draws cards only where the profile promises it, so one switch sets both.
-            let previews = linkPreviews(log: parts.log)
+            // The session draws cards only where the profile promises it, so one switch sets both. The sample chats get none:
+            // their banner says nothing reaches anyone, and a card's fetch reaches the linked site (ADR 2026-11.j45a).
+            let previews = parts.isSample ? nil : linkPreviews(log: parts.log)
             let node = mesh(parts, ratchet: ratchet, linkPreviews: previews != nil, clock: clock)
             let alerts = LocalNotifier()
             let shows = !parts.staging.isEmpty || parts.director != nil

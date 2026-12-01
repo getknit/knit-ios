@@ -1,14 +1,20 @@
-// Every file in LinkPreviews/ compiles into a debug build alone while link previews are (`AppEnvironment.linkPreviews`): a
-// store build reaches none of it.
-#if os(iOS) && DEBUG
+// Link previews' transport, in every build since they shipped (ADR 2026-11.j45a). `seam_url_loading` keeps URLSession in
+// this directory and the spool's socket.
+#if os(iOS)
     import Foundation
     import KnitAppCore
     import KnitSync
 
-    /// The app's ``HTTPTransport``: one GET over an ephemeral URLSession (ADR 2026-11.hcvg). Nothing is kept: no cookie,
-    /// cache or credential, no proxy, so the address it reports is the site's, and no request on a route the user asked
-    /// to spare. A redirect comes back as it is, for ``PreviewWalk`` to judge. No session exists until the first fetch,
-    /// so a phone with the setting off makes no connection over IP at all.
+    /// The app's ``HTTPTransport``: one GET over an ephemeral URLSession of its own (ADR 2026-11.hcvg). Nothing is kept: no
+    /// cookie, cache or credential, no proxy, so the address it reports is the site's, and no request on a route the user
+    /// asked to spare. A redirect comes back as it is, for ``PreviewWalk`` to judge. No session exists until a fetch, so a
+    /// phone with the setting off makes no connection over IP at all.
+    ///
+    /// Each GET makes its own session and invalidates it when the hop ends (ADR 2026-11.j45a). One session for the process
+    /// would reuse its connections across fetches, which can let a site that is previewed twice, on Wi-Fi and then on
+    /// cellular, tie both addresses to one phone; separate sessions share no pool. Whether CFNetwork also keeps TLS session
+    /// tickets for the process, past the session, is unmeasured: the ADR owes a capture. Android's shared OkHttp client
+    /// keeps both; this costs a handshake a hop instead, at most about eight for a card.
     internal final class URLSessionTransport: HTTPTransport {
         /// How long a hop may go quiet, connecting or reading (`CONNECT_TIMEOUT_S`, `READ_TIMEOUT_S`).
         private static let idleSeconds: TimeInterval = 10
@@ -16,8 +22,6 @@
         private static let hopSeconds: TimeInterval = 15
         /// How long the address a hop connected to is waited for once its body is read, in milliseconds.
         private static let metricsWaitMilliseconds = 2000
-
-        private let session = Lock<URLSession?>(nil)
 
         func get(
             _ url: String, headers: [(name: String, value: String)], limit: Int, reads: @Sendable (HTTPHead) -> Bool
@@ -33,8 +37,11 @@
             // CFNetwork adds the phone's languages when nothing is set, which tells a site more than Android's none.
             request.setValue("*", forHTTPHeaderField: "Accept-Language")
             let watch = HopWatch()
+            // This hop's own session, gone once the hop's address is read or it fails: nothing carries to the next fetch.
+            let session = URLSession(configuration: Self.configuration)
+            defer { session.finishTasksAndInvalidate() }
             do {
-                let (bytes, response) = try await opened().bytes(for: request, delegate: watch)
+                let (bytes, response) = try await session.bytes(for: request, delegate: watch)
                 guard let http = response as? HTTPURLResponse else {
                     bytes.task.cancel()
                     return .failed(.other("response"))
@@ -57,18 +64,6 @@
                 return .response(head, body: body, remoteAddress: remote)
             } catch {
                 return .failed(Self.failure(error))
-            }
-        }
-
-        /// The one session, made on the first fetch.
-        private func opened() -> URLSession {
-            session.withLock { held in
-                if let held {
-                    return held
-                }
-                let made = URLSession(configuration: Self.configuration)
-                held = made
-                return made
             }
         }
 

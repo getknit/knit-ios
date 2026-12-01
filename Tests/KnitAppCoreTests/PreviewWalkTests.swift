@@ -16,12 +16,14 @@ import Testing
         PreviewWalk(transport: transport, resolver: resolver)
     }
 
-    private static func ok(_ headers: [String: String], _ body: [UInt8], remote: [UInt8]? = nil) -> ScriptedTransport.HTTPReplyScript {
+    private static func ok(
+        _ headers: [String: String], _ body: [UInt8], remote: [UInt8]? = TableResolver.publicAddress
+    ) -> ScriptedTransport.HTTPReplyScript {
         .response(status: 200, headers: headers, body: body, remote: remote)
     }
 
     private static func redirect(to location: String?) -> ScriptedTransport.HTTPReplyScript {
-        .response(status: 302, headers: location.map { ["Location": $0] } ?? [:], body: [], remote: nil)
+        .response(status: 302, headers: location.map { ["Location": $0] } ?? [:], body: [], remote: TableResolver.publicAddress)
     }
 
     // MARK: A page
@@ -37,7 +39,7 @@ import Testing
     @Test func aResponseThatIsNotHtmlIsNotAPageAndAServerErrorIsAFailure() async {
         let transport = ScriptedTransport([
             Self.page: Self.ok(["Content-Type": "application/json"], Array("{}".utf8)),
-            "https://example.com/broken": .response(status: 500, headers: Self.html, body: [], remote: nil),
+            "https://example.com/broken": .response(status: 500, headers: Self.html, body: [], remote: TableResolver.publicAddress),
             "https://example.com/xhtml": Self.ok(["Content-Type": "Application/XHTML+xml"], [1]),
         ])
         #expect(await walk(transport).fetchPage(Self.page) == .notHTML)
@@ -214,7 +216,8 @@ import Testing
     }
 
     /// The address the transport connected to is judged again: a name that answered differently the second time leaves
-    /// its response unread by any card.
+    /// its response unread by any card, and so does a hop that can't say where it connected (ADR 2026-11.j45a): a missing
+    /// answer never counts as public.
     @Test func aResponseFromAnAddressThatIsNotPublicIsThrownAway() async {
         let transport = ScriptedTransport([
             Self.page: Self.ok(Self.html, [1], remote: [10, 0, 0, 7]),
@@ -224,7 +227,7 @@ import Testing
         ])
         #expect(await walk(transport).fetchPage(Self.page) == .failed("address"))
         #expect(await walk(transport).fetchPage("https://example.com/known") != .failed("address"))
-        #expect(await walk(transport).fetchPage("https://example.com/unknown") != .failed("address"), "none said: the first check stands")
+        #expect(await walk(transport).fetchPage("https://example.com/unknown") == .failed("address"), "none said: refused")
         #expect(await walk(transport).fetchPage("https://example.com/hop") == .failed("address"))
     }
 

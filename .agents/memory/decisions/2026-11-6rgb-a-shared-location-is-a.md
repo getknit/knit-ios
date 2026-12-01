@@ -8,7 +8,8 @@ topics: [messages, ui, privacy, interop]
 
 # ADR 2026-11.6rgb — A shared location is a geo: token in the words, as on Android
 
-Status: Accepted (2026-11-29)
+Status: Accepted (2026-11-29); the send half's debug-only gate superseded by ADR 2026-11.j45a (2026-11-30), which ships it
+in every build
 
 **Context:** Knit for Android lets a user send their position into a chat (knit-next `267b29f5e`, its ADR 2026-09.tss4).
 The location files are the same at the pin, `f018bc8ce`, and at knit-next's HEAD on 2026-11-29.

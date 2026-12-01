@@ -8,8 +8,8 @@ public enum LocationAccess: Sendable, Equatable {
     case allowed(LocationPrecision)
 }
 
-/// Where the composer reads this phone's position (`LocationSource.kt`, ADR 2026-11.6rgb): CoreLocation in a debug build
-/// of the app, a fixed point under `-demoLocation`, a stand-in in tests.
+/// Where the composer reads this phone's position (`LocationSource.kt`, ADR 2026-11.6rgb): CoreLocation in the app, a fixed
+/// point under a debug build's `-demoLocation`, a stand-in in tests.
 ///
 /// Nothing here runs unless it is called. ``readings()`` starts updates only while the stream is iterated, and stops them
 /// when the iteration ends, so the composer's one listener, between Send Your Location and the send, is the whole of
@@ -31,9 +31,9 @@ public protocol LocationSource: AnyObject, Sendable {
     func readings() -> AsyncStream<LocationFix>
 }
 
-/// What a build that sends locations hands the session (ADR 2026-11.6rgb, P3): a debug build's alone until a Pixel trial and
-/// the maintainer's approval, as link previews are (``LinkPreviews``). With it, a thread's ⋯ menu offers Send Your Location
-/// and the composer stages one. A release build hands none: no menu, no tile, and no position is ever read.
+/// What a build that sends locations hands the session (ADR 2026-11.6rgb, P3): the app, in every build since the maintainer
+/// approved it for the store (ADR 2026-11.j45a). With it, a thread's ⋯ menu offers Send Your Location and the composer
+/// stages one. A session without it, as in knit-peer's rigs and most tests, has no menu, no tile, and reads no position.
 @preconcurrency
 @MainActor
 public struct LocationSharing {

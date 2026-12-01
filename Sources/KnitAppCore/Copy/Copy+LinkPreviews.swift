@@ -77,17 +77,18 @@ extension Copy {
                 "linkPreviews.setting.title", bundle: .main, value: "Link previews", comment: "Settings: the link previews toggle")
         }
 
-        /// What the setting does, and who learns what when it is on (`settings_link_previews_subtitle`).
+        /// What the setting does, and who learns what when it is on (`settings_link_previews_subtitle`). The fetch runs while
+        /// the link rests in the draft, before Send (`LinkComposer`), so the footer says so (ADR 2026-11.j45a).
         public static var settingFooter: String {
             NSLocalizedString(
                 "linkPreviews.setting.footer",
                 bundle: .main,
                 value: """
-                    When your message has a link, Knit fetches the page's title, description and picture over the Internet \
-                    and sends them along, so the people you send it to see a preview without contacting the site. The site \
-                    sees your IP address.
+                    The people you send a link to see its title, description and picture without contacting the site. \
+                    Knit fetches them over the Internet as soon as you type or paste the link, before you tap Send, so the \
+                    site sees your IP address.
                     """,
-                comment: "Settings: below the link previews toggle; says the site sees the sender's IP address"
+                comment: "Settings: below the link previews toggle; the fetch runs before Send, and the site sees the IP address"
             )
         }
 

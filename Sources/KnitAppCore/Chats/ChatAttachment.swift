@@ -12,7 +12,7 @@ public enum AttachmentKind: Sendable, Equatable {
     case voice
     /// A file, which this build names and cannot open.
     case file
-    /// A link's preview card (`LinkPreviewBlob.MIME`), which a thread draws from ``ChatMessage/card`` in a build with link
+    /// A link's preview card (`LinkPreviewBlob.MIME`), which a thread draws from ``ChatMessage/card`` in a session with link
     /// previews and leaves to the link in the text in any other.
     case link
 

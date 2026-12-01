@@ -38,7 +38,7 @@ final class ScriptedTransport: HTTPTransport, Sendable {
     }
 
     func get(_ url: String, headers: [(name: String, value: String)], limit: Int, reads: @Sendable (HTTPHead) -> Bool) -> HTTPReply {
-        let scripted = script.withLock { $0[url] } ?? .response(status: 404, headers: [:], body: [], remote: nil)
+        let scripted = script.withLock { $0[url] } ?? .response(status: 404, headers: [:], body: [], remote: TableResolver.publicAddress)
         let names = headers.map { "\($0.name): \($0.value)" }
         switch scripted {
         case .failed(let failure):
@@ -47,7 +47,7 @@ final class ScriptedTransport: HTTPTransport, Sendable {
         case .headOnly(let status, let fields):
             let head = HTTPHead(status: status, headers: fields)
             seen.withLock { $0.append(Request(url: url, headers: names, limit: limit, read: reads(head))) }
-            return .response(head, body: nil, remoteAddress: nil)
+            return .response(head, body: nil, remoteAddress: TableResolver.publicAddress)
         case .response(let status, let fields, let body, let remote):
             let head = HTTPHead(status: status, headers: fields)
             let read = reads(head)

@@ -23,8 +23,10 @@ extension CopyCatalogTests {
         #expect(Copy.LinkPreviews.staged(title: "A page", host: "example.com").hasPrefix("Link preview: A page, example.com."))
     }
 
-    /// The setting says what turning it on costs: the site sees the sender's address (ADR 2026-11.hcvg).
-    @Test func theSettingSaysTheSiteSeesTheAddress() {
+    /// The setting says what turning it on costs: the site sees the sender's address (ADR 2026-11.hcvg), and learns it before
+    /// Send, as the link rests in the draft (ADR 2026-11.j45a).
+    @Test func theSettingSaysTheSiteSeesTheAddressBeforeSend() {
         #expect(Copy.LinkPreviews.settingFooter.contains("IP address"))
+        #expect(Copy.LinkPreviews.settingFooter.contains("before you tap Send"))
     }
 }

@@ -95,3 +95,8 @@ message asked for a demo mode and ruled out video. It is a button, not a launch 
 no argument, and `-seedDemo`, its flags and `make`'s demo branch stay debug-only. "The demo's data still ships,
 unreachable" no longer holds for `DemoSeed`, `DemoMesh`, `DemoDirector` or the `sample` scene, which are live code.
 `check_release_app` keeps its three markers, so none of them may be copied into `AppEnvironment.sample(beside:)`.
+
+**Amended 2026-11-30 (ADR 2026-11.j45a):** link previews and sending a location ship, so `check_release_app` drops their
+five markers. It now requires CoreLocation's grant request and service session in the binary and the location key in the
+plist. It refuses the background and Always location APIs, either Always key, a `location` background mode and any App
+Transport Security exception.

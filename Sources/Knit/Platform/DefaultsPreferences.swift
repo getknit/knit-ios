@@ -8,6 +8,8 @@
         private static let filtersKey = "filtersContent"
         private static let termsKey = "acceptedTerms"
         private static let linkPreviewsKey = "linkPreviews"
+        private static let locationConsentKey = "locationConsented"
+        private static let locationRoomConsentKey = "locationRoomConsented"
 
         // UserDefaults is thread-safe, as its documentation says; its declaration just isn't Sendable.
         nonisolated(unsafe) private let defaults = UserDefaults.standard
@@ -35,37 +37,18 @@
             set { defaults.set(newValue, forKey: Self.linkPreviewsKey) }
         }
 
-        /// Whether Send Your Location's disclosure was accepted, in a debug build alone while sending a location is (ADR
-        /// 2026-11.6rgb, P3): a release build reads and keeps none.
+        /// Whether Send Your Location's disclosure was accepted for direct messages and groups (ADR 2026-11.6rgb, P3): off, a
+        /// key never written, until the user taps Continue. Debug builds kept it under `debug.location.consented` before it
+        /// shipped (ADR 2026-11.j45a); that key is left unread, so such an install sees the disclosure once more.
         var locationConsented: Bool {
-            get {
-                #if DEBUG
-                    defaults.bool(forKey: Self.locationConsentKey)
-                #else
-                    false
-                #endif
-            }
-            set {
-                #if DEBUG
-                    defaults.set(newValue, forKey: Self.locationConsentKey)
-                #endif
-            }
+            get { defaults.bool(forKey: Self.locationConsentKey) }
+            set { defaults.set(newValue, forKey: Self.locationConsentKey) }
         }
 
-        /// Whether Nearby's disclosure was accepted, as ``locationConsented`` is kept.
+        /// Whether Nearby's disclosure was accepted, kept apart from ``locationConsented`` as the composer asks for it.
         var locationRoomConsented: Bool {
-            get {
-                #if DEBUG
-                    defaults.bool(forKey: Self.locationRoomConsentKey)
-                #else
-                    false
-                #endif
-            }
-            set {
-                #if DEBUG
-                    defaults.set(newValue, forKey: Self.locationRoomConsentKey)
-                #endif
-            }
+            get { defaults.bool(forKey: Self.locationRoomConsentKey) }
+            set { defaults.set(newValue, forKey: Self.locationRoomConsentKey) }
         }
 
         /// Internet relays' list as the bytes kept, in a debug build alone (ADR 2026-11.adrq, P6): a release build reads and
@@ -89,10 +72,6 @@
         #if DEBUG
             // `scripts/check.sh release` fails when a release build holds this key: it would mean the relay list ships.
             private static let relayBookKey = "debug.spool.relays"
-            // `scripts/check.sh release` fails when a release build holds this key: it would mean sending a location ships.
-            private static let locationConsentKey = "debug.location.consented"
-            // The same marker finds this key, which begins with it.
-            private static let locationRoomConsentKey = "debug.location.consented.room"
         #endif
     }
 #endif

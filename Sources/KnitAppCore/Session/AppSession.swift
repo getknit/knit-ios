@@ -63,16 +63,16 @@ public final class AppSession {
     /// Reads a photo's upright size from its bytes without decoding it, or `nil` for bytes that are no photo. Without
     /// it no size is read, and a thread holds a photo's place at a square until the photo decodes.
     @ObservationIgnored let photoDimensions: (@Sendable ([UInt8]) -> PhotoDimensions?)?
-    /// What records, plays and reads voice notes, or `nil` in a build without them: a release build until the maintainer
-    /// approves them for the store (``VoiceNotes``).
+    /// What records, plays and reads voice notes, or `nil` in a session without them, as in most tests: the app has them in
+    /// every build (``VoiceNotes``, ADR 2026-11.9847).
     @ObservationIgnored public let voiceNotes: VoiceNotes?
-    /// Link previews, or `nil` in a build without them: a release build until the maintainer approves them for the store
-    /// (``LinkPreviews``, ADR 2026-11.hcvg).
+    /// Link previews, or `nil` in a session without them: the sample chats, whose banner says nothing reaches anyone, and
+    /// most tests. The app's live session has them in every build (``LinkPreviews``, ADR 2026-11.hcvg, ADR 2026-11.j45a).
     @ObservationIgnored public let linkPreviews: LinkPreviews?
     /// The link-preview cards opened so far, which a thread draws; `nil` in a build without link previews.
     public let linkCards: LinkCards?
-    /// What reads this phone's position for Send Your Location, or `nil` in a build that sends none: a release build until
-    /// the maintainer approves it (``LocationSharing``, ADR 2026-11.6rgb, P3).
+    /// What reads this phone's position for Send Your Location, or `nil` in a session that sends none: a demo without
+    /// `-demoLocation`, and most tests. The app has it in every build (``LocationSharing``, ADR 2026-11.j45a).
     @ObservationIgnored public let location: LocationSharing?
     /// The wall clock a stranger's name clash fades by (``LabelFade``, knit-next ADR 2026-10.k8ge), or `nil` for a session
     /// whose clashes never fade, as one built without a `LabelFade` keeps the old forever-universe there. The app always

@@ -94,7 +94,7 @@ import Testing
         #expect(message.card == nil, "\(why)")
     }
 
-    /// A build without link previews, a release build, draws no card and reads none: it behaves as before.
+    /// A session without link previews, as the sample chats' is, draws no card and reads none.
     @Test func aBuildWithoutLinkPreviewsDrawsNone() async throws {
         let rig = AppRig()
         await post("look at https://example.com/a", card: Self.card().encoded, in: rig)

@@ -31,15 +31,20 @@ extension KnitUITests {
     }
 
     /// Settings opens them at any time, the banner stays over every screen, and Settings doesn't offer them inside themselves.
+    /// The sample has no link previews, whose fetch would reach a site while its banner says nothing reaches anyone (ADR
+    /// 2026-11.j45a), where Settings outside it offers them.
     func testTheSampleChatsOpenFromSettingsAndTheBannerStays() throws {
         let app = launch()
         try app.appear(AccessibilityID.chatListSettings).tap()
+        try app.reveal(AccessibilityID.settingsLinkPreviews)
         try app.reveal(AccessibilityID.settingsTrySample).tap()
         try app.appear(AccessibilityID.sampleBanner)
         try app.appear(AccessibilityID.chatListSettings).tap()
         try app.appear(AccessibilityID.settingsScreen)
         XCTAssertTrue(app.element(AccessibilityID.sampleBanner).exists, "the banner left Settings")
         XCTAssertFalse(app.element(AccessibilityID.settingsTrySample).exists, "Settings offered the sample inside the sample")
+        try app.reveal(AccessibilityID.settingsContentFiltering)
+        XCTAssertFalse(app.element(AccessibilityID.settingsLinkPreviews).exists, "the sample offered link previews")
         app.terminate()
     }
 
@@ -66,6 +71,9 @@ extension KnitUITests {
         try openDirect(in: app)
         try app.appear(AccessibilityID.chatThread)
         wait(for: try app.reveal(AccessibilityID.chatVoice("sample-voice-sam")), until: "label CONTAINS 'Voice message, 0:05'")
+        // The ⋯ menu offers Send Your Location, so App Review meets its disclosure and the system's prompt (ADR
+        // 2026-11.j45a). It isn't opened: the Simulator has no position to give.
+        try app.appear(AccessibilityID.chatMore)
         audit(app, screen: "the sample's voice note")
 
         // The banner must leave the bar alone: a reviewer who can't get back out of a thread is stuck in it.

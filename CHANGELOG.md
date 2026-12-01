@@ -27,6 +27,11 @@ document:
 - A location someone shares from Knit for Android now shows as a card with its coordinates and how accurate
   they are, and a tap opens it in Maps. Chat lists, notifications and replies name it as a location instead of
   printing the coordinates.
+- Send your location from the ⋯ menu in any chat. Knit reads where you are only when you tap Send Your
+  Location, and a location posted in Nearby is visible to everyone in range.
+- Turn on Link previews in Settings and links you send carry the page's title and picture, so people see
+  where a link goes before they open it. Knit fetches the page as you type or paste the link, and the site
+  sees your IP address.
 
 ## 1.1.0 — 2026-11-26
 

@@ -3,7 +3,7 @@ import KnitMesh
 @testable import KnitAppCore
 
 extension AppRig {
-    /// A rig whose session draws link previews' cards, as a debug build's does (ADR 2026-11.hcvg), screening words with
+    /// A rig whose session draws link previews' cards, as the app's does (ADR 2026-11.hcvg), screening words with
     /// `screening`.
     init(screening: TextScreening? = nil, linkPreviews: LinkPreviews) {
         stores = MeshStores.inMemory()

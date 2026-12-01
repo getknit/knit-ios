@@ -99,8 +99,8 @@ extension Copy {
             )
         }
 
-        /// `NSLocationWhenInUseUsageDescription`: why Knit asks for the location. Only a debug build carries the key while
-        /// sending a location is a debug build's alone (ADR 2026-11.6rgb, P3), so `App/project.yml` holds the copy.
+        /// `NSLocationWhenInUseUsageDescription`: why Knit asks for the location, in `App/Info.plist` since sending a location
+        /// shipped (ADR 2026-11.j45a).
         public static var locationUsage: String {
             NSLocalizedString(
                 "system.location-usage",

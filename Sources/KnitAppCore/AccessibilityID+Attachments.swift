@@ -43,7 +43,7 @@ extension AccessibilityID {
     public static let chatRemoveLinkCard = "chat_link_staged_remove"
     /// The composer's line while it fetches the draft's card. Android has no tag here.
     public static let chatLinkLoading = "chat_link_loading"
-    /// Settings' link previews switch (`settings_link_previews`), in a build with link previews.
+    /// Settings' link previews switch (`settings_link_previews`), in a session with link previews: not the sample chats'.
     public static let settingsLinkPreviews = "settings_link_previews"
     /// The composer's mic (`chat_voice_record`).
     public static let chatVoiceRecord = "chat_voice_record"

@@ -98,21 +98,18 @@ import Testing
         #expect(plist["NSMicrophoneUsageDescription"] as? String == Copy.System.microphoneUsage)
     }
 
-    /// Sending a location is a debug build's alone (ADR 2026-11.6rgb, P3): only the Debug configuration carries the key, in
-    /// the catalog's words, and the store's Info.plist none.
-    @Test func onlyADebugBuildAsksForTheLocationInTheCatalogsWords() throws {
+    /// Sending a location ships in every build (ADR 2026-11.j45a), so the store's Info.plist asks for it in the catalog's
+    /// words, while Knit is in use alone, and nothing else sets the key that could say otherwise.
+    @Test func infoPlistAsksForTheLocationWhileInUseInTheCatalogsWords() throws {
         let data = try Data(contentsOf: Self.root.appendingPathComponent("App/Info.plist"))
         let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        #expect(plist["NSLocationWhenInUseUsageDescription"] == nil)
+        #expect(plist["NSLocationWhenInUseUsageDescription"] as? String == Copy.System.locationUsage)
         #expect(plist["NSLocationAlwaysAndWhenInUseUsageDescription"] == nil, "Knit never reads the location in the background")
-        let project = try Self.text("App/project.yml").components(separatedBy: "\n")
-        let key = "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: >-"
-        let at = try #require(project.firstIndex { $0.trimmingCharacters(in: .whitespaces) == key })
-        let indent = project[at].prefix { $0 == " " }.count
-        let folded = project[(at + 1)...].prefix { line in line.prefix { $0 == " " }.count > indent && !line.isEmpty }
-        #expect(folded.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ") == Copy.System.locationUsage)
-        let above = project[..<at].last { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#") }
-        #expect(above?.contains("KNIT_APP_GROUP: group.app.getknit.knit.dev") == true, "the key sits in the Debug configuration")
+        #expect(plist["NSLocationAlwaysUsageDescription"] == nil, "Knit never reads the location in the background")
+        let modes = try #require(plist["UIBackgroundModes"] as? [String])
+        #expect(!modes.contains("location"), "Knit never reads the location in the background")
+        let project = try Self.text("App/project.yml")
+        #expect(!project.contains("NSLocation"), "App/project.yml sets a location key beside App/Info.plist's")
     }
 
     @Test func infoPlistAsksToAddToPhotosInTheCatalogsWords() throws {

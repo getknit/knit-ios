@@ -154,7 +154,7 @@ struct LocationRig {
 }
 
 extension AppRig {
-    /// A rig whose session sends locations from `location`, as a debug build's does (ADR 2026-11.6rgb, P3), keeping the
+    /// A rig whose session sends locations from `location`, as the app's does (ADR 2026-11.6rgb, ADR 2026-11.j45a), keeping the
     /// disclosure's answer in `preferences`.
     init(location: LocationSharing, preferences: MemoryPreferences) {
         stores = MeshStores.inMemory()

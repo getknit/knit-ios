@@ -43,8 +43,7 @@ public struct LaunchOptions: Sendable, Equatable {
     public var demoVoice = false
     /// Whether Send Your Location reads a fixed point, Android's public demo point, in place of the phone's, in a debug
     /// build's demo and live launch (ADR 2026-11.6rgb, P3): the lab's position must never be the one a test sends. A demo
-    /// offers Send Your Location only with it, so its scenes and the store's screenshots show no menu the store build
-    /// lacks.
+    /// offers Send Your Location only with it, so the scrolling walk's tap on the room bar's empty end lands on nothing.
     public var demoLocation = false
     /// Whether the demo's Settings shows Internet relays (ADR 2026-11.adrq, P6), kept in memory over ``DemoRelays``, which opens
     /// no socket, so the UI tests walk the switch, consent and invites. Off, the demo shows no relays, as its screenshots must.

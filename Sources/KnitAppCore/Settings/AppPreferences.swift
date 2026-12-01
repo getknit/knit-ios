@@ -13,7 +13,7 @@ public protocol AppPreferences: AnyObject, Sendable {
     /// build with link previews offers it.
     var linkPreviews: Bool { get set }
     /// Whether the disclosure Send Your Location opens with in a DM or a group was read and accepted on this install
-    /// (`locationShareConsented`, ADR 2026-11.6rgb, P3). Only a build that sends locations reads or keeps it.
+    /// (`locationShareConsented`, ADR 2026-11.6rgb, P3). Only a session that sends locations reads or keeps it.
     var locationConsented: Bool { get set }
     /// Whether Nearby's disclosure, which says the room's wider reach, was read and accepted on this install. It covers
     /// DMs and groups too; theirs does not cover Nearby. Android keeps one answer for both.

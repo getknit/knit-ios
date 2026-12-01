@@ -265,8 +265,8 @@ The malicious-fork audit's class, and the densest evidence.
     published as a peer id (ADR 2026-11.sv5t). Evidence: none audited. Open: #42, #51.
 15. **An address or a place given away.** A connection tells the other end our IP address, and a picture can tell
     anyone where the phone was. Ask who learns it, and whether a stranger can set it off without the user acting.
-    The defences to keep: a link card is fetched by its sender, never its reader, and only in a debug build until the
-    maintainer approves it (ADR 2026-11.hcvg), from public addresses alone (`PublicAddressPolicy`); a web address in a
+    The defences to keep: a link card is fetched by its sender, never its reader, only with the setting on (off by
+    default; ADR 2026-11.hcvg, shipped by ADR 2026-11.j45a), from public addresses alone (`PublicAddressPolicy`); a web address in a
     bubble opens only on a tap (ADR 2026-11.w5ew); a picked picture is re-encoded with its metadata stripped (ADR
     2026-10.m4ah, `JPEGStrip`, `WebPStrip`). A new fetch, socket or media path that keeps metadata, or a frame that
     carries a position, is in scope. Evidence: none audited.
@@ -492,8 +492,8 @@ These are sourced. Treat anything not here or in an ADR as a claim to verify.
   holds at most 4 MiB (`LinkOutbox.maximumQueuedBytes`) and its inbound credit is 256 KiB (`InboxCredits.limitBytes`).
 - A photo from the mesh must be one of the types in `PhotoDecoder.meshTypes` and declare at most 25 megapixels before
   ImageIO decodes it, and it is decoded only as a bounded thumbnail.
-- A link card is at most 256 KiB and its URL 2,048 characters (`LinkPreviewBlob`). Cards are debug-only until the
-  maintainer approves them (ADR 2026-11.hcvg).
+- A link card is at most 256 KiB and its URL 2,048 characters (`LinkPreviewBlob`). Cards ship in every build since ADR
+  2026-11.j45a (ADR 2026-11.hcvg), the sample chats excepted.
 - Unaccepted request threads are capped at 100 of 50 messages each and go after a week quiet (`MessageRetention`,
   ADR 2026-10.s64c).
 - In the clear on the air: the advert, the GATT payload (the node id, unless a debug build's writer blinds it) and

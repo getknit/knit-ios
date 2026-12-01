@@ -43,14 +43,14 @@ Linux. The Linux build is therefore the proof that the platform-free targets imp
   | CoreBluetooth | `KnitBLE` |
   | SwiftUI and UIKit | `Knit` |
   | Security (the Keychain) | `Knit`'s `KeychainSecretStore`, and a debug build's `KeychainRelayStore` for relay addresses (ADR 2026-11.adrq) |
-  | Network | `Knit`'s `BridgeListener` and `WiFiGate`, in a debug build |
+  | Network | `Knit`'s `LinkPreviews/` (`PathInternetGate`, ADR 2026-11.j45a), and `BridgeListener` and `WiFiGate` in a debug build |
   | `URLSession`, `URLRequest` and the WebSocket task | `Knit`'s `LinkPreviews/` (ADR 2026-11.hcvg), and `KnitSpoolNet` and its tests (ADR 2026-11.adrq) |
   | Vision, VisionKit and CoreImage | `Knit`'s `Codes/`, which draws and scans verify codes |
   | AVFoundation, AVFAudio, AudioToolbox and CoreAudio | `Knit`'s `Codes/`, for the camera's permission, and `Voice/`, which records, plays and decodes voice notes (ADR 2026-10.ue3y) |
   | PhotosUI, Photos, ImageIO, UniformTypeIdentifiers and CoreTransferable | `Knit`'s `Images/`, which picks, decodes, encodes and saves photos |
   | CoreML | `Knit`'s `Moderation/`, which runs the content filter's photo and text models (ADR 2026-10.rpmq, ADR 2026-10.e4kz) |
   | StoreKit | `Knit`'s `Platform/`, which reads the storefront for Support Knit (ADR 2026-10.zv5c) |
-  | MapKit, CoreLocation and CoreLocationUI | `Knit`'s `Location/`, which opens a shared location in Maps and, in a debug build, reads this phone's position for Send Your Location (ADR 2026-11.6rgb) |
+  | MapKit, CoreLocation and CoreLocationUI | `Knit`'s `Location/`, which opens a shared location in Maps and reads this phone's position for Send Your Location (ADR 2026-11.6rgb, ADR 2026-11.j45a) |
   | GRDB | `KnitStoreSQL` |
   | libwebp | `KnitWebP`, and `KnitWebPTests`, which reads back what it writes |
   | CDBus and the socket shim | `KnitBlueZ`, and `KnitBlueZTests`, which hosts a fake BlueZ |

@@ -114,9 +114,10 @@ custom_rules:
     message: Only the app's Keychain store imports Security.
     severity: error
   seam_network:
-    name: Network stays in the debug bridge and link previews
+    name: Network stays in link previews and the debug bridge
     regex: '^\s*(@\w+\s+)*(\w+\s+)?import\s+Network\b'
-    # The bridge listens on the debug build's port; link previews watch the route a sender's fetch takes (ADR 2026-11.hcvg).
+    # Link previews watch the route a sender's fetch takes, in every build (ADR 2026-11.hcvg, ADR 2026-11.j45a); the bridge
+    # listens on a debug build's port.
     excluded:
       - 'Sources/Knit/Debug/'
       - 'Sources/Knit/LinkPreviews/'

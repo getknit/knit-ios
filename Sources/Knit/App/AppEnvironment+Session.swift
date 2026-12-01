@@ -43,7 +43,8 @@
         }
 
         /// The app's session over `service`, which reads words with the text classifier and photos' sizes with ImageIO,
-        /// records, plays and reads voice notes, and in a debug build draws link previews' cards with `linkPreviews`.
+        /// records, plays and reads voice notes, draws and sends link previews' cards with `linkPreviews` when it has them,
+        /// and sends a location (ADR 2026-11.j45a).
         static func session(
             _ parts: Parts, over service: any MeshService, notifying alerts: LocalNotifier?, linkPreviews: LinkPreviews?
         ) -> AppSession {
@@ -59,8 +60,9 @@
                 photoDimensions: { PhotoDecoder.dimensions($0) },
                 voiceNotes: voiceNotes(log: parts.log, demoClip: parts.demoVoice),
                 linkPreviews: linkPreviews,
-                // The sample chats send no location: they are App Review's walk of the store build, which has none.
-                location: parts.sendsLocation && !parts.isSample ? locationSharing(log: parts.log, demo: parts.demoLocation) : nil,
+                // The sample chats send one too, from the phone's real position, so App Review meets the disclosure and the
+                // system's prompt (ADR 2026-11.j45a). Their radio reaches no one and their log is silent, so it stays here.
+                location: parts.sendsLocation ? locationSharing(log: parts.log, demo: parts.demoLocation) : nil,
                 preferences: parts.preferences,
                 now: now
             )

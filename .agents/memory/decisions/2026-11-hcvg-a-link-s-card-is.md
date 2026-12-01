@@ -8,7 +8,8 @@ topics: [messages, ui, network, interop, blobs]
 
 # ADR 2026-11.hcvg — A link's card is fetched by its sender, in debug builds until approved
 
-Status: Accepted (2026-11-10)
+Status: Accepted (2026-11-10); "in debug builds until approved" superseded by ADR 2026-11.j45a (2026-11-30), which
+ships them in every build
 
 **Context:** Knit for Android shows a link's page title, description and picture as a card in the bubble (knit-next
 ADR 2026-09.n752, amended by 2026-09.7x8k and 2026-10.9rh6). The sender fetches the page once, while it has the
@@ -97,7 +98,7 @@ maintainer approves them for the store (the maintainer's call, 2026-11-10). It i
     keeps URLSession and URLRequest in that directory, and `seam_network` admits `Network` there and in the bridge.
 - **The release gate** follows voice notes (ADR 2026-10.ue3y). `KnitAppCore` holds no build condition: the session
   takes a bundle that only a debug build hands it, and `check_release_app` fails a release binary that holds its log
-  line. A release build draws no card, sends none, shows no setting, and still sends `0xC015F`.
+  line. A release build draws no card, sends none, shows no setting, and still sends `0x1C015F`.
 
 The first alternative is the obvious one for an iPhone: `LPMetadataProvider` from LinkPresentation, fetched by each
 reader. It has the reader contact the site, which n752 rejected: most phones on a mesh have no Internet when they draw
@@ -162,7 +163,7 @@ way, out of reach of the address and redirect rules, and what it reads from a pa
   - `ImageIOTests`' card qualities, on the Mac;
   - the `FuzzOpenGraph` harness.
 - **Owed on the iPhone:** a Pixel's DM, group message and Nearby post with a link each show their card, a flagged one
-  hides, a tap opens the page, VoiceOver reads the card in its row, and a release build sends `0xC015F`. The iPhone's
+  hides, a tap opens the page, VoiceOver reads the card in its row, and a release build sends `0x1C015F`. The iPhone's
   own DM, group message and Nearby post show their card on a Pixel, and a link shared from Safari carries its card.
   `linkpreview` against real sites and a hostile server on the Mac's LAN (a redirect to `127.0.0.1`, a name resolving
   to a LAN address, a page past 512 KiB, a picture past 2 MiB, an SVG, a page that stalls), and one request captured

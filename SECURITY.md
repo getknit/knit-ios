@@ -25,8 +25,9 @@ These are deliberate trade-offs, documented here so nobody has to discover them.
 reports:
 
 - **The Nearby room is not encrypted.** It has no fixed set of recipients, so posts, and the delivery ticks
-  and reactions that go with them, travel in the clear. A mention there carries the mentioned person's Knit
-  identity, which anyone in range can read. Posts are signed, so they can't be forged.
+  and reactions that go with them, travel in the clear, a location you post there included. A mention there
+  carries the mentioned person's Knit identity, which anyone in range can read. Posts are signed, so they can't
+  be forged.
 - **Forward secrecy needs both phones up to date.** Direct and group messages between phones running Knit for
   iPhone or Knit for Android 2.3 and later use Knit's epoch ratchet: each conversation moves to fresh keys
   after a day of use or 200 messages, and deletes the old ones once nothing needs them. The delivery ticks and
@@ -70,6 +71,14 @@ reports:
   preferring a message nearby phones say they already hold. A nearby phone with proven identities of its own can steer
   that choice to a particular message, even the newest. It can't make your phone drop more, or drop from
   someone it carries fewer messages from.
+- **A link preview tells the site when you typed its link.** With Link previews on, Knit fetches a page while
+  its link sits in your draft, before you tap Send, so the site sees your IP address and the time, even if you
+  delete the link and never send it. A link made to track whoever opens it tracks a preview the same way. A
+  preview posted in Nearby shows everyone in range which page it was.
+- **A preview can make one request on your local network.** Knit fetches a preview only from a site whose name
+  resolves to public addresses, but iOS looks the name up again when it connects, so a site that changes its
+  answer in between can send that one request to an address on your local network. Its reply never reaches a
+  card.
 
 Anything beyond these is in scope and welcome: key handling and storage, the crypto envelope, signature
 verification, the CBOR and link-record parsers, and memory safety in the radio code.

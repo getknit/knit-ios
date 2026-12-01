@@ -1,7 +1,7 @@
 import Foundation
 
 // Sending a location (knit-next's `chat_attach_location` and `chat_location_*` strings, ADR 2026-11.6rgb, P3), apart from
-// `Copy+Location.swift` only to keep that file short. A debug build's alone until the send half is approved.
+// `Copy+Location.swift` only to keep that file short. In every build since the send half shipped (ADR 2026-11.j45a).
 extension Copy.Location {
     /// The thread's ⋯ menu, for VoiceOver. Android's overflow says "More options".
     public static var more: String {

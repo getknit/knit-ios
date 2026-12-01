@@ -1264,8 +1264,8 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
   could carry them on a Debug build's profile while the HELLO and the advert stayed `0xF`, and why the profile is what
   the switch gates: off, it carries neither the bits nor a prekey (P8), only `local` without them (`0x1C000F` since
   knit-next #286, `0xC000F` from ADR 2026-11.sv5t, `0x4000F` from knit-ios #25 until then). The bits for what the build
-  draws (`MeshConfiguration.drawnCapabilities`, `CAP_LINK_PREVIEW` in a debug build, ADR 2026-11.hcvg) ride the profile
-  either way, so a debug build signs `0x1C055F` with the prekey and `0x1C040F` without.
+  draws (`MeshConfiguration.drawnCapabilities`, `CAP_LINK_PREVIEW` in the app, ADR 2026-11.hcvg, ADR 2026-11.j45a) ride the
+  profile either way, so the app signs `0x1C055F` with the prekey and `0x1C040F` without.
 
 ### What this port leaves out
 

@@ -1,7 +1,7 @@
-// Every file that reads this phone's position compiles into a debug build alone while sending a location is
-// (`AppEnvironment.locationSharing`, ADR 2026-11.6rgb, P3): `scripts/check.sh release` fails a release binary that asks for
-// the location or opens a service session.
-#if os(iOS) && DEBUG
+// The one file that reads this phone's position, in every build since sending a location shipped (ADR 2026-11.j45a).
+// `scripts/check.sh release` fails a release binary that lacks its grant request or service session, or that holds a
+// background or Always location API.
+#if os(iOS)
     import CoreLocation
     import Foundation
     import KnitAppCore

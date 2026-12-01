@@ -174,11 +174,11 @@ public struct MeshConfiguration: Sendable {
     /// bits from the pinned profile alone (`CryptoScheme.kt:11-13`). Taking peers' prekeys runs either way, since it sends
     /// nothing.
     public var ratchet: Bool
-    /// Whether this build draws a link's preview card (ADR 2026-11.hcvg): on in a debug build of the app until the
-    /// maintainer approves link previews for the store, and off in a release build, knit-peer and the tests. On, our
-    /// signed profile carries ``Capabilities/linkPreview``, the promise Android reads from it alone before it attaches a
-    /// card to a DM or a group toward us (`audienceCannotRenderCards`). The HELLO and the advert carry
-    /// ``Capabilities/local`` either way, which never holds it: a release build must not claim it.
+    /// Whether this build draws a link's preview card (ADR 2026-11.hcvg): on in the app's live mesh, in every build since
+    /// link previews shipped (ADR 2026-11.j45a), and off in the sample chats, knit-peer and the tests. On, our signed
+    /// profile carries ``Capabilities/linkPreview``, the promise Android reads from it alone before it attaches a card to a
+    /// DM or a group toward us (`audienceCannotRenderCards`). The HELLO and the advert carry ``Capabilities/local`` either
+    /// way, which never holds it: a mesh that draws no card must not claim it.
     public var linkPreviews: Bool
     /// Whether this phone mints, rotates and sends its own presence keys (`BuildConfig.PRESENCE_KEYS`; ADR 2026-11.prsp): on
     /// in the app, in every build, and in knit-peer unless `--no-presence-keys`; off, the default tests start from. Off,
@@ -201,7 +201,7 @@ public struct MeshConfiguration: Sendable {
     /// What our signed profile advertises while it carries our prekey: ``Capabilities/local`` (`0x1C015F`) with the switch
     /// on, and without ``Capabilities/ratchetSuite`` (`0x1C000F`) with it off. ``Capabilities/linkProof``,
     /// ``Capabilities/blindAdvert`` and ``Capabilities/linkSeal`` ride either way, and so do ``drawnCapabilities``'s bits:
-    /// `0x1C055F` in a debug build.
+    /// `0x1C055F` in the app.
     public var capabilities: Capabilities {
         (ratchet ? .local : Capabilities.local.subtracting(.ratchetSuite)).union(drawnCapabilities)
     }

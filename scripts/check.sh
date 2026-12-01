@@ -346,26 +346,38 @@ check_release_app() {
 	check_xcode_app "$app"
 	# Strings only debug code holds, each long enough to be stored whole rather than inline: the bridge's queue label
 	# (Sources/Knit/Debug/), the demo's launch line (AppEnvironment.demo), the defaults key that keeps a debug build's
-	# ratchet switch (Launch.options, ADR 2026-10.5sk9), and the line link previews log as they come on
-	# (AppEnvironment.linkPreviews), since a store build has none until they are approved (ADR 2026-11.hcvg), and the blinded advert writer's defaults key and the line its debug factory logs as it opens the
-	# gate (AppEnvironment.blindAdvert), since a store build has no switch (ADR 2026-11.prsp), and the line KnitBLE logs
-	# as the bridge arms its skipped unpublish (BLERadio.skipNextUnpublish, knit/knit-ios#53), and the line the spool's
-	# socket factory logs as it is made (URLSessionSpoolSocketFactory, ADR 2026-11.adrq), since a store build has no spool
-	# plane until it is approved, with the relay settings' own: the line their composition logs (AppEnvironment.startRelays),
-	# the line a relay invite logs as it opens (Launch.open(url:)), the defaults key of the relay list (DefaultsPreferences)
-	# and the Keychain service of relay addresses (KeychainRelayStore), and the line location sharing logs as it is made
-	# (AppEnvironment.locationSharing), the defaults key of its disclosure (DefaultsPreferences), and CoreLocation's grant
-	# request and service session (DeviceLocation), since a store build sends no location until it is approved (ADR
-	# 2026-11.6rgb). Any one here means a debug path ships.
+	# ratchet switch (Launch.options, ADR 2026-10.5sk9), the blinded advert writer's defaults key and the line its debug
+	# factory logs as it opens the gate (AppEnvironment.blindAdvert), since a store build has no switch and no writer
+	# until a two-iPhone trial (ADR 2026-11.prsp, ADR 2026-11.j45a), the line KnitBLE logs as the bridge arms its skipped
+	# unpublish (BLERadio.skipNextUnpublish, knit/knit-ios#53), and the line the spool's socket factory logs as it is made
+	# (URLSessionSpoolSocketFactory, ADR 2026-11.adrq), since a store build has no spool plane until it is approved, with
+	# the relay settings' own: the line their composition logs (AppEnvironment.startRelays), the line a relay invite logs
+	# as it opens (Launch.open(url:)), the defaults key of the relay list (DefaultsPreferences) and the Keychain service of
+	# relay addresses (KeychainRelayStore). Any one here means a debug path ships.
 	for marker in app.getknit.knit.bridge "running the demo on seeded stores in memory" debug.launch.ratchet \
-		"link previews are on in this debug build" debug.launch.blind \
-		"the blinded advert writer is on in this debug build" "ble will skip the next unpublish" \
+		debug.launch.blind "the blinded advert writer is on in this debug build" "ble will skip the next unpublish" \
 		"spool sockets are on in this debug build" "internet relays are on in this debug build" \
-		"a relay invite opened in this debug build" debug.spool.relays app.getknit.knit.spool-relay \
-		"location sharing is on in this debug build" debug.location.consented requestWhenInUseAuthorization \
-		CLServiceSession; do
+		"a relay invite opened in this debug build" debug.spool.relays app.getknit.knit.spool-relay; do
 		if grep -q -a -F "$marker" "$app/Knit"; then
 			echo "$app/Knit holds debug-only code: it contains \"$marker\"" >&2
+			return 1
+		fi
+	done
+	# Sending a location ships (ADR 2026-11.j45a): CoreLocation's grant request and service session (DeviceLocation) are in
+	# the store build, which also shows these names reach the binary whole. The usage string promises Knit never reads the
+	# location in the background, so no background or Always API may: the Always grant, a background activity session or
+	# updates, significant changes, visits, or a monitor. `llowsBackgroundLocationUpdates` matches the getter's selector and
+	# the setter's (`setAllowsBackgroundLocationUpdates:`) alike.
+	for marker in requestWhenInUseAuthorization CLServiceSession; do
+		if ! grep -q -a -F "$marker" "$app/Knit"; then
+			echo "$app/Knit lacks \"$marker\": the store build can't send a location (ADR 2026-11.j45a)" >&2
+			return 1
+		fi
+	done
+	for marker in requestAlwaysAuthorization CLBackgroundActivitySession llowsBackgroundLocationUpdates \
+		startMonitoringSignificantLocationChanges startMonitoringVisits CLMonitor; do
+		if grep -q -a -F "$marker" "$app/Knit"; then
+			echo "$app/Knit holds \"$marker\": Knit promises it never reads the location in the background (ADR 2026-11.j45a)" >&2
 			return 1
 		fi
 	done
@@ -380,8 +392,17 @@ app = pathlib.Path(sys.argv[1])
 info = plistlib.load(open(app / "Info.plist", "rb"))
 if info.get("ITSAppUsesNonExemptEncryption") is not False:
 	sys.exit(f"{app}/Info.plist lacks ITSAppUsesNonExemptEncryption = NO: Knit's encryption is iOS's CryptoKit (ADR 2026-10.nwt2)")
-if "NSLocationWhenInUseUsageDescription" in info:
-	sys.exit(f"{app}/Info.plist asks for the location: sending one is a debug build's alone until it is approved (ADR 2026-11.6rgb)")
+if not info.get("NSLocationWhenInUseUsageDescription"):
+	sys.exit(f"{app}/Info.plist lacks NSLocationWhenInUseUsageDescription: iOS refuses Send Your Location's grant without it (ADR 2026-11.j45a)")
+for key in ("NSLocationAlwaysAndWhenInUseUsageDescription", "NSLocationAlwaysUsageDescription"):
+	if key in info:
+		sys.exit(f"{app}/Info.plist holds {key}: Knit never reads the location in the background (ADR 2026-11.j45a)")
+if "location" in info.get("UIBackgroundModes", []):
+	sys.exit(f"{app}/Info.plist declares the location background mode: Knit never reads the location in the background (ADR 2026-11.j45a)")
+# Link previews fetch over HTTPS alone (ADR 2026-11.hcvg); an exception to App Transport Security would let a looser
+# connection through.
+if "NSAppTransportSecurity" in info:
+	sys.exit(f"{app}/Info.plist holds NSAppTransportSecurity: link previews fetch over HTTPS alone, with no exception (ADR 2026-11.j45a)")
 if not info.get("NSMicrophoneUsageDescription"):
 	sys.exit(f"{app}/Info.plist lacks NSMicrophoneUsageDescription: iOS ends Knit when a voice note asks for the microphone (ADR 2026-11.9847)")
 if info.get("UIDeviceFamily") != [1]:

@@ -118,7 +118,10 @@ public struct PreviewWalk: PreviewFetcher {
         case .failed(let failure):
             return Self.walk(failing: failure)
         case .response(let head, let body, let remote):
-            if let remote, !PublicAddressPolicy.isPublic(remote) {
+            // The address the hop connected to, judged again: a name that answered a public address to the resolver and
+            // a private one to the connection reaches no card. A hop that can't say where it connected is refused too, so
+            // a late or missing answer never counts as public (ADR 2026-11.j45a).
+            guard let remote, PublicAddressPolicy.isPublic(remote) else {
                 return .failed("address")
             }
             guard Self.redirects.contains(head.status) else {

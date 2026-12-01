@@ -532,7 +532,21 @@ explicit direction.** Update this file in the change that ships an item.
       - 4: the debug gate, the bridge and `interop.py`;
       - 5: A11, merged to knit-next's `main` as `f018bc8ce` on 2026-11-12, the pin since;
       - 6: device trials, A11's among them, which passed in run `70c5df` (`.agents/context/linux-peer.md`);
-      - 7: the debug default flips to on, done the same day (`LaunchOptions.blindDefault`).
+      - 7: the debug default flips to on, done the same day (`LaunchOptions.blindDefault`);
+      - 8: the store build, held by the maintainer on 2026-11-30 (ADR 2026-11.j45a) until a trial with two iPhones. A
+        blinding iPhone has met only Androids and knit-peer on hardware. The trial: a blinding iPhone with another iPhone,
+        on 1.1.0 and then on a blinding build, links in both orders and across a slot edge, and rings wake whichever is
+        backgrounded. What the release needs, found 2026-11-30:
+        - The change is the `#else` of `AppEnvironment.blindAdvert` passing `BlindAdvert(gate: true, switchOn: true)`,
+          with the switch, its defaults key and the bridge kept debug-only. The mark store, durable marks, restoration
+          and the #53 recycle already run in release, and nothing there flips: only the bridge and knit-peer call
+          `setBlinding`.
+        - Store iPhones on 1.0.1 and 1.1.0 read a blinding iPhone's payload (`032e57e` and `fc56ab2` are in both tags);
+          1.0.0 files it as a stranger. A store Android before 2.12.0 never dials it.
+        - No pair test has a blinding iPhone beside a clear one in 1.1.0's configuration (`LinkRig.iPhone()`); add one
+          first.
+        - No harness drives a Release build: `interop.py` needs the bridge. Stale text to fix then: ADR 2026-09.xzpt's
+          2026-11-07 amendment ("is a stranger") and `ble-transport.md:82-89`.
 
       Phases 0 to 4 are committed (`edf12b8`, `1a2d9ff`, `032e57e`, `fc56ab2`, `6795964`). The phone-only trials passed on
       2026-11-11 (`.agents/context/linux-peer.md`, "What the blinded-advert writer showed"), and the dongle runs and
@@ -852,21 +866,20 @@ explicit direction.** Update this file in the change that ships an item.
 
 - **Message features:** files, and Android's full emoji picker for reactions. Voice notes ship in every build since
   2026-11-25, on par with Android's, and the sample chats carry two (ADR 2026-11.9847); `interop.py iphone-voice`,
-  Android's tap-to-transcribe (knit-next ADR 2026-10.am8d) and a voice note in the store's screenshots are still to come. Link previews are coming the same way, in a debug build until
-  approved (ADR 2026-11.hcvg): both halves are in a debug build, Android's cards drawn, `0x400` signed, and the
-  iPhone's own fetched by its sender with the setting on; the device trials and the store's approval are still to
-  come.
+  Android's tap-to-transcribe (knit-next ADR 2026-10.am8d) and a voice note in the store's screenshots are still to come. Link previews ship in every build since
+  2026-11-30 (ADR 2026-11.hcvg, ADR 2026-11.j45a): Android's cards drawn, `0x400` signed, and the iPhone's own fetched
+  by its sender with the setting on, off by default; the sample chats have none. Their device trials, the hostile
+  server's among them, are owed before 1.2.0 uploads (j45a lists them).
   Profile photos and photos
   in chats are in flight (ADR 2026-10.nh55), reactions are in with a fixed six (ADR 2026-10.ehe6), quoted replies are
   in, in every thread (ADR 2026-10.mn29), and so are typing indicators, Android's row at a thread's foot (ADR
   2026-10.29z9), and mentions, with Android's chips and an alert of their own (ADR 2026-10.nbhj). `interop.py
   iphone-reply` and `iphone-typing` ran against a phone on 2026-11-05. `iphone-mention` still waits on A8.
 - **Shared locations** (ADR 2026-11.6rgb). The receive half is in every build since 2026-11-29: a location from
-  Android draws as a card that opens in Maps, and every line that names the message says "📍 Location". Sending one
-  is in a debug build since 2026-11-30, from the thread's ⋯ menu, until a Pixel trial and the maintainer's approval,
-  as link previews started. A store build then needs the location key in `App/Info.plist`, `check.sh release`'s
-  location checks turned around, and a CHANGELOG line. Left out, as on Android: live location, a place picker, and a
-  "guide me" readout that points the way to a shared pin.
+  Android draws as a card that opens in Maps, and every line that names the message says "📍 Location". Sending one,
+  from the thread's ⋯ menu, ships in every build since 2026-11-30, the sample chats included, from the phone's real
+  position (ADR 2026-11.j45a). `DeviceLocation` itself still owes a device trial before 1.2.0 uploads. Left out, as on
+  Android: live location, a place picker, and a "guide me" readout that points the way to a shared pin.
 - **Search, drafts and backups.** Search has its place already: a `.searchable` on the chat list's stack, which iOS 26
   puts at the bottom on the iPhone, with Android's sections for results (Chats, People, Messages; ADR 2026-10.5waw).
 - **Moderation and report.** App Store rule 1.2 requires them before a store build. Block is in (ADR 2026-10.5wgg),
