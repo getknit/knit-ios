@@ -152,3 +152,14 @@ the thread's toolbar, as it sits in Android's overflow.
     fix): a Pixel's location drew as a card in a DM, a group and Nearby, and the chat list and a notification named it.
     Quotes verified both ways, and a tap opened Maps on "Shared Location" at the sent point. Thirteen crafted and
     ART-only bodies arrived byte for byte, Knit stayed up, and the two phones agreed on every card and every line.
+  - The P3 device trial (2026-11-30, the lab iPhone on a debug build of P3 launched with `-demoLocation`, and the same
+    Pixel 7) sent nine times: in a DM, a group and Nearby, each a location alone, with words, and with a pasted
+    2,000-unit draft. Every body reached the Pixel byte for byte. A long one kept 1,970 units of the draft, a line feed
+    and the token, 2,000 in all. The Pixel drew each as a card at 37.421998, -122.084000, accurate to 5 m.
+    - The DM showed the chat's disclosure. After that yes, Nearby asked again in its own words, Not now staged nothing,
+      and the next tap asked again.
+    - Knit never reached CoreLocation: no prompt, no location arrow, no CoreLocation line in its process and no
+      authorization request from `locationd`. Its 21,000 log lines held no coordinate and no `geo:` token.
+    - Not checked on a device: `DeviceLocation` itself, meaning its prompt and the arrow clearing when the window closes
+      or Knit leaves, since a trial of it needs a location the Mac simulates and leaves Knit holding a grant. Also
+      unchecked: a Nearby yes standing for a DM, which needs an install with neither answer.
