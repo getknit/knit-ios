@@ -774,7 +774,8 @@ explicit direction.** Update this file in the change that ships an item.
     user adds the sender. Done. Adds at a distance (the token invite) are phase 2, a later order.
     - **Next: ticks that answer early** (found on a device 2026-12-01, shipped in 1.2.0 by the maintainer's choice). B's
       delivery tick for A's room post or group message is sealed under the quiet session the intro built, which
-      confirms A and ends B's quiet state before B's user acts. Android 2.13 does the same. A paired change with
+      confirms A and ends B's quiet state before B's user acts. knit-next's unreleased `main` does the same
+      (knit/knit-next#377). A paired change with
       knit-next, no wire change: send such a tick in the clear when the session is a quiet responder toward someone not
       accepted. ADR 2026-11.a25p's amendment names the seams, the two-engine test and the device rerun it owes.
   - **Remove contact** (knit-next ADR 2026-09.adgd), and a contacts list beyond New message.

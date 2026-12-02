@@ -96,8 +96,10 @@ ports the intro's send half.
     stopped re-sending, and A sealed its presence keys to B. B's `sendEpoch` left 0 for good, so `mayAnswer` turned
     true and the held answer would go at A's next profile pin, still with no user action. B's request row stayed, and
     Add still converged on one root.
-  - Android 2.13 does the same (`sealTick(answer = false)`, `MeshManager.kt:3871-3956`), so 1.2.0 shipped with it, by
-    the maintainer's choice (2026-12-01). It reveals less than 1.1.x, which answered every intro.
+  - knit-next's `main` does the same (`sealTick(answer = false)`, `MeshManager.kt:3917-3956` at `31b3040f2`), filed as
+    knit/knit-next#377 (confidential, 2026-12-02). Android 2.13.0 predates sc3w and answers every intro, so the gap
+    hasn't shipped there. 1.2.0 shipped with it, by the maintainer's choice (2026-12-01). It reveals less than 1.1.x,
+    which answered every intro.
   - **The follow-up**, a paired change with no wire change: those two seams send the tick in the clear, point to point,
     when the session is a quiet responder toward someone B hasn't accepted (`QuietSession.sparedByFanOut`, read with
     `mayAnswer`'s accepted rule in the seal's unit). It owes a two-engine test in `MeshEngineOneSidedAddTests` (A with a
