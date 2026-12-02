@@ -9,7 +9,7 @@ product:
   platforms: [ios]
   category: Communication
 document:
-  updated: 2026-11-26T00:00:00Z
+  updated: 2026-12-02T00:00:00Z
   coverage: complete
   canonical: https://github.com/getknit/knit-ios/blob/main/CHANGELOG.md
   locale: en
@@ -18,6 +18,11 @@ document:
 # Knit for iOS changelog
 
 ## Unreleased
+
+## 1.2.0 — 2026-12-02
+
+> Send your location from any chat, and turn on Link previews to show where a link goes before anyone opens
+> it. Adding someone by their link or code now asks them to add you back.
 
 ### Added
 
