@@ -75,10 +75,10 @@ reports:
   its link sits in your draft, before you tap Send, so the site sees your IP address and the time, even if you
   delete the link and never send it. A link made to track whoever opens it tracks a preview the same way. A
   preview posted in Nearby shows everyone in range which page it was.
-- **A preview can make one request on your local network.** Knit fetches a preview only from a site whose name
-  resolves to public addresses, but iOS looks the name up again when it connects, so a site that changes its
-  answer in between can send that one request to an address on your local network. Its reply never reaches a
-  card.
+- **A preview can reach your local network.** Knit fetches a preview only from a site whose name resolves to
+  public addresses, but iOS looks the name up again when it connects, so a site that changes its answer in
+  between can send the fetch's request to an address on your local network, or two if that address answers that
+  it wants a password. No password goes with them, and their reply never reaches a card.
 
 Anything beyond these is in scope and welcome: key handling and storage, the crypto envelope, signature
 verification, the CBOR and link-record parsers, and memory safety in the radio code.

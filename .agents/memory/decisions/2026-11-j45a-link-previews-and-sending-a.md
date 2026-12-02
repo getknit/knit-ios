@@ -52,7 +52,17 @@ hands the session both, with the choices below. The gates open as voice notes' d
   - **A hop that can't say where it connected is refused** (`PreviewWalk.walk`). hcvg judged the address the transport
     connected to again, but let a hop with no address through, which is what a late or missing metrics callback gives.
     A rebinding site's LAN reply could then reach a card, and so the walk now fails closed (security-reviewer,
-    2026-11-30). A Release trial confirms honest fetches still report an address, so previews don't quietly stop.
+    2026-11-30). The first device trial (2026-12-01) found every redirect refused that way: a hop the walk won't read,
+    cancelled after its head, reported no address within the 2 s wait. So `URLSessionTransport` drains such a body,
+    up to 64 KiB, and lets the task end on its own. A body past that bound is cut and refused, and its refusal reads
+    as `address` whatever the status, which a trial grepping reasons should know. Removing the drain as dead work would
+    refuse every redirect again.
+  - **No challenge is answered.** The hop's delegate leaves server trust to the system and turns down every other
+    challenge, so a hop never offers a credential, and a `Negotiate` challenge goes unanswered. Whether that keeps a
+    managed phone's single sign-on out is unmeasured, since the lab phone is unmanaged. It does not stop CFNetwork
+    sending a 401's request twice: on the lab iPhone, with and without the delegate, the second request was identical
+    and carried no credential (two Cloudflare ray ids; one `curl` made one). So a name that rebinds to a LAN host
+    answering 401 gets two requests there, not one.
 - **The sample chats** (ADR 2026-11.pydf) are App Review's walk of the store build.
   - **They send a location,** from the phone's real position, through the real disclosure and the system's prompt, so
     a reviewer meets both and sees the card. The sample's radio is `DemoRadio`, which never sights, dials or accepts.
@@ -96,9 +106,10 @@ to.
   is, and a request thread's cards wait for an accept. On the sender's side, `CardPictureMaker` decodes a site's
   picture of up to 2 MiB in Knit's own process.
 - **What a site learns** is in `SECURITY.md`'s known limits: the sender's IP address and when the link was typed, even
-  if it is never sent, and, for a card posted in Nearby, which page it was. hcvg's DNS-rebinding residual (one request
-  to a LAN address) is there too. A store build has no `NSLocalNetworkUsageDescription`. A rebinding attempt may
-  therefore draw iOS's Local Network prompt mid-compose; the Release trial records what it does.
+  if it is never sent, and, for a card posted in Nearby, which page it was. hcvg's DNS-rebinding residual (a request
+  to a LAN address, two if it answers 401) is there too. A store build has no `NSLocalNetworkUsageDescription`. A
+  rebinding attempt may therefore draw iOS's Local Network prompt mid-compose. No trial has shown it yet: it needs a
+  public rebinding name, a DNS service the maintainer hasn't approved.
 - **A location posted in Nearby is unencrypted.** The disclosure says so before the first send, and `SECURITY.md`'s
   Nearby limit names it.
 - **The store's screenshots show no ⋯ menu.** The demo scenes offer it only under `-demoLocation`, because the
@@ -117,15 +128,27 @@ to.
     the demo's has one;
   - `check.sh release`'s required and refused strings and its plist checks;
   - hcvg's and 6rgb's guards, unchanged.
-- **Owed before an upload** (trials on the lab iPhone, the Mac and the Pixel 7 on 2.13.0):
-  - link previews on a debug build: hcvg's owed list, with the hostile cases behind a throwaway tunnel;
-  - CoreLocation itself, once, with the position simulated from the Mac;
-  - a Release build over the dev app: off means off, the LAN cases with Local Network never granted, cards and
-    locations both ways (every honest fetch still makes a card, now that a hop with no address is refused), a quiet
-    release log, and the sample's location staying in the sample;
-  - two walks to the same HTTPS host from that build, captured with `rvictl` and `tcpdump` on the Mac, or at a TLS
-    endpoint we end ourselves, since the tunnel ends TLS at Cloudflare. The second ClientHello should offer no
-    `pre_shared_key`, session ticket or session id.
-
-  Their results are added here as they land. `check.sh release` passed on 2026-11-30 with the location key and both
+- **The device trials** (2026-12-01; the lab iPhone, the Mac, and the Pixel 7 on Knit for Android 2.13.0-alpha.1).
+  Notes and captures are kept privately. `check.sh release` had passed on 2026-11-30 with the location key and both
   required names in the Release binary, which shows a selector and a class name reach it whole.
+  - **Link previews, debug build.** Cards came from apple.com, en.wikipedia.org, github.com and the control page, and
+    after the drain from `http://` links and redirect chains. Through the tunnelled hostile server:
+    - Refused: a loop past 5 redirects (6 requests), redirects to 127.0.0.1, `169.254.169.254`, `2130706433` and
+      `[::1]`, `localtest.me`, and tags past 512 KiB.
+    - Bounded: a 600 KiB page and an 8 MiB gzip bomb made cards; a picture past 2 MiB, an SVG, a 60000² declared
+      canvas and a malformed picture made cards without one; a stalled and a dripping page timed out about 10 s in.
+    - Each request carried `User-Agent: WhatsApp/2`, its `Accept` and `Accept-Language: *`, and no cookie (a
+      `Set-Cookie` redirect's next hop sent none) or referer. A 401 went out twice, as above.
+  - **Between the phones.** Cards went iPhone to Pixel and Pixel to iPhone in a DM, a group and Nearby, all drawn.
+    The trial server's rude-titled card hid behind a tap on the iPhone, a tap on a card opened Safari, and VoiceOver
+    read a card in its row. A link shared from Safari was not tried: Knit has no share extension yet.
+  - **CoreLocation, debug build,** at Android's demo point simulated from the Mac: Knit's notice, iOS's prompt, While
+    Using, the tile, and the send; the arrow showed and cleared. Location Services offered Never, Ask Next Time and
+    While Using. Precise off sent iOS's coarsened point, 3.2 km. Knit's log held no coordinate.
+  - **A Release build over the dev app.** No bridge answered. With previews off, a pasted link made no request; turned
+    on, one walk (page, then picture). Its card and an approximate location reached the Pixel and were drawn, and the
+    Pixel's card was drawn on it. The sample's ⋯ menu sent a location, answered with a sample reply, and its Settings
+    showed no link previews; the Pixel's neighbours were unchanged after it, so nothing aired. Its log held nothing of
+    Knit's own, no host, coordinate or node id.
+  - **Skipped by the maintainer:** the ClientHello capture for TLS ticket reuse, and a rebinding trial of the Local
+    Network prompt. Both stay open as limits above.

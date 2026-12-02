@@ -868,8 +868,8 @@ explicit direction.** Update this file in the change that ships an item.
   2026-11-25, on par with Android's, and the sample chats carry two (ADR 2026-11.9847); `interop.py iphone-voice`,
   Android's tap-to-transcribe (knit-next ADR 2026-10.am8d) and a voice note in the store's screenshots are still to come. Link previews ship in every build since
   2026-11-30 (ADR 2026-11.hcvg, ADR 2026-11.j45a): Android's cards drawn, `0x400` signed, and the iPhone's own fetched
-  by its sender with the setting on, off by default; the sample chats have none. Their device trials, the hostile
-  server's among them, are owed before 1.2.0 uploads (j45a lists them).
+  by its sender with the setting on, off by default; the sample chats have none. Their device trials passed on
+  2026-12-01 (j45a), and found every redirect refused until unread bodies were drained.
   Profile photos and photos
   in chats are in flight (ADR 2026-10.nh55), reactions are in with a fixed six (ADR 2026-10.ehe6), quoted replies are
   in, in every thread (ADR 2026-10.mn29), and so are typing indicators, Android's row at a thread's foot (ADR
@@ -878,7 +878,7 @@ explicit direction.** Update this file in the change that ships an item.
 - **Shared locations** (ADR 2026-11.6rgb). The receive half is in every build since 2026-11-29: a location from
   Android draws as a card that opens in Maps, and every line that names the message says "📍 Location". Sending one,
   from the thread's ⋯ menu, ships in every build since 2026-11-30, the sample chats included, from the phone's real
-  position (ADR 2026-11.j45a). `DeviceLocation` itself still owes a device trial before 1.2.0 uploads. Left out, as on
+  position (ADR 2026-11.j45a). `DeviceLocation` passed its device trial at a simulated point on 2026-12-01. Left out, as on
   Android: live location, a place picker, and a "guide me" readout that points the way to a shared pin.
 - **Search, drafts and backups.** Search has its place already: a `.searchable` on the chat list's stack, which iOS 26
   puts at the bottom on the iPhone, with Android's sections for results (Chats, People, Messages; ADR 2026-10.5waw).

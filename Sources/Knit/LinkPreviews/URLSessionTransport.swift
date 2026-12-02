@@ -22,6 +22,8 @@
         private static let hopSeconds: TimeInterval = 15
         /// How long the address a hop connected to is waited for once its body is read, in milliseconds.
         private static let metricsWaitMilliseconds = 2000
+        /// How much of a body the walk won't read is drained so its hop ends on its own: a redirect's or an error page's.
+        private static let drainBytes = 65_536
 
         func get(
             _ url: String, headers: [(name: String, value: String)], limit: Int, reads: @Sendable (HTTPHead) -> Bool
@@ -58,6 +60,18 @@
                         }
                     }
                     body = read
+                } else {
+                    // A redirect or an error the walk won't read is drained, up to a bound, so its task ends on its own and
+                    // reports where it connected; cancelled after its head, it reported nothing in time on the lab iPhone
+                    // (2026-12-01), and the walk refuses a hop with no address (ADR 2026-11.j45a). One past the bound is cut
+                    // and refused as before.
+                    var drained = 0
+                    for try await _ in bytes {
+                        drained += 1
+                        if drained >= Self.drainBytes {
+                            break
+                        }
+                    }
                 }
                 bytes.task.cancel()
                 let remote = await watch.remoteAddress(within: .milliseconds(Self.metricsWaitMilliseconds))
@@ -113,6 +127,24 @@
             completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
             completionHandler(nil)
+        }
+
+        /// A server's trust is judged as the system judges it, and every other challenge is turned down, so a hop never offers
+        /// a credential and a `Negotiate` challenge isn't answered from a managed phone's single sign-on (ADR 2026-11.j45a).
+        /// It doesn't stop CFNetwork asking a 401 twice, which the lab iPhone did with and without it (2026-12-01): the
+        /// second request is identical and carries no credential. Cancelling would read as a transient failure, which
+        /// retries the card.
+        func urlSession(
+            _: URLSession, task _: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+            // The delegate's requirement escapes it; a signature that differs is a method URLSession never calls.
+            // swiftlint:disable:next unneeded_escaping
+            completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        ) {
+            if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
+                completionHandler(.performDefaultHandling, nil)
+            } else {
+                completionHandler(.rejectProtectionSpace, nil)
+            }
         }
 
         func urlSession(_: URLSession, task _: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
