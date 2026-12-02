@@ -46,7 +46,7 @@ import Testing
     }
 
     @Test func withTheGateOffNothingRuns() throws {
-        // A release build: may not blind, keys attached all the same.
+        // The gate shut, as in a store build up to 1.2.0: may not blind, keys attached all the same.
         let rig = LinkRig.iPhone(LinkRig.middle)
         rig.links.attachPresenceKeys(keys.source)
         rig.links.ownPresenceKeyChanged(keys.key)

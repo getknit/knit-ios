@@ -88,7 +88,8 @@ hands the session both, with the choices below. The gates open as voice notes' d
 - **The blinded advert stays debug-only** until a trial with two iPhones. A blinding iPhone has met only Androids and
   knit-peer on hardware, and the lab has one iPhone. A store Android older than 2.12.0 doesn't read its payload and
   never dials it. Store iPhones on 1.0.1 and 1.1.0 already read it; 1.0.0 doesn't. The roadmap keeps what its release
-  needs.
+  needs. (Amended 2026-12-02: a blinding Release build, 1.2.1 build 10, goes to TestFlight's open beta, ADR
+  2026-11.prsp's Phase 8. The App Store build stays held until the two-iPhone trial.)
 
 The alternative a reader reaches first for is keeping the sample free of real location reads, with a fixed demo point.
 App Review would then see the card but never the system's prompt, which is what a new usage string draws its attention

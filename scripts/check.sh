@@ -347,9 +347,9 @@ check_release_app() {
 	# Strings only debug code holds, each long enough to be stored whole rather than inline: the bridge's queue label
 	# (Sources/Knit/Debug/), the demo's launch line (AppEnvironment.demo), the defaults key that keeps a debug build's
 	# ratchet switch (Launch.options, ADR 2026-10.5sk9), the blinded advert writer's defaults key and the line its debug
-	# factory logs as it opens the gate (AppEnvironment.blindAdvert), since a store build has no switch and no writer
-	# until a two-iPhone trial (ADR 2026-11.prsp, ADR 2026-11.j45a), the line KnitBLE logs as the bridge arms its skipped
-	# unpublish (BLERadio.skipNextUnpublish, knit/knit-ios#53), and the line the spool's socket factory logs as it is made
+	# factory logs as it opens the gate (AppEnvironment.blindAdvert), since a store build has the writer, always on, and no
+	# switch (ADR 2026-11.prsp's phase 8), the line KnitBLE logs as the bridge arms its skipped unpublish
+	# (BLERadio.skipNextUnpublish, knit/knit-ios#53), and the line the spool's socket factory logs as it is made
 	# (URLSessionSpoolSocketFactory, ADR 2026-11.adrq), since a store build has no spool plane until it is approved, with
 	# the relay settings' own: the line their composition logs (AppEnvironment.startRelays), the line a relay invite logs
 	# as it opens (Launch.open(url:)), the defaults key of the relay list (DefaultsPreferences) and the Keychain service of

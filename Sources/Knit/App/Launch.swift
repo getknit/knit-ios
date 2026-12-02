@@ -73,7 +73,7 @@
 
         /// The launch's options, read as each try builds the environment, once protected data can be read: from the
         /// process's own arguments in a debug build (`-seedDemo`, the `-demo…` flags, `-ratchet on|off` and `-blind on|off`),
-        /// and from none in a release one, which always runs live with the ratchet on and no blinded advert (ADR 2026-10.8cy5,
+        /// and from none in a release one, which always runs live with the ratchet on and the blinded advert on (ADR 2026-10.8cy5,
         /// ADR 2026-11.prsp). A debug build also keeps `-ratchet`'s and `-blind`'s choices in its defaults for every launch
         /// after it that names none (ADR 2026-10.5sk9), the ones iOS makes by itself after an install or a reboot among them,
         /// and the bridge's `advert` keeps `-blind`'s there too. A running process keeps what its own start read, so a

@@ -19,6 +19,12 @@ document:
 
 ## Unreleased
 
+### Changed
+
+- Bluetooth scanners now see a tag in place of your iPhone's Knit ID, changing every 15 minutes while Knit is
+  open and at Knit's next wake in the background. A phone that links with yours still learns who you are, as
+  does anyone listening to a link with Knit for Android 2.11 or older.
+
 ### Fixed
 
 - Your phone no longer tells someone who added you by your link or code that you're connected, or sends them

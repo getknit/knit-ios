@@ -86,12 +86,13 @@ extension LinkManager {
         /// names no id to check (``LinkManager/candidates(_:now:)``). A `let` on the manager, so it never has to close a link.
         public var onlyLinks: Set<NodeId>?
         /// Whether this build may air a rotating tag instead of its id (Android's `BLIND_ADVERT`; ADR 2026-11.prsp), the build
-        /// gate: true in every debug build's factory and in knit-peer, false in release, which then has no switch. While it
-        /// holds, ``LinkManager/setBlinding(_:)`` turns the runtime switch on and off.
+        /// gate: true in the app's factory in every build, release included since ADR 2026-11.prsp's phase 8, and in knit-peer.
+        /// While it holds, ``LinkManager/setBlinding(_:)`` turns the runtime switch on and off; only the debug bridge and
+        /// knit-peer call it.
         public var blindsAdvert: Bool
         /// The runtime switch at construction (``LinkManager/setBlinding(_:)``): a debug build's stored `-blind` choice or its
-        /// default, knit-peer's `--blind`. It never sets the gate, so a process started with it off can still be turned on
-        /// from the bridge (ADR 2026-11.prsp, "Two gates").
+        /// default, on in a release build, which has no switch to turn, knit-peer's `--blind`. It never sets the gate, so a
+        /// process started with it off can still be turned on from the bridge (ADR 2026-11.prsp, "Two gates").
         public var blindSwitchOn: Bool
         /// The notification that says the wall clock was set, which `Mesh` hands the links as ``LinkManager/wallClockChanged()``:
         /// `nil` for the system's `NSSystemClockDidChange`. A test names its own, so its post reaches no other mesh in the

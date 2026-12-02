@@ -83,10 +83,10 @@ so the Linux peer leaves nearby Pixels' Wi-Fi Aware asleep.
 the node id: the `zzzz` prefix (bits 0–19 `11001` four times) and 108 bits of `HMAC-SHA256(presenceKey, label ‖
 ownerNodeId ‖ u64be(slot) ‖ u8(restart))`, a slot being 15 minutes of wall clock (`BlindTag.kt`; the `blind` section of
 `keyed-v1.json`). A blinding phone zeroes the digest cue, and at each slot edge and bring-up starts fresh presence and
-Coded sets on a fresh PSM, the old one accepting for 30 s more. Only a debug build writes tags today
-(`BuildConfig.BLIND_ADVERT`, and the bridge's `ADVERT` switch, on by default since `b66cfa828`), and only on a controller
-with extended advertising; release N airs its id and ships the readers and the keys, and release N+1, which turns writing
-on, waits on the iOS reader. This port reads tags (ADR 2026-11.sv5t; knit-next.md, "Owed here"). `AdvertPayload` keeps
+Coded sets on a fresh PSM, the old one accepting for 30 s more. Android writes tags only on a controller with extended
+advertising (`BuildConfig.BLIND_ADVERT`, and the bridge's `ADVERT` switch, on by default since `b66cfa828`): in every
+debug build, and in release since v2.13.0 (`app/build.gradle.kts:593`). Release 2.12 airs its id and ships the readers
+and the keys. This port reads tags (ADR 2026-11.sv5t; knit-next.md, "Owed here"). `AdvertPayload` keeps
 bytes 1–16 as `advertised`, says `blinded`, and drops a blinded payload whose bytes lack the prefix
 (`AdvertForm.hasTagPrefix`); a clear payload is an id whatever its bytes. `AdvertPayload(gattValue:)` reads a blinded GATT
 value with the prefix as a blinded form in both radios, which a blinding iPhone serves (ADR 2026-11.prsp), and Android's
@@ -569,7 +569,8 @@ The iPhone's writer (ADR 2026-11.prsp, Phase 2; `LinkManager+Writer.swift`, `+Ta
 GATT payload while `LinkManager.Configuration.blindsAdvert`, the build gate, holds and the runtime switch (`setBlinding`) is
 on. A debug build opens the gate and starts the switch where `-blind on|off` or the bridge's `advert` left it in the
 defaults, else on (`LaunchOptions.blindDefault`, on since companion change A11 and off before; `blindSwitchOn`),
-feeding the same value to `BLERadio(expectsBlinding:)`; release shuts the gate and has no switch. A flip with the radio
+feeding the same value to `BLERadio(expectsBlinding:)`. A release build, since 1.2.1 build 10 (ADR 2026-11.prsp's Phase
+8), opens the gate with the switch on and has nothing that turns it: no launch flag, defaults key or bridge. A flip with the radio
 up closes every channel past its dial (`link chN closed: the advert flipped to …`), so each peer relinks and looks the
 doorbell up again. The bridge's `advert` and `advert-rotate` read and move it
 (`AdvertStatus`, `ForcedRotation`; on the iPhone with `GattServingReport` beside them), never naming a tag. One snapshot (`AdvertWriter`: the form on the air, the one before it and the PSM) is replaced whole at each

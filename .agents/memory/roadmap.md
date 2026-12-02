@@ -544,9 +544,12 @@ explicit direction.** Update this file in the change that ships an item.
         - Store iPhones on 1.0.1 and 1.1.0 read a blinding iPhone's payload (`032e57e` and `fc56ab2` are in both tags);
           1.0.0 files it as a stranger. A store Android before 2.12.0 never dials it.
         - No pair test has a blinding iPhone beside a clear one in 1.1.0's configuration (`LinkRig.iPhone()`); add one
-          first.
+          first. Done: `BlindClearPairTests` (2026-12-02).
         - No harness drives a Release build: `interop.py` needs the bridge. Stale text to fix then: ADR 2026-09.xzpt's
-          2026-11-07 amendment ("is a stranger") and `ble-transport.md:82-89`.
+          2026-11-07 amendment ("is a stranger") and `ble-transport.md`'s release line. Both fixed on 2026-12-02.
+        - **TestFlight first** (2026-12-02): the maintainer asked for 1.2.1 build 10, build 9 with the flip, in the open
+          beta (ADR 2026-11.prsp's Phase 8). The App Store build still waits for the trial above, which build 10 lets
+          any two iPhones run.
 
       Phases 0 to 4 are committed (`edf12b8`, `1a2d9ff`, `032e57e`, `fc56ab2`, `6795964`). The phone-only trials passed on
       2026-11-11 (`.agents/context/linux-peer.md`, "What the blinded-advert writer showed"), and the dongle runs and

@@ -48,7 +48,8 @@ import Testing
         #expect(PeerCommand.usage.contains("[--no-presence-keys]"))
     }
 
-    /// The blinded advert's writer (ADR 2026-11.prsp): off unless `--blind`, as in a release build, and only for `run`.
+    /// The blinded advert's writer (ADR 2026-11.prsp): off unless `--blind`, so a Linux run that judges ids gets them unasked,
+    /// and only for `run`.
     @Test func blindingIsOffUnlessAsked() throws {
         #expect(try !run([]).blind)
         #expect(try run(["--blind"]).blind)

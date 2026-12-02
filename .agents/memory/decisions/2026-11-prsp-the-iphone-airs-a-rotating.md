@@ -51,7 +51,9 @@ value survives while `knit.sqlite` stays out of backups. Four facts shape what t
     keys on the day its writer ships. With it off, nothing is minted, rotated or sealed, but leavers' stored keys are
     still deleted.
   - `LinkManager.Configuration.blindsAdvert`, Android's `BLIND_ADVERT`, is the build gate: true in every debug build
-    (`#if DEBUG` in the app's factory), false in release, which has no switch, no launch flag and no defaults key. A
+    (`#if DEBUG` in the app's factory), false in release, which has no switch, no launch flag and no defaults key
+    (amended 2026-12-02, Phase 8, below: a release build opens the gate with the switch on, and still has none of the
+    three). A
     debug build has a runtime switch on top of it: the `-blind on|off` launch flag, kept in UserDefaults under
     `debug.launch.blind`, and the bridge's `advert blind`. The stored switch (or its default) sets the writer's state at
     construction and feeds `BLERadio(expectsBlinding:)`; it never sets the gate, or a process launched with the switch
@@ -514,7 +516,7 @@ leaves open:
 
 Phase 7, the debug default (2026-11-12): `LaunchOptions.blindDefault` is true, so a debug build with no `-blind` and no
 kept choice starts with the switch on. It waited on A11, merged to knit-next's `main` as `f018bc8ce`, and on its trial,
-run `70c5df` (`.agents/context/linux-peer.md`). Release builds stay clear: the `#else` factory
+run `70c5df` (`.agents/context/linux-peer.md`). Release builds stay clear until Phase 8: the `#else` factory
 (`AppEnvironment.blindAdvert`) shuts the gate and passes the switch off whatever `LaunchOptions` reads, and
 `check_release_app` fails a store build holding `debug.launch.blind` or the factory's debug line. knit-peer's `--blind`
 still starts off, so a Linux run that judges ids gets them unasked. A lab iPhone with no kept choice now blinds after an
@@ -523,3 +525,27 @@ of those runs stop the mesh within a minute of the flip. A flip, then a mesh sto
 was seen: the next start's PSM had no bluetoothd endpoint, and no run but `iphone-blind-reads` checks for that. So a
 lab iPhone that runs those keeps `-blind off`, which spares the flips. A soak (`scripts/soak.py`) leaves a blinding
 node out too. Guards: `LaunchBlindTests` and `scripts/check.sh release`.
+
+Phase 8, the release build (2026-12-02): the maintainer asked for a TestFlight beta, 1.2.1 build 10, that is the 1.2.0
+store build (build 9, `9807565`) with the writer on. The `#else` factory (`AppEnvironment.blindAdvert`) now returns the
+gate open and the switch on, and feeds the same value to `BLERadio(expectsBlinding:)`, so the doorbell's own service comes
+up first from launch. A release build still has no switch to turn: no launch flag, no defaults key and no bridge, so
+nothing in it calls `setBlinding`, and `check_release_app` still fails a store build holding `debug.launch.blind` or the
+debug factory's line. Nothing else the writer needs was behind `#if DEBUG`: our own keys were already sent in every
+build, KnitMesh has no `#if DEBUG`, and the mark store, the durable marks, restoration and the #53 recycle already ran in
+release. A release build logs no presence-key trail (`logsPresenceKeyTrail` false).
+
+- **Where it goes.** TestFlight's Open beta group, through Beta App Review. The App Store build stays held by ADR
+  2026-11.j45a until the two-iPhone trial, which build 10 now makes possible on any two iPhones.
+- **The pair test the roadmap asked for first,** `BlindClearPairTests`: a blinding iPhone beside a clear
+  `LinkRig.iPhone()`, which stands in for store 1.0.1 and 1.1.0 (both carry the reader, `CAP_BLIND_ADVERT`,
+  `CAP_LINK_SEAL` and a shut gate). The blinding side dials whatever the id order; the clear side dials a tag only past
+  its head start or while seeking. They cross a slot edge with `TAG_NEXT` taken and no redial, and the clear side
+  resolves the new tag by key as a contact and by claim as a stranger. With the clear rig withholding the blinded
+  advert, as 1.0.0 does, the head-start and seeking cases meet `RefuseLegacy`, so the suite can fail.
+- **What a blinding store iPhone costs the phones it meets.** A store iPhone on 1.0.0 files its payload as a stranger,
+  and only the blinding side's dial links that pair, with no `TAG_NEXT`. A store Android before 2.12.0 never dials it.
+  A clear iPhone in the foreground can't hear a blinding one in the background (the overflow area), so that pair rests
+  on the blinding side's seeking.
+- **What no harness checks.** `interop.py` needs the bridge, so no run drives or reads a Release build's advert. The
+  trial reads Knit's unified log and `bluetoothd` instead.

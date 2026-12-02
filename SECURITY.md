@@ -49,8 +49,10 @@ reports:
   and a group's indicator says which group it's for.
 - **Bluetooth links are encrypted between up-to-date phones.** A link between two phones on this version, or
   on the matching Knit for Android update, is encrypted, so a listener nearby sees only how much crosses it and
-  when. A link with an older Android phone isn't. Either way, your phone's Bluetooth signal still names it, and
-  any phone that connects learns who it is. Trust still comes from the signature Knit checks on every frame it
+  when. A link with an older Android phone isn't, and a listener on it reads your Knit ID. Your phone's
+  Bluetooth signal shows a tag in place of that ID, which changes every 15 minutes while Knit is open and the next
+  time Knit wakes in the background. Any phone that connects still learns who it is, and your contacts' phones
+  recognize the tag. Trust still comes from the signature Knit checks on every frame it
   acts on, and from end-to-end encryption on direct and group messages.
 - **Direct messages flood the mesh.** Only the recipient can open one, but relaying phones can see who is
   writing to whom, and how often.

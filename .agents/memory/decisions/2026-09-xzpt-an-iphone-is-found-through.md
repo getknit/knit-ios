@@ -129,7 +129,9 @@ something else, and Android would have read that as "runs Wi-Fi Aware". From 202
 never sets bit 3, so this port's advert and payload always carry its id: the iPhone stays a clear phone, and the
 writer that would blind its payload with its advert waits for an iOS ADR of its own (knit-next's `NEXT_WIRE_BREAK.md`
 item 13). `BlueZGattRetryTests.aCharacteristicThatHoldsABlindedPayloadIsAStranger` and `LinkTests`'
-`theFlagsThisPortWritesNeverSetTheAwareBit` pin both.
+`theFlagsThisPortWritesNeverSetTheAwareBit` pin both. (Superseded in part by ADR 2026-11.prsp, 2026-11-11: both radios
+read a blinded GATT payload carrying the `zzzz` prefix as a blinded form, and the iPhone writes one, in debug builds and,
+since 1.2.1 build 10 on 2026-12-02, in release.)
 
 **Amended 2026-11-09, for knit-ios #51 (ADR 2026-11.6zhj, knit-next ADR 2026-11.8mhs): bit 4 of the flags byte is
 `FLAG_LINK_SEAL` (`0x10`).** A build sets it in every advert it writes exactly when its HELLO carries `CAP_LINK_SEAL`,

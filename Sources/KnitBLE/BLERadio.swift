@@ -31,8 +31,9 @@
         private let credits: InboxCredits
 
         /// A radio that logs to `log`. `expectsBlinding` brings the doorbell's service up before the listener at a cold
-        /// launch whose persisted switch blinds, before the link manager's first advert says so (``GattServing``; ADR
-        /// 2026-11.prsp). A restoration only ever upgrades it to the split layout, and the advert still decides.
+        /// launch whose switch blinds (a debug build's persisted one, or a release build's, always on), before the link
+        /// manager's first advert says so (``GattServing``; ADR 2026-11.prsp). A restoration only ever upgrades it to the
+        /// split layout, and the advert still decides.
         public init(log: any KnitLog = SilentLog(), expectsBlinding: Bool = false) {
             let (stream, continuation) = AsyncStream<RadioEvent>.makeStream()
             let counted = OutboxLevels()

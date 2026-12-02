@@ -3,8 +3,8 @@ import Testing
 
 /// `-blind on` and `-blind off`, a debug build's runtime switch for the blinded advert (ADR 2026-11.prsp, "Two gates"): kept
 /// for every launch after it that names none, as `-ratchet` is, and on with neither since companion change A11. The
-/// app reads and keeps it only in a debug build, whose factory always opens the gate; a release build hands `LaunchOptions`
-/// no arguments and no kept choice, and its factory has no switch.
+/// app reads and keeps it only in a debug build; a release build hands `LaunchOptions` no arguments and no kept choice, and
+/// its factory has no switch: it opens the gate and blinds (ADR 2026-11.prsp's phase 8).
 @Suite struct LaunchBlindTests {
     @Test func theArgumentDecidesAndIsTheChoiceToKeep() {
         for stored in [nil, .off, .on] as [LaunchOptions.Choice?] {
@@ -25,7 +25,7 @@ import Testing
         #expect(LaunchOptions.blindDefault, "on since A11 merged and its trial passed")
         #expect(LaunchOptions(arguments: ["Knit"]).blind == LaunchOptions.blindDefault)
         // A release build hands no arguments and no kept choice, so it reads the default too, and its factory has no switch
-        // to set: what keeps it clear is the gate (`AppEnvironment+BlindAdvert.swift`), not this value.
+        // to set: it blinds whatever this value reads (`AppEnvironment+BlindAdvert.swift`).
         #expect(LaunchOptions(arguments: []).blind && LaunchOptions(arguments: []).blindChoice == nil, "a release build")
     }
 
