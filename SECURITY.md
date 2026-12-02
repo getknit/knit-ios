@@ -53,9 +53,10 @@ reports:
 - **Direct messages flood the mesh.** Only the recipient can open one, but relaying phones can see who is
   writing to whom, and how often.
 - **Adding someone shows relays the add until they add you back.** When you add someone by their link or by
-  scanning their code, your phone sends them a sealed request to add you back, as a direct message, and sends it
-  again every 20 hours until they do. Relaying phones can't read it, but they can see who it's from and who it's to,
-  so a scan shows that two people met, and when.
+  scanning their code, your phone sends them a sealed request to add you back, as a direct message. It sends it
+  again every 20 hours until their phone answers, which can come before they add you: a delivery tick for one of
+  your Nearby posts or group messages counts as an answer. Relaying phones can't read the request, but they can see
+  who it's from and who it's to, so a scan shows that two people met, and when.
 - **Group messages travel with their group's name, photo and member list in the clear,** so relaying phones can
   see who is in a group, what it is called, what its photo shows and how often each member writes.
 - **Leaving a group takes effect as word of it spreads.** Each member's phone stops sealing messages to you
