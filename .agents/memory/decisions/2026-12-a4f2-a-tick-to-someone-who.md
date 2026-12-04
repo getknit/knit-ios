@@ -132,7 +132,11 @@ trial found it on 2026-12-01 (a25p's amendment of that day), and 1.2.0 shipped w
     a stale ack moving nothing);
   - `MeshEngineQuietSeedTests` (a distribution the user starts reaches a quiet member; a re-send to one is held with no
     floor stamped, and goes once the group is accepted);
-  - the `contact-request` trial in `scripts/interop.py`, whose room posts before the hold catch a tick that seals.
+  - the `contact-request` trial in `scripts/interop.py`, whose room posts before the hold catch a tick that seals. On
+    2026-12-04 it passed 28 of 28 steps both ways, knit-peer at `50f13628` on dongle A against an emulator on dongle B
+    running knit-next's `ae93855cf`, the lab Pixels' Bluetooth off for the run: each side's tick to the adder's room
+    post arrived, and through 150 s of reads the added side stayed an unsealed responder and the adder unconfirmed,
+    until the add back confirmed one root. Not tried on a phone, nor a group's ticks or seeds on a device.
 
 **Amends ADR 2026-11.a25p:** its 2026-12-01 follow-up is done here, and the tick, the seed ack and the key request no
 longer answer a sender the user hasn't accepted. **Amends ADR 2026-10.5sk9's P5d amendment:** a tick toward an author
