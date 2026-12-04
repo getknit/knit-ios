@@ -223,10 +223,13 @@ publish it honestly.
   send repeats those bytes: over a live link it is `relay = false` and never custodied; escalated, it is originated
   and custodied, as below. A batch or a ride hold that goes over its author's link goes in sealed ticks of at most 64
   ids, since the author applies at most 128 from one tick (knit-next #173, phase P7g). Android sends the cleartext
-  tick to a non-ratchet author for up to 24 h, one per link-up.
-  It moves a group tick into custody, as one sealed batch, only for an author who can open a sealed one
-  (`canSealTickTo`, `MeshManager.kt:2460-2463`; `AckSync.kt`): an iPhone with the ratchet's switch on has opened it
-  since P5a. The batch is a DM-form ctl 5 frame that every node carries for 24 h and nothing purges. Ours take the
+  tick to a non-ratchet author for up to 24 h, one per link-up. A tick to an author we are quiet toward (someone whose
+  phone reached us first, by an add, a group's seed or a tick, on a session we answer and never sealed on, whom we have
+  not accepted) is never sealed and never escalated: it goes as the cleartext tick over the author's link (ADR
+  2026-12.a4f2).
+  The ledger moves a group tick into custody, as one sealed batch, only for an author who can open a sealed one
+  (`canSealTickTo`, `MeshManager.kt:2460-2463`; `AckSync.kt`) and whom we are not quiet toward: an iPhone with the
+  ratchet's switch on has opened it since P5a. The batch is a DM-form ctl 5 frame that every node carries for 24 h and nothing purges. Ours take the
   sealed form with the ratchet's switch on (phase P5d): P5c ported the ledger that sends it, and P5d's seams seal for
   it.
 - **The forged-ack guard:** apply an ack only if the acknowledged message is a room or group message, or if
@@ -386,5 +389,8 @@ publish it honestly.
   seed DM is an ordinary sealed DM, custodied and carried like any other. It never makes a row and is never
   acknowledged, so it purges nothing and every custody keeps it to its TTL. The seed outbox, not custody, records what a
   member holds. A seed the member never acknowledged is sealed again under a fresh id at a link-up, a re-offer, their
-  profile, their reset or their key request, floored at 15 minutes per group, member and pairwise root. A send unit that
-  fails writes no custody row and sends nothing.
+  profile, their reset or their key request, floored at 15 minutes per group, member and pairwise root. We hold our own
+  re-sends toward a member we are quiet toward (ADR 2026-12.a4f2). A member quiet toward us never acknowledges, so each
+  unacked re-send doubles the floor, up to 8 h: linked all day, about 8 custodied copies in the first day per group and
+  quiet member, then 3 a day, each counting against our own sender quota (ADR 2026-12.a4f2). A send unit that fails
+  writes no custody row and sends nothing.

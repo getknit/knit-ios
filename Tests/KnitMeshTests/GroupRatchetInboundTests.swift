@@ -13,6 +13,23 @@ import Testing
     private let alice = TestPeer(seed: 2)
     private let bob = TestPeer(seed: 3)
 
+    /// The epoch a group accept acknowledges per sender is its newest mint's, never the highest number: a sender that lost
+    /// its state mints from 1 again beside its old era's draining chains (ADR 2026-12.a4f2).
+    @Test func anAcceptAcknowledgesEachSendersNewestMintNotItsHighestEpoch() {
+        let chain = { (epoch: Int, mintedAt: Int64) in
+            GroupRecvChainRecord(epoch: epoch, mintedAt: mintedAt, chainKey: [UInt8](repeating: 7, count: 32), next: 0, lastUsedAt: 0)
+        }
+        let held: [NodeId: [GroupRecvChainRecord]] = [
+            alice.nodeId: [chain(4, 100), chain(5, 110), chain(1, 200)],
+            bob.nodeId: [chain(2, 50), chain(3, 60)],
+            me.nodeId: [chain(9, 300)],
+        ]
+        let members = Set([me, alice].map { ExactKey($0.nodeId.string) })
+        let newest = GroupRatchetInbound.newestHeldEpochs(held, members: members, me: me.nodeId)
+        #expect(newest == [alice.nodeId: 1], "the re-mint's epoch; never us, never a sender off the roster")
+        #expect(GroupRatchetInbound.newestHeldEpochs([alice.nodeId: []], members: members, me: me.nodeId).isEmpty)
+    }
+
     @Test func eachRefusalIsItsOwnDropAndOnlyAMissingSeedAsksForAKey() {
         let reasons = [GroupRatchetEngine.OpenOutcome.Failed.noKey, .duplicate, .badHeader, .aeadFail].map(GroupRatchetInbound.dropReason)
         #expect(reasons == [.groupRatchetNoKey, .groupRatchetDuplicate, .groupRatchetBadHeader, .groupRatchetAeadFail])

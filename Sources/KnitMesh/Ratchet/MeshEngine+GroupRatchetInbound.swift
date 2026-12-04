@@ -99,13 +99,22 @@ extension MeshEngine {
     /// facade's age gate and distinct-frame count, on the envelope's signed `sentAt` as it arrived; then the pinned peer
     /// with `CAP_RATCHET`, and a `CTL_GROUP_KEY_REQ` sealed through the DM ratchet, with the peer's prekey where no session
     /// is held, in a unit of its own; the floor is stamped once that unit commits. Outside any unit, as Kotlin runs it.
+    ///
+    /// Toward a sender we are quiet toward (``ControlFrame/machinery``'s gate), no request goes and none of the budget is
+    /// spent: the floor is not stamped and the heuristic keeps its ids, so every later undecryptable frame from that sender
+    /// asks again inside a seal's unit, logged at `.debug` (the `quiet-ticks` contract §3; knit-ios #66, knit-next #377).
+    /// Once the user accepts the group or the sender, the next such frame asks; failing one, the hourly
+    /// ``replayCustodiedGroupFrames(in:from:)`` over every group re-counts the frames our custody holds, so the request goes
+    /// within the hour.
     private func requestGroupKeyIfDue(_ envelope: RelayEnvelope, in group: String, from sender: NodeId, now: Int64) {
         guard groupRatchet.noteUndecryptable(in: group, from: sender, frameId: envelope.id, sentAt: envelope.sentAt, now: now) else {
             return
         }
         let request = MessageContent(body: "", ctl: MessageContent.Control.groupKeyRequest, gk: GroupKeyPayload(groupId: group))
         let what = "key request for group \(group)"
-        let sent = sendMachinery(request, to: sender, what: what) { GroupRatchetInbound.keyRequestPlan(to: stores.peers.peer(sender)) }
+        let sent = sendMachinery(request, to: sender, what: what, quietLevel: .debug) {
+            GroupRatchetInbound.keyRequestPlan(to: stores.peers.peer(sender))
+        }
         guard let id = sent else {
             return
         }

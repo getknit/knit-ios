@@ -38,6 +38,12 @@ extension RatchetSessions {
         /// It waits for the session to be answered (`AnswerSeal.Declined`, knit-next `RatchetSessions.kt:390-403` at
         /// `989abec66`).
         case declined
+        /// A seal asked as one of our own unprompted ctls (``RatchetSessions/sealTick(to:prekey:plaintext:aad:now:v3:accepts:)``:
+        /// a delivery tick, a seed's ack, a key request) found a quiet responder session, one the peer's init began and we
+        /// have never sealed on, toward a peer the user has not accepted (``QuietSession/quietToward(_:accepts:)``; knit-ios
+        /// #66, knit-next #377). Nothing changed: the seal would have confirmed the peer and opened the answer gate with no
+        /// act of the user's (ADR 2026-11.a25p). The caller sends the frame's cleartext form or nothing, and never holds it.
+        case quiet
     }
 
     /// An open's result (`peekOpen` and `commitOpen`, `RatchetSessions.kt:161-221`, in one phase).

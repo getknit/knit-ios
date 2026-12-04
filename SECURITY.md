@@ -32,11 +32,13 @@ reports:
   iPhone or Knit for Android 2.3 and later use Knit's epoch ratchet: each conversation moves to fresh keys
   after a day of use or 200 messages, and deletes the old ones once nothing needs them. The delivery ticks and
   reactions that go with those messages are sealed too, except a reaction Knit can't seal yet, such as one
-  sent before it holds the other phone's key, which goes in the clear. With a phone on an older version, and
-  in a group that includes one, messages fall back to Knit's static-key scheme (v1): whoever later obtains
-  your identity key can read every v1 message sent to it, and those messages' ticks and reactions travel in
-  the clear. The same goes for direct messages you send someone you added by their link or code, until their
-  phone's profile reaches yours: those use v1, and stay v1.
+  sent before it holds the other phone's key, which goes in the clear. A delivery tick for a group message
+  from someone who added you or put you in a group goes in the clear too, until you add them back or accept a
+  group they're in. With a phone on an older version, and in a group that includes one, messages fall back to
+  Knit's static-key scheme (v1): whoever later obtains your identity key can read every v1 message sent to it,
+  and those messages' ticks and reactions travel in the clear. The same goes for direct messages you send
+  someone you added by their link or code, until their phone's profile reaches yours: those use v1, and stay
+  v1.
 - **Forward secrecy covers what was recorded off the air, not the phone itself.** Someone holding your
   unlocked phone can read the messages stored on it, and each conversation keeps its newest few keys there,
   which open the messages sealed under them. A conversation's first messages, and those after a reset, are
@@ -53,10 +55,12 @@ reports:
 - **Direct messages flood the mesh.** Only the recipient can open one, but relaying phones can see who is
   writing to whom, and how often.
 - **Adding someone shows relays the add until they add you back.** When you add someone by their link or by
-  scanning their code, your phone sends them a sealed request to add you back, as a direct message. It sends it
-  again every 20 hours until their phone answers, which can come before they add you: a delivery tick for one of
-  your Nearby posts or group messages counts as an answer. Relaying phones can't read the request, but they can see
-  who it's from and who it's to, so a scan shows that two people met, and when.
+  scanning their code, your phone sends them a sealed request to add you back, as a direct message. It sends
+  it again every 20 hours until their phone answers. Their phone can answer once they add you back or accept a
+  group you're both in, and also when it confirms delivery of a direct message you sent them, even if they
+  haven't added you yet. A delivery tick for one of your Nearby posts or group messages doesn't count as an
+  answer. Relaying phones can't read the request, but they can see who it's from and who it's to, so a scan
+  shows that two people met, and when.
 - **Group messages travel with their group's name, photo and member list in the clear,** so relaying phones can
   see who is in a group, what it is called, what its photo shows and how often each member writes.
 - **Leaving a group takes effect as word of it spreads.** Each member's phone stops sealing messages to you

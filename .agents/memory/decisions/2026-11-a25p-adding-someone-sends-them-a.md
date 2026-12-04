@@ -89,25 +89,16 @@ ports the intro's send half.
 - **What still answers a sender the user hasn't added.** A DM's sealed receipt does (knit-next #290's DM half, out of
   scope), and so does one recovery path, tracked privately, beside the group machinery's own open issue. This
   change neither adds nor widens any of them, and they work as on Android.
-  - **So does a delivery tick for a room post or a group message** (amended 2026-12-01). A device trial with the lab
-    iPhone adding a fresh knit-peer found it. B delivered one of A's room posts from A's custody and sealed its tick
-    under the quiet responder session the intro built (`sealLiveTick` and `originateTick`, gate `.any`). The answer
-    gate never sees that seal. The tick confirmed A's session (`pe >= 1`), so A's intro settled about 36 s in and
-    stopped re-sending, and A sealed its presence keys to B. B's `sendEpoch` left 0 for good, so `mayAnswer` turned
-    true and the held answer would go at A's next profile pin, still with no user action. B's request row stayed, and
-    Add still converged on one root.
-  - knit-next's `main` does the same (`sealTick(answer = false)`, `MeshManager.kt:3917-3956` at `31b3040f2`), filed as
-    knit/knit-next#377 (confidential, 2026-12-02). Android 2.13.0 predates sc3w and answers every intro, so the gap
-    hasn't shipped there. 1.2.0 shipped with it, by the maintainer's choice (2026-12-01). It reveals less than 1.1.x,
-    which answered every intro.
-  - **The follow-up**, a paired change with no wire change: those two seams send the tick in the clear, point to point,
-    when the session is a quiet responder toward someone B hasn't accepted (`QuietSession.sparedByFanOut`, read with
-    `mayAnswer`'s accepted rule in the seal's unit). It owes a two-engine test in `MeshEngineOneSidedAddTests` (A with a
-    room post in custody adds B, B ticks it, B's `sendEpoch` stays 0), a group-tick variant, and the device rerun.
+  - **Some seals B's phone made on its own could answer early** (amended 2026-12-01; knit-ios #66 and
+    knit/knit-next#377, both confidential). A device trial found it, and knit-next's `main` had it too. Android 2.13.0
+    predates sc3w and answers every intro, so it hasn't shipped there. 1.2.0 shipped with it, by the maintainer's
+    choice (2026-12-01); it reveals less than 1.1.x, which answered every intro.
+  - **Done** (amended 2026-12-04) by ADR 2026-12.a4f2: no tick, seed ack or key request answers a sender the user
+    hasn't accepted.
 - **The device trial** (2026-12-01; the lab iPhone on a debug build of `main` and fresh knit-peer identities on a
   dongle, refused every other node). With the peer adding the iPhone, the iPhone held its answer 60 s, again across a
   relaunch, and after a Dismiss; its "Added you" row survived the relaunch and stayed gone after the Dismiss. Add then
-  confirmed one root, with DMs both ways. With the iPhone adding the peer, the ticks above broke the hold, twice. Not
+  confirmed one root, with DMs both ways. With the iPhone adding the peer, the hold broke (knit-ios #66), twice. Not
   tried on a device: dismissal's 20 h re-send, a group co-member, or a reinstall while a request stands.
 - **The contract's other costs, recorded as Android records them:**
   - a stranger whose init we hold gets no sealed profile from the fan-out, so a room-only stranger sees our cleartext
@@ -126,7 +117,8 @@ ports the intro's send half.
   - `MeshEngineContactIntroTests`, `MeshEngineContactRequestTests` (the gate, the live era, silent replace, dismissal,
     block, a failed unit, accept after a restart and with no session);
   - `MeshEngineOneSidedAddTests` (two engines: a one-sided add, Add, the restart and restore variants, the receipt
-    check, the persisted floor);
+    check, the persisted floor; since ADR 2026-12.a4f2 a tick to the adder that answers nothing, and a group co-member
+    that stays quiet until it accepts the group);
   - `AddedYouTests` in KnitAppCore;
   - `MeshEngineAnswerGateTests` (each clause of the gate, the owed debt paid at the pin, the start's answers, the
     cap of 256), `RatchetAnchorKeepTests` and `RatchetRestoreLabTests+ReclaimKeep` (when an anchor is kept);

@@ -249,8 +249,9 @@ Kotlin wins.
         Android's alone.
       - **A card's name** (`3d587088`, for Add contact, ADR 2026-10.tpr5): Android cuts it at 32 UTF-16 units on a
         code-point boundary (`clampToUtf16`), as `ContactCard.clampName` does. `docs/CONTACT_CARD.md` moved only for the
-        spool (`3cd25bc0`). `795b0883` and `f5a6edab`, no intro to a peer whose profile lacks `CAP_RATCHET`, are
-        Android's alone while this port sends no intro.
+        spool (`3cd25bc0`). `795b0883` and `f5a6edab`, no intro to a peer whose profile lacks `CAP_RATCHET`, came
+        here with the intro's send half (ADR 2026-11.a25p): `wantIntro` refuses such a peer, and a pinned profile
+        without the bit withdraws a pending intro.
       - **The wire vectors,** synced alone at `9c3d487b` (2026-10-19), then with the rest at the pin:
         - **What came in at `9c3d487b`:** 14 fixtures for features this port has not taken. Calls (`messageContentCall*`,
           `bd7c905b`, knit-next ADR 2026-10.3tee), supporter badges on the profile (`profilePayloadBadges`,

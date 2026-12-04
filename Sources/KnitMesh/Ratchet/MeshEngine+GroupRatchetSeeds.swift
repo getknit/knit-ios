@@ -30,12 +30,18 @@ extension MeshEngine {
 
     /// Records a member's `CTL_GROUP_KEY_ACK` in the seed outbox, inside the open's unit of the DM that carried it (`onKeyAck`,
     /// `InboundPipeline.kt:1213-1217`): only a newer epoch moves the row, and an ack with no row is ignored. A store that fails
-    /// fails the unit.
-    func recordSeedAck(_ seeds: GroupKeyPayload?, from sender: NodeId) {
+    /// fails the unit. Answers the group and the acknowledged epoch, for the seed re-send floor to drop back to 15 min once
+    /// the unit commits when the ack covers the epoch it was stamped with (``GroupSendFloors/seedAcked(in:by:epoch:)``, ADR
+    /// 2026-12.a4f2), or `nil` for an ack with no row.
+    func recordSeedAck(_ seeds: GroupKeyPayload?, from sender: NodeId) -> SeedAck? {
         guard let seeds, let epoch = seeds.ackEpoch else {
-            return
+            return nil
         }
-        _ = groupRatchet.onKeyAck(epoch, from: sender, in: seeds.groupId, now: clock.wallMilliseconds())
+        guard case .joined(.some, _) = groupRatchet.onKeyAck(epoch, from: sender, in: seeds.groupId, now: clock.wallMilliseconds())
+        else {
+            return nil
+        }
+        return SeedAck(group: seeds.groupId, epoch: epoch)
     }
 
     /// After the outermost commit, the group facade's floor moves for what the DM's unit adopted, and the fresh chains are
@@ -52,23 +58,76 @@ extension MeshEngine {
     /// a `CTL_GROUP_KEY_ACK`, always v2, sealed through the DM ratchet in a unit of its own and originated once it commits, so
     /// the sender's outbox stops re-sending. Best effort: a lost ack costs one idempotent re-distribution later, and a seal
     /// that cannot be made sends nothing, as Kotlin's `sealDm` answering null does.
+    ///
+    /// Toward a sender we are quiet toward (``ControlFrame/machinery``'s gate), no ack goes and none is queued: the ack would
+    /// confirm the sender's init and answer it with no act of the user's (the `quiet-ticks` contract §3; knit-ios #66,
+    /// knit-next #377). The seed is adopted and custody replayed all the same. Once the user accepts the group or the
+    /// sender, the ack waits for the sender's next copy of the seed, which its outbox re-sends while unacknowledged at its
+    /// next link-up with us, each 60-second re-offer while we are linked, or its pin of our profile, floored per group, member
+    /// and root at 15 minutes after its first unacknowledged copy and doubling per copy to 8 hours, so an ack after a long
+    /// quiet may wait up to 8 hours for the next copy (``flushPendingGroupKeys(for:force:)``,
+    /// ``GroupRatchetOutbound/seedFloorMilliseconds(afterSends:)``; the `quiet-ticks` contract §3, revision 4; ADR
+    /// 2026-12.a4f2).
     func acknowledgeSeeds(_ epoch: Int, in group: String, to sender: NodeId) {
         let ack = MessageContent(body: "", ctl: MessageContent.Control.groupKeyAck, gk: GroupKeyPayload(groupId: group, ackEpoch: epoch))
         let what = "ack of group seed \(epoch) for \(group)"
-        let sent = sendMachinery(ack, to: sender, what: what) { GroupRatchetInbound.seedAckPlan(to: stores.peers.peer(sender)) }
+        let sent = sendMachinery(ack, to: sender, what: what, quietLevel: .info) {
+            GroupRatchetInbound.seedAckPlan(to: stores.peers.peer(sender))
+        }
         if let id = sent {
             log.log(.info, "mesh sent \(sender) the \(what) as \(id)")
         }
     }
 
+    /// The user accepted group `groupId`: the newest seed we hold from each other member on its roster is acknowledged
+    /// once, through ``acknowledgeSeeds(_:in:to:)``, whose gate passes now that the group is accepted (the `quiet-ticks`
+    /// contract §3, revision 6, the maintainer's choice; ADR 2026-12.a4f2; knit-ios #66). An ack we held while quiet toward
+    /// its sender so goes at once, with no wait for the sender's next copy, which its back-off may hold for hours. Nothing
+    /// records which acks were held: an ack the sender already has is stale there, idempotent, and moves no floor. The
+    /// epoch per sender is its newest mint's (``GroupRatchetInbound/newestHeldEpochs(_:members:me:)``), read from our
+    /// receive chains in a unit of its own; a read that fails, a group we do not hold or have left, and a member we hold no
+    /// chain from send nothing. Then the floored re-send pass every trigger runs goes for each other member
+    /// (``flushPendingGroupKeys(for:force:)``), so a seed of ours we held toward one goes at once.
+    func acknowledgeHeldSeeds(in groupId: String) {
+        guard configuration.ratchet else {
+            return
+        }
+        let unit = stores.transactor.atomically { () -> (members: [NodeId], acks: [NodeId: Int])? in
+            guard let group = stores.groups.group(groupId), !group.hasLeft else {
+                return ([], [:])
+            }
+            let chains = stores.groupRatchet.holdings(of: groupId).recvChains
+            let acks = GroupRatchetInbound.newestHeldEpochs(chains, members: Set(group.members.map(ExactKey.init)), me: nodeId)
+            return (group.members.compactMap(NodeId.init).filter { $0 != nodeId }, acks)
+        }
+        guard case .committed(let accepted) = unit else {
+            log.log(.warning, "mesh no seed acks on accepting \(groupId): a store failed")
+            return
+        }
+        let inOrder = { (lhs: NodeId, rhs: NodeId) in lhs.string.utf16.lexicographicallyPrecedes(rhs.string.utf16) }
+        for (sender, epoch) in accepted.acks.sorted(by: { inOrder($0.key, $1.key) }) {
+            acknowledgeSeeds(epoch, in: groupId, to: sender)
+        }
+        // Our own re-sends we held toward them go now too, each under its floor, rather than at the next trigger, which
+        // for a member we reach only through a relay can be an hour off (the `quiet-ticks` contract §3, revision 7).
+        for member in accepted.members.sorted(by: inOrder) {
+            flushPendingGroupKeys(for: member, force: false)
+        }
+    }
+
     /// The group form's machinery, `content`, sealed to `peer` through the DM ratchet in a unit of its own, as `plan` says,
     /// originated once it commits (``sealControl(_:to:in:plan:)``), and answers its frame's id, or `nil`, logged as `what`,
-    /// when nothing went: no way to seal it, or a store that failed.
-    func sendMachinery(_ content: MessageContent, to peer: NodeId, what: String, plan: () -> RatchetOutbound.ReceiptPlan?) -> String? {
+    /// when nothing went: no way to seal it, we are quiet toward `peer` (logged at `quietLevel`), or a store that failed.
+    func sendMachinery(
+        _ content: MessageContent, to peer: NodeId, what: String, quietLevel: LogLevel,
+        plan: () -> RatchetOutbound.ReceiptPlan?
+    ) -> String? {
         switch sealControl(content, to: peer, in: .machinery, plan: plan) {
         case .sealed(let sealed):
             originateSealed(sealed)
             return sealed.frame.envelope.id
+        case .quiet:
+            log.log(quietLevel, "mesh no \(what) to \(peer): we are quiet toward them")
         case .unreadable, .unsealable, .declined:
             // Machinery is never asked as an answer, so it never declines.
             log.log(.info, "mesh no \(what) to \(peer): nothing to seal it with")

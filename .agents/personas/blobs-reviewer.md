@@ -309,7 +309,7 @@ verify.
     nothing anywhere.
   - A sealed tick is sealed once and re-sent verbatim, only over a live link (no back-off here: ADR 2026-10.5sk9, P5c).
   - A group tick toward an absent author who can open a sealed one escalates into one sealed, custodied batch
-    (knit-next ADR 033).
+    (knit-next ADR 033), unless we are quiet toward them (ADR 2026-12.a4f2).
 - **Flooding** (`custody.md`, "Flooding"). The SeenSet keeps 4,096 ids for 10 minutes, and a frame is marked seen
   before it is verified. `LinkCrossings` lets a frame cross one link once in 10 minutes, 1,024 entries a link. Room
   posts pass an ingress budget of 240, then 30 a minute per link.

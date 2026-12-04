@@ -84,9 +84,10 @@ import Testing
         #expect(served(frameIdOf("g-early"), in: lab) == 0, "nobody served it again")
         #expect(relayed(frameIdOf("g-early"), in: lab) == 1, "and the replay sent no copy of its own")
         // The seed was Alice's first DM, and Alice is a co-member we never accepted, so her init's answer is held (ADR
-        // 2026-11.a25p) and only the seed's ack goes, which confirms her session as well.
-        let answers = [MessageContent.Control.groupKeyAck]
-        #expect(ourChats(in: lab, after: before, android: android).map { $0?.ctl } == answers, "nothing of the replay's own")
+        // 2026-11.a25p), and so is the seed's ack, which would answer it under the session her seed began (knit-ios #66):
+        // nothing of ours goes.
+        #expect(ourChats(in: lab, after: before, android: android).isEmpty, "nothing of the replay's own, and no ack")
+        #expect(lab[0].ratchetRecords(of: alice).session?.sendEpoch == 0, "we never sealed on her session")
         exchangeDigests(lab)
         #expect(served(frameIdOf("g-early"), in: lab) == 0)
         #expect(relayed(frameIdOf("g-early"), in: lab) == 1)
@@ -239,7 +240,8 @@ import Testing
         let fixture = try EngineFixture.ratcheting(me, stores: stores)
         let android = try AndroidPeer(alice)
         try fixture.pin(android)
-        let group = fixture.holdGroup(with: [alice])
+        // The user accepted the group, so the seed's ack may answer the session Alice's seed begins (knit-ios #66).
+        let group = fixture.holdGroup(with: [alice], accepted: true)
         let author = GroupFormAuthor(android, in: group.id)
         fixture.transport.clear()
         refusing.refusesWrites = true

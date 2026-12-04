@@ -136,3 +136,4 @@ the same number. Cite an ADR by its id, exactly as its heading spells it.
 | [2026-11.6rgb](decisions/2026-11-6rgb-a-shared-location-is-a.md) | A shared location is a geo: token in the words, as on Android | messages, ui, privacy, interop |
 | [2026-11.a25p](decisions/2026-11-a25p-adding-someone-sends-them-a.md) | Adding someone sends them a request to add you back | contacts, crypto |
 | [2026-11.j45a](decisions/2026-11-j45a-link-previews-and-sending-a.md) | Link previews and sending a location ship in the store build | store, privacy, network, ui |
+| [2026-12.a4f2](decisions/2026-12-a4f2-a-tick-to-someone-who.md) | No tick, seed ack or key request answers someone we haven't accepted | contacts, crypto |

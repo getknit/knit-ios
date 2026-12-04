@@ -28,14 +28,18 @@ extension MeshEngine {
     /// A frame asked ``ControlFrame/Gate/confirmedOnly`` is sealed only under a confirmed session
     /// (``RatchetSessions/sealDm(to:prekey:plaintext:aad:now:v3:confirmedOnly:)``), and one asked ``ControlFrame/Gate/answer(ridesOwnFirstContact:)``
     /// only under a session the peer holds (``RatchetSessions/sealAnswer(to:prekey:plaintext:aad:now:v3:ridesOwnFirstContact:)``),
-    /// which otherwise answers ``ControlSealing/declined``. Every seal carries the tag of the root it committed under, out of
-    /// the seal's own result (``SealedControl/rootTag``; `sealDmTagged`, `RatchetSessions.kt:367-379` at knit-next
-    /// `cad69c77b`).
+    /// which otherwise answers ``ControlSealing/declined``. One asked ``ControlFrame/Gate/tick`` is never sealed under a
+    /// quiet responder session toward a peer the user has not accepted
+    /// (``RatchetSessions/sealTick(to:prekey:plaintext:aad:now:v3:accepts:)``), which answers ``ControlSealing/quiet``,
+    /// acceptance read inside the unit by ``acceptsUnprompted(_:)``. Every seal carries the tag of the root it committed
+    /// under, out of the seal's own result (``SealedControl/rootTag``; `sealDmTagged`, `RatchetSessions.kt:367-379` at
+    /// knit-next `cad69c77b`).
     func sealControl(
         _ content: MessageContent, to peer: NodeId, in frame: ControlFrame, plan readPlan: () -> RatchetOutbound.ReceiptPlan?
     ) -> ControlSealing {
         var readable = false
         var declined = false
+        var quiet = false
         let unit = stores.transactor.atomically { () -> SealedControl? in
             guard let plan = readPlan() else {
                 return nil
@@ -49,9 +53,12 @@ extension MeshEngine {
             let aad = MessageCrypto.header(id: id, senderId: nodeId.string, sentAt: stamp, thread: peer.string)
             let sealing = seal(content.sealBytes(v3: plan.readsCryptoV3), under: plan, aad: aad, now: now, gate: frame.gate)
             // Joined is the one answer a seal inside our unit gives that may go, once our unit commits. The facade's
-            // `unavailable`, `refusedKey` and `declined` abandon it, and a store that failed has failed it already.
+            // `unavailable`, `refusedKey`, `declined` and `quiet` abandon it, and a store that failed has failed it already.
+            // A refusal abandons the facade's own unit before anything is written, so it comes back settled, nested or not
+            // (``RatchetSessions/answer(_:settlement:otherwise:)``): there is no joined refusal.
             guard case .joined(.sealed(let enc, let rootTag), let settlement) = sealing else {
                 declined = sealing == .settled(.declined)
+                quiet = sealing == .settled(.quiet)
                 return nil
             }
             let chat = ChatContent(attachmentHash: frame.attachmentHash, enc: enc)
@@ -73,7 +80,7 @@ extension MeshEngine {
         case .failed:
             return .failed
         case .abandoned:
-            return declined ? .declined : readable ? .unsealable : .unreadable
+            return declined ? .declined : quiet ? .quiet : readable ? .unsealable : .unreadable
         }
     }
 
@@ -82,6 +89,12 @@ extension MeshEngine {
         _ bytes: SealBytes, under plan: RatchetOutbound.ReceiptPlan, aad: [UInt8], now: Int64, gate: ControlFrame.Gate
     ) -> RatchetSessions.Answer<RatchetSessions.Sealing> {
         let v3 = bytes.scheme == EncEnvelope.Version.compactRatchet
+        if gate == .tick {
+            let peer = plan.bundle.nodeId
+            return ratchet.sealTick(
+                to: plan.bundle, prekey: plan.prekey, plaintext: bytes.plaintext, aad: aad, now: now, v3: v3
+            ) { acceptsUnprompted(peer) }
+        }
         guard case .answer(let rides) = gate else {
             return ratchet.sealDm(
                 to: plan.bundle,
@@ -155,11 +168,24 @@ internal struct ControlFrame {
         /// A session the peer holds, never one our seal would start, our unanswered reset, or our unanswered first-contact
         /// init unless `ridesOwnFirstContact`: a ✓✓ that answers (``RatchetSessions/sealAnswer(to:prekey:plaintext:aad:now:v3:ridesOwnFirstContact:)``).
         case answer(ridesOwnFirstContact: Bool)
+        /// Any, one our seal would start included, but a quiet responder session toward a peer the user has not accepted:
+        /// our own unprompted ctls, a delivery tick and the group machinery, which would otherwise answer an init the
+        /// answer gate holds (``RatchetSessions/sealTick(to:prekey:plaintext:aad:now:v3:accepts:)``; knit-ios #66, knit-next
+        /// #377).
+        case tick
     }
 
-    /// A receipt's or a tick's (phase P5d): dated now, with nothing beside the seal.
+    /// A DM's receipt (phase P5d): dated now, with nothing beside the seal. A DM's sealed receipt may answer a quiet
+    /// responder, as Kotlin's does (knit-next #290's DM half, ADR 2026-11.a25p's accepted cost), so its gate stays ``Gate/any``.
     static func receipt(relay: Bool) -> Self {
         Self(relay: relay, sentAt: nil, attachmentHash: nil)
+    }
+
+    /// A delivery tick's for a room post or a group message (phase P5d): dated now, with nothing beside the seal, and never
+    /// sealed under a quiet responder session toward a peer the user has not accepted (``Gate/tick``), where its caller
+    /// sends the cleartext tick instead (the `quiet-ticks` contract §2).
+    static func tick(relay: Bool) -> Self {
+        Self(relay: relay, sentAt: nil, attachmentHash: nil, gate: .tick)
     }
 
     /// A ✓✓ sealed as an answer only (`sealAnswer`, knit-next `927eeba98`): originated, dated now, with nothing beside the
@@ -180,8 +206,9 @@ internal struct ControlFrame {
 
     /// The group form's machinery (phase P6a2): a seed's ack and a key request, originated and dated now with nothing beside
     /// the seal, as Kotlin's `ackGroupSeed` and `maybeRequestGroupKey` originate theirs (`InboundPipeline.kt:1576-1584`,
-    /// `:1719-1728`).
-    static let machinery = Self(relay: true, sentAt: nil, attachmentHash: nil)
+    /// `:1719-1728`). Never sealed under a quiet responder session toward a peer the user has not accepted (``Gate/tick``):
+    /// nothing goes then, and nothing in its place (the `quiet-ticks` contract §3; knit-ios #66, knit-next #377).
+    static let machinery = Self(relay: true, sentAt: nil, attachmentHash: nil, gate: .tick)
 
     /// Our sealed profile's (phase P5e): originated, dated now, with our `photo`'s hash beside the seal, so a carrier that
     /// cannot read the frame can still pull the photo (`MeshManager.kt:2901-2911`).
@@ -202,6 +229,10 @@ internal enum ControlSealing {
     /// nothing goes in its place, cleartext or v1. Only a frame asked ``ControlFrame/Gate/answer(ridesOwnFirstContact:)``
     /// answers it; its caller holds what it owes for the session's answer (``RatchetPresentationState/heldTicks``).
     case declined
+    /// A tick's or the machinery's seal found a quiet responder session toward a peer the user has not accepted
+    /// (``RatchetSessions/Sealing/quiet``): nothing was written. Only a frame asked ``ControlFrame/Gate/tick`` answers it. A
+    /// tick's caller sends the cleartext tick in its place, the machinery's sends nothing, and neither holds it.
+    case quiet
     /// The seal joined a unit its caller opened, and what it wrote stays in that unit: the chain's advance and, for an
     /// originated frame, its custody row. If that unit commits, an originated frame stands in our custody unflooded and
     /// unmarked, and the next custody exchange serves it, so it reaches the peer after all. A live-link tick, never

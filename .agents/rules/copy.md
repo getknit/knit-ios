@@ -11,11 +11,13 @@ Rules for any text a person reads.
   purpose, with a lawyer's read for the exception.
 - **Scope every security claim to what it covers.** Direct and group messages are end-to-end encrypted. Between
   phones running the ratchet (this build, and Knit for Android 2.3 and later) they also have forward secrecy, and
-  their reactions and delivery ticks are sealed. Toward an older phone, and in a group that includes one, they take
-  v1, which has none, and the reactions and ticks go in the clear. So does a DM sent to someone added by link or code
-  before their profile arrives (ADR 2026-10.tpr5). A group's name, photo and member list are never
-  encrypted, and neither are typing indicators. The Nearby room is open to everyone in range. Forward secrecy
-  covers what was recorded off the air, not a phone in someone's hands (ADR 2026-10.5sk9).
+  their reactions and delivery ticks are sealed, except a tick to someone whose phone reached the user's first (an
+  add, a group they made) and whom the user hasn't accepted, which goes in the clear until they do (ADR
+  2026-12.a4f2). Toward an older phone, and in a group that includes one, they take v1, which has none, and the
+  reactions and ticks go in the clear. So does a DM sent to someone added by link or code before their profile
+  arrives (ADR 2026-10.tpr5). A group's name, photo and member list are never encrypted, and neither are typing
+  indicators. The Nearby room is open to everyone in range. Forward secrecy covers what was recorded off the air,
+  not a phone in someone's hands (ADR 2026-10.5sk9).
 - **Name the boundary once, and plainly.** The iPhone finds new people while Knit is open. In the background
   it looks for people only once it has lost its last link, and stops after a few tries that lead nowhere (ADR
   2026-10.mueg). Its links stay up there, but a suspended Knit reads them only when a phone wakes it (ADR

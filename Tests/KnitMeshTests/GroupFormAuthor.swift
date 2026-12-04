@@ -76,12 +76,16 @@ final class GroupFormAuthor {
 
 extension EngineFixture {
     /// Holds the group of `me` and `others` as a row, its creator the first of `others`, and answers the roster its frames
-    /// carry (`seedRatchetGroup`, `InboundPipelineTest.kt:5726-5731`).
+    /// carry (`seedRatchetGroup`, `InboundPipelineTest.kt:5726-5731`). `accepted` has the user accept its thread, which lets
+    /// our seed acks and key requests seal toward a member whose init we hold and have never sealed on (knit-ios #66).
     @discardableResult
-    func holdGroup(with others: [TestPeer], left: Bool = false) -> GroupInfo {
+    func holdGroup(with others: [TestPeer], left: Bool = false, accepted: Bool = false) -> GroupInfo {
         let info = KnitMeshTests.roster([me] + others, createdBy: others[0])
         let members = info.members.map { GroupMember(nodeId: $0) }
         stores.groups.save(GroupRecord(id: info.id, createdBy: info.createdBy, createdAt: 1, hasLeft: left, roster: members))
+        if accepted {
+            engine.accept(info.id)
+        }
         return info
     }
 

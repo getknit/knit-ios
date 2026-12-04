@@ -79,7 +79,7 @@ extension MeshEngine {
         case MessageContent.Control.groupKey:
             arrival.seeds = adoptGroupSeeds(content.gk, from: sender)
         case MessageContent.Control.groupKeyAck:
-            recordSeedAck(content.gk, from: sender)
+            arrival.seedAcked = recordSeedAck(content.gk, from: sender)
         case MessageContent.Control.groupKeyRequest where origin == .firstVerdict:
             // Answered after the commit, never from the start's replay, whose request was answered before the restart.
             arrival.keyRequest = content.gk?.groupId
@@ -123,13 +123,20 @@ extension MeshEngine {
         if let message = arrival.message {
             announce(message, envelope, sender: sender, via: hop)
         }
+        if let ack = arrival.seedAcked {
+            groupFloors.seedAcked(in: ack.group, by: sender, epoch: ack.epoch)
+        }
         if arrival.resealsUnacked {
+            // Its seeds' back-off drops back first, so the forced re-send meets the first floor (ADR 2026-12.a4f2).
+            groupFloors.seedsReset(by: sender)
             resealRecentDirectMessages(to: sender)
             // A ctl is never a row, so the re-seal cannot bring back a seed the wiped peer lost: forced, since its outbox
             // row's ack predates the wipe (`InboundPipeline.kt:1320-1324`).
             flushPendingGroupKeys(for: sender, force: true)
         }
         if let group = arrival.keyRequest {
+            // Its back-off drops back first, so the answer meets the first floor (ADR 2026-12.a4f2).
+            groupFloors.seedRequested(in: group, by: sender)
             redistributeGroupKey(in: group, to: sender)
         }
         if let seeds = arrival.seeds, let epoch = seeds.ackEpoch {
@@ -267,6 +274,9 @@ internal struct RatchetArrival {
     var resealsUnacked = false
     /// The group a key request's first verdict asks our seeds for, answered once the unit commits (phase P6b).
     var keyRequest: String?
+    /// The group and epoch a key ack acknowledged, its outbox row there: the re-send floor drops back after the commit when
+    /// the ack covers the epoch it was stamped with.
+    var seedAcked: SeedAck?
     /// The seeds a group key adopted, joined to the unit, whose floor settles and whose ack goes once it commits.
     var seeds: SeedAdoption?
     /// Whether it was a sealed profile marked as a contact request (ADR 2026-11.a25p), at any origin: after the commit, a
@@ -287,4 +297,13 @@ internal struct SeedAdoption {
     let freshChains: Int
     /// The group facade's floor, moved once the unit commits.
     let settlement: GroupRatchetSessions.Settlement
+}
+
+/// What one `CTL_GROUP_KEY_ACK` acknowledged, its outbox row found inside its DM's unit, for the seed re-send floor after
+/// that unit commits (ADR 2026-12.a4f2).
+internal struct SeedAck {
+    /// The group the ack names.
+    let group: String
+    /// The epoch it acknowledges.
+    let epoch: Int
 }

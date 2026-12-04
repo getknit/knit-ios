@@ -7839,6 +7839,10 @@ def contact_request(arguments: argparse.Namespace) -> int:
     taps Add on the request, and both confirm on one root. In `phone-adds` the peer reports the request
     (`contactRequest`), holds the answer the same way, and its `add-contact` of the emulator's link confirms both.
 
+    Before the hold, each side posts in Nearby and the other delivers and ticks it (the `quiet-ticks` contract, knit-ios
+    #66): the added side's tick to the adder's post must reach the adder, in the clear, and the hold then catches a tick
+    that sealed under the intro's session and so answered it.
+
     A DM then goes each way. `pm clear` wipes the app's data, so the run refuses any serial but an emulator's: a lab phone
     never loses its identity (`.agents/rules/devices.md`)."""
     phone = Phone(_emulator_only(arguments.device))
@@ -7907,6 +7911,7 @@ def _peer_adds_phone(phone: Phone, peer: Peer, phone_id: str, run: Run, hold: fl
     card = phone.bridge("INTRO", card=True)["url"]
     run.step("peer-adds-add", lambda: _contact_added(peer.command(cmd="add-contact", text=card), phone_id))
     run.step("peer-adds-request-on-phone", lambda: _phone_added_you(phone, peer.node_id, converge))
+    _room_ticks_both_ways(phone, peer, run, "peer-adds", converge)
     run.step("peer-adds-answer-held", lambda: _hold_answer(adder=peer, added=phone, adder_id=peer.node_id, added_id=phone_id, hold=hold))
     run.step("peer-adds-phone-adds-back", lambda: _phone_adds_back(phone, peer.node_id))
     run.step("peer-adds-one-session", lambda: _ratchet_agreement(peer, phone, phone_id, converge))
@@ -7921,10 +7926,30 @@ def _phone_adds_peer(phone: Phone, peer: Peer, phone_id: str, run: Run, hold: fl
         "phone-adds-request-on-peer",
         lambda: {"at": peer.wait(lambda line: line.get("event") == "contactRequest" and line.get("from") == phone_id, converge)["_at"]},
     )
+    _room_ticks_both_ways(phone, peer, run, "phone-adds", converge)
     run.step("phone-adds-answer-held", lambda: _hold_answer(adder=phone, added=peer, adder_id=phone_id, added_id=peer.node_id, hold=hold))
     back = phone.bridge("INTRO", card=True)["url"]
     run.step("phone-adds-peer-adds-back", lambda: _contact_added(peer.command(cmd="add-contact", text=back), phone_id))
     run.step("phone-adds-one-session", lambda: _ratchet_agreement(peer, phone, phone_id, converge))
+
+
+def _room_ticks_both_ways(phone: Phone, peer: Peer, run: Run, direction: str, converge: float) -> None:
+    """Each side posts in Nearby, and the other delivers the post and ticks it (the `quiet-ticks` contract, knit-ios #66):
+    the peer's post shows the emulator's tick as a `delivered` event, and the emulator's shows the peer's as `received`.
+    Whichever side was added ticks the adder's post while it still holds the adder's intro unanswered, so its tick must
+    go in the clear; the `answer-held` step after this reads whether it sealed instead."""
+    nonce = secrets.token_hex(3)
+    from_peer = f"contact-request room from the peer {nonce}"
+    sent = peer.command(cmd="room", text=from_peer)
+    run.step(f"{direction}-room-peer-to-phone", lambda: _timed(lambda: _has(phone.state("nearby"), from_peer), converge))
+    run.step(f"{direction}-room-peer-ticked", lambda: _delivered(peer, sent, converge))
+    from_phone = f"contact-request room from the phone {nonce}"
+    phone.send(from_phone)
+    run.step(
+        f"{direction}-room-phone-to-peer",
+        lambda: _latency(peer.wait(lambda line: line.get("event") == "message" and line.get("body") == from_phone, converge)),
+    )
+    run.step(f"{direction}-room-phone-ticked", lambda: _timed(lambda: _received(phone.state("nearby"), from_phone), converge))
 
 
 def _fresh_android(phone: Phone) -> str:

@@ -28,8 +28,13 @@ public import KnitWire
 ///   `nextDeadline` or `sweep`. The ledger is in the middle of a change of its own when it asks, and Swift's exclusivity
 ///   check traps. So the room ticks a sealed batch carries are the ledger's to take and to give back, where Kotlin's
 ///   `originateDeliveryTick` takes them itself (`MeshManager.kt:1948-1957`).
+/// - **The fallback is also taken toward a quiet author** (knit-ios #66, knit-next #377): under a session the author's init
+///   began and we have never sealed on, while the user has not accepted the author, each seal answers "cannot seal" with
+///   nothing written, since sealing would answer the init the answer gate holds (ADR 2026-11.a25p). The ledger sends the
+///   cleartext tick over a link, and a batch that would have escalated goes point to point instead.
 /// - **No blocked gate:** a blocked author's tick is sealed, batched and escalated like anyone's (`MeshManager.kt:1863-1865`;
-///   ADR 2026-10.5wgg, amended). A cleartext tick to a blocked author alone would show the block on the air.
+///   ADR 2026-10.5wgg, amended). A cleartext tick to a blocked author alone would show the block on the air. The quiet test
+///   reads acceptance alone, never the author's block, so it keeps this.
 /// - **The engine's seams live under `Sources/KnitMesh/Ratchet/`,** beside the send unit they share, which the crypto
 ///   reviewer's gate covers, as it covers this file.
 public protocol TickSealing {

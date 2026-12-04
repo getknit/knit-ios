@@ -58,7 +58,8 @@ internal struct IntroDriver {
     }
 }
 
-/// The two quiet-session predicates (ADR 2026-11.a25p). They differ on purpose, and must never be unified.
+/// The two quiet-session predicates (ADR 2026-11.a25p), ``sparedByFanOut(_:)`` and ``owesAnswerOnAccept(_:)``. They differ on
+/// purpose, and must never be unified. ``quietToward(_:accepts:)`` is the first with the peer's acceptance beside it.
 internal enum QuietSession {
     /// Whether the sealed profile's fan-out spares `session` while its peer's DM is not accepted: we are its responder and
     /// have never sealed anything on it, under any root (`!weAreInitiator && sendEpoch == 0`, Android's `exports` filter,
@@ -69,6 +70,19 @@ internal enum QuietSession {
     /// send would ever end it.
     static func sparedByFanOut(_ session: RatchetEngine.SessionState) -> Bool {
         !session.weAreInitiator && session.sendEpoch == 0
+    }
+
+    /// Whether a seal of our own unprompted ctls (a delivery tick, a seed's ack, a key request) refuses `session`: it is a
+    /// quiet responder by ``sparedByFanOut(_:)``'s test, and `accepts`, the acceptance half of the answer gate
+    /// (``MeshEngine/mayAnswer(_:)``), says no (the `quiet-ticks` contract §1; knit-ios #66, knit-next #377). Such a seal
+    /// would confirm the peer's session and end our quiet, so the answer gate would pass with no act of the user's. `accepts`
+    /// is asked only of a quiet session. No session at all is not quiet: a seal there starts one as initiator, as before.
+    /// `sendEpoch` only rises, so a stale acceptance read costs at most one tick in the clear that could have been sealed.
+    static func quietToward(_ session: RatchetEngine.SessionState?, accepts: () -> Bool) -> Bool {
+        guard let session, sparedByFanOut(session) else {
+            return false
+        }
+        return !accepts()
     }
 
     /// Whether the user's accept owes `session` our sealed profile as its answer: we are its responder and have sealed

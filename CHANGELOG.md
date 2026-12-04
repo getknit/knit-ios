@@ -19,6 +19,12 @@ document:
 
 ## Unreleased
 
+### Fixed
+
+- Your phone no longer tells someone who added you by your link or code that you're connected, or sends them
+  your profile, just because it delivered their Nearby posts or group messages. Their request still waits in
+  Message requests for you.
+
 ## 1.2.0 — 2026-12-02
 
 > Send your location from any chat, and turn on Link previews to show where a link goes before anyone opens

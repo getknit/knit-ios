@@ -60,6 +60,24 @@ internal enum GroupRatchetInbound {
         return !member.departed
     }
 
+    /// The epoch to acknowledge from each sender in `members` other than `me`, out of the receive chains we hold for them
+    /// (``MeshEngine/acknowledgeHeldSeeds(in:)``, ADR 2026-12.a4f2): the chain of the newest mint, by the sender's
+    /// `mintedAt`, then its epoch, never the highest epoch number alone. A sender that lost its state mints again from
+    /// epoch 1 under a newer `mintedAt`, and its old era's chains drain beside the new one for 48 h; acknowledging the old
+    /// era's higher number would raise the sender's outbox past epochs we never adopted, and it would never re-send them.
+    /// Both clocks are the sender's own, so the order is its own. A sender we hold no chain from has no entry.
+    static func newestHeldEpochs(_ recvChains: [NodeId: [GroupRecvChainRecord]], members: Set<ExactKey>, me: NodeId) -> [NodeId: Int] {
+        recvChains.reduce(into: [:]) { newest, held in
+            let (sender, chains) = held
+            guard sender != me, members.contains(ExactKey(sender.string)),
+                let chain = chains.max(by: { ($0.mintedAt, $0.epoch) < ($1.mintedAt, $1.epoch) })
+            else {
+                return
+            }
+            newest[sender] = chain.epoch
+        }
+    }
+
     /// The founding roster a seed carries for its own group, which may pin the group (`pinRosterFromSeed`, `:1490-1492`):
     /// none for an older build's seed, and a roster naming another group or over the cap is malformed and ignored, so the
     /// seed parks as one with none.

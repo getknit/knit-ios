@@ -205,10 +205,11 @@ extension MeshEngine {
                 return nil
             }
             return RatchetSealed(envelope: envelope, form: .fallback, settlement: nil)
-        case .failed, .settled(.sealed), .settled(.declined), .joined(.declined, _):
+        case .failed, .settled(.sealed), .settled(.declined), .joined(.declined, _), .settled(.quiet), .joined(.quiet, _):
             // A store failed, which fails the caller's unit with it. A seal settles by itself only as the outermost unit,
             // which inside ours it never is; were it to, this seal is dropped unsent, and the key it spent is never used
-            // again. Only an answer's seal declines, which a DM never asks.
+            // again. Only an answer's seal declines, and only a tick's is quiet, which a DM never asks; neither may take
+            // the v1 arm, which would be a downgrade.
             return nil
         }
     }

@@ -129,19 +129,89 @@ import Testing
 
     @Test func theSeedFloorHoldsFifteenMinutesPerGroupMemberAndRoot() {
         var floors = GroupSendFloors()
-        #expect(floors.seedMayGo(in: "g-1", to: alice.nodeId, root: 1, now: 0))
-        floors.seedWent(in: "g-1", to: alice.nodeId, root: 1, now: 0)
+        #expect(floors.seedMayGo(in: "g-1", to: alice.nodeId, root: 1, epoch: 1, now: 0))
+        floors.seedWent(in: "g-1", to: alice.nodeId, root: 1, epoch: 1, now: 0)
         let floor = GroupRatchetOutbound.seedResendMilliseconds
-        #expect(!floors.seedMayGo(in: "g-1", to: alice.nodeId, root: 1, now: floor - 1), "the same root, inside the floor")
-        #expect(floors.seedMayGo(in: "g-1", to: alice.nodeId, root: 1, now: floor))
-        #expect(floors.seedMayGo(in: "g-1", to: alice.nodeId, root: 2, now: 1), "a root the member has left holds nothing back")
-        #expect(floors.seedMayGo(in: "g-1", to: alice.nodeId, root: nil, now: 1), "nor does losing the session")
+        #expect(!floors.seedMayGo(in: "g-1", to: alice.nodeId, root: 1, epoch: 1, now: floor - 1), "the same root, inside the floor")
+        #expect(floors.seedMayGo(in: "g-1", to: alice.nodeId, root: 1, epoch: 1, now: floor))
+        #expect(floors.seedMayGo(in: "g-1", to: alice.nodeId, root: 2, epoch: 1, now: 1), "a root the member has left holds nothing back")
+        #expect(floors.seedMayGo(in: "g-1", to: alice.nodeId, root: nil, epoch: 1, now: 1), "nor does losing the session")
         #expect(
-            floors.seedMayGo(in: "g-1", to: bob.nodeId, root: 1, now: 1) && floors.seedMayGo(in: "g-2", to: alice.nodeId, root: 1, now: 1))
+            floors.seedMayGo(in: "g-1", to: bob.nodeId, root: 1, epoch: 1, now: 1)
+                && floors.seedMayGo(in: "g-2", to: alice.nodeId, root: 1, epoch: 1, now: 1))
         // A group id is compared by its bytes: U+212A KELVIN SIGN is another group than K.
-        floors.seedWent(in: "g-K", to: bob.nodeId, root: nil, now: 0)
-        #expect(floors.seedMayGo(in: "g-\u{212A}", to: bob.nodeId, root: nil, now: 1))
+        floors.seedWent(in: "g-K", to: bob.nodeId, root: nil, epoch: 1, now: 0)
+        #expect(floors.seedMayGo(in: "g-\u{212A}", to: bob.nodeId, root: nil, epoch: 1, now: 1))
         #expect(floor == 900_000, "SEED_RESEND_FLOOR_MS")
+    }
+
+    /// The back-off (the `quiet-ticks` contract §3, revision 4; ADR 2026-12.a4f2): 15, 30, 60, 120, 240, then 480 min, the cap.
+    @Test func theSeedFloorDoublesPerUnackedSendToAnEightHourCap() {
+        let minute: Int64 = 60_000
+        let curve = (0...9).map { GroupRatchetOutbound.seedFloorMilliseconds(afterSends: $0) / minute }
+        #expect(curve == [15, 15, 30, 60, 120, 240, 480, 480, 480, 480], "a count of 0 reads as 1")
+        #expect(GroupRatchetOutbound.seedFloorMilliseconds(afterSends: .max) == GroupRatchetOutbound.seedResendCapMilliseconds)
+        #expect(GroupRatchetOutbound.seedResendCapMilliseconds == 480 * minute)
+    }
+
+    /// Each unacknowledged send under one root and epoch waits out the floor its count sets, and nothing earlier.
+    @Test func eachUnackedSendWaitsOutTheNextFloor() {
+        var floors = GroupSendFloors()
+        var now: Int64 = 0
+        for sends in 1...8 {
+            #expect(floors.seedMayGo(in: "g-1", to: alice.nodeId, root: 1, epoch: 1, now: now), "send \(sends) may go")
+            floors.seedWent(in: "g-1", to: alice.nodeId, root: 1, epoch: 1, now: now)
+            let floor = GroupRatchetOutbound.seedFloorMilliseconds(afterSends: sends)
+            #expect(!floors.seedMayGo(in: "g-1", to: alice.nodeId, root: 1, epoch: 1, now: now + floor - 1), "inside floor \(sends)")
+            now += floor
+        }
+        #expect(floors.seeds[GroupSendFloors.Key("g-1", alice.nodeId)]?.sends == 8)
+    }
+
+    /// The five drop-backs: the member's ack of the stamped epoch (a stale one moves nothing), its key request and its reset
+    /// keep the last send's stamp and restart the curve at 15 min; a new epoch of ours and a new pairwise root go at once,
+    /// as a first send, and count from 1 again.
+    @Test(arguments: ["ack", "request", "reset", "epoch", "root"])
+    func theBackOffDropsBackToTheFirstFloor(cause: String) {
+        var floors = GroupSendFloors()
+        for index in 0..<4 {
+            floors.seedWent(in: "g-1", to: alice.nodeId, root: 1, epoch: 1, now: Int64(index) * 100_000_000)
+        }
+        floors.seedWent(in: "g-2", to: alice.nodeId, root: 1, epoch: 1, now: 0)
+        floors.seedWent(in: "g-2", to: alice.nodeId, root: 1, epoch: 1, now: 1)
+        let last: Int64 = 300_000_000
+        let first = GroupRatchetOutbound.seedResendMilliseconds
+        #expect(!floors.seedMayGo(in: "g-1", to: alice.nodeId, root: 1, epoch: 1, now: last + first), "four sends: 120 min")
+        var (root, epoch) = (Int64(1), 1)
+        switch cause {
+        case "ack":
+            floors.seedAcked(in: "g-1", by: alice.nodeId, epoch: 0)
+            #expect(floors.seeds[GroupSendFloors.Key("g-1", alice.nodeId)]?.sends == 4, "an older epoch's ack moves nothing")
+            floors.seedAcked(in: "g-1", by: alice.nodeId, epoch: 1)
+        case "request":
+            floors.seedRequested(in: "g-1", by: alice.nodeId)
+            #expect(floors.seeds[GroupSendFloors.Key("g-2", alice.nodeId)]?.sends == 2, "in that group alone")
+        case "reset":
+            floors.seedsReset(by: alice.nodeId)
+            #expect(floors.seeds[GroupSendFloors.Key("g-2", alice.nodeId)]?.sends == 1, "in every group")
+        case "epoch":
+            epoch = 2
+            #expect(floors.seedMayGo(in: "g-1", to: alice.nodeId, root: root, epoch: epoch, now: last + 1), "a new seed goes at once")
+        default:
+            root = 2
+            #expect(floors.seedMayGo(in: "g-1", to: alice.nodeId, root: root, epoch: epoch, now: last + 1), "a new root goes at once")
+        }
+        if ["ack", "request", "reset"].contains(cause) {
+            #expect(!floors.seedMayGo(in: "g-1", to: alice.nodeId, root: root, epoch: epoch, now: last + first - 1))
+            #expect(floors.seedMayGo(in: "g-1", to: alice.nodeId, root: root, epoch: epoch, now: last + first), "15 min again")
+            floors.seedWent(in: "g-1", to: alice.nodeId, root: root, epoch: epoch, now: last + first)
+            #expect(floors.seeds[GroupSendFloors.Key("g-1", alice.nodeId)]?.sends == 2, "the curve restarted")
+        } else {
+            floors.seedWent(in: "g-1", to: alice.nodeId, root: root, epoch: epoch, now: last + 1)
+            #expect(floors.seeds[GroupSendFloors.Key("g-1", alice.nodeId)]?.sends == 1, "a first send")
+            #expect(floors.seedMayGo(in: "g-1", to: alice.nodeId, root: root, epoch: epoch, now: last + 1 + first))
+        }
+        #expect(floors.seeds[GroupSendFloors.Key("g-1", bob.nodeId)] == nil)
     }
 
     @Test func theRejoinRekeyIsDueOncePerHourPerGroupAndMember() {

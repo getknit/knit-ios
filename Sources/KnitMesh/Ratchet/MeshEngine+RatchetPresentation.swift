@@ -56,9 +56,9 @@ extension MeshEngine {
         case .unreadable, .unsealable:
             seals.reactionsSealedFallback += 1
             originateCleartext(reaction)
-        case .failed, .declined:
-            // A reaction is never asked as an answer, so `.declined` cannot come; were it to, nothing goes, as when a store
-            // fails.
+        case .failed, .declined, .quiet:
+            // A reaction is never asked as an answer or a tick, so `.declined` and `.quiet` cannot come; were one to, nothing
+            // goes, as when a store fails.
             log.log(.warning, "mesh reaction on \(reaction.messageId) not sent: a store failed")
         case .joined:
             log.log(.warning, "mesh reaction on \(reaction.messageId) held back: asked for inside a store unit")
@@ -126,9 +126,10 @@ extension MeshEngine {
                 presentation.sealedProfileVersions[peer] = own.version
             case .failed:
                 log.log(.warning, "mesh sealed profile to \(peer) not sent: a store failed")
-            case .unreadable, .unsealable, .joined, .declined:
+            case .unreadable, .unsealable, .joined, .declined, .quiet:
                 // Left owed for the next heal: a peer whose pinned profile dropped the bit, a seal the facade could not make,
-                // or a unit a caller opened. A profile is never asked as an answer, so it never declines.
+                // or a unit a caller opened. A profile is never asked as an answer or a tick, so it never declines and is
+                // never quiet.
                 continue
             }
         }
@@ -273,8 +274,8 @@ extension MeshEngine {
             log.log(.info, "mesh answered \(peer)'s init as \(sealed.frame.envelope.id)")
         case .unreadable:
             log.log(.info, "mesh answer to \(peer)'s init owed until its prekey pins")
-        case .unsealable, .declined:
-            // A profile is never asked as an answer, so it never declines.
+        case .unsealable, .declined, .quiet:
+            // A profile is never asked as an answer or a tick, so it never declines and is never quiet.
             presentation.answers.unanswered(peer)
         case .failed, .joined:
             // A store that failed, or a unit a caller opened: since the gate reads in a unit of its own, an answer asked

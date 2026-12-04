@@ -39,7 +39,7 @@ import Testing
 
     @Test func aSeedCtlDmAdoptsTheChainAndIsNeverPersistedOrAcked() throws {
         let (fixture, android) = try rig()
-        let group = fixture.holdGroup(with: [alice])
+        let group = fixture.holdGroup(with: [alice], accepted: true) // so the seed's ack may seal (knit-ios #66)
         let author = GroupFormAuthor(android, in: group.id)
         try deliverSeed(fixture, author, id: frameIdOf("seed1"))
         #expect(fixture.recvChains(group.id, from: alice).count == 1, "adopted through the real ctl path")

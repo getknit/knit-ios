@@ -66,6 +66,30 @@ extension RatchetSessions {
         return seal(request, to: peer, gate: .answer(ridesOwnFirstContact: ridesOwnFirstContact))
     }
 
+    /// Seals one of our own unprompted ctls to `peer`: a delivery tick for a room post or a group message, a seed's ack, a
+    /// key request (the `quiet-ticks` contract §2-§3; knit-ios #66, knit-next #377). As
+    /// ``sealDm(to:prekey:plaintext:aad:now:v3:confirmedOnly:)`` does, a session with no row is started from `prekey`, but
+    /// under a quiet responder session (``QuietSession/quietToward(_:accepts:)``) toward a peer `accepts` says the user has not
+    /// accepted, it answers ``Sealing/quiet`` with nothing changed: such a seal would confirm the peer's init and end our
+    /// quiet, so the answer gate (ADR 2026-11.a25p) would pass with no act of the user's. Decided here, inside the seal's own
+    /// unit, from the row the seal would use. `accepts` reads the engine's stores inside that unit, so a read that fails fails
+    /// it, and it is asked only when the row held is quiet. A stale yes costs at most one seal; `sendEpoch` only rises.
+    public func sealTick( // swiftlint:disable:this function_parameter_count - `sealDm`'s request, and its gate's read
+        to peer: PublicKeyBundle,
+        prekey: PeerPrekey?,
+        plaintext: [UInt8],
+        aad: [UInt8],
+        now: Int64,
+        v3: Bool = false,
+        accepts: () -> Bool
+    ) -> Answer<Sealing> {
+        let request = SealRequest(plaintext: plaintext, aad: aad, prekey: prekey, now: now, v3: v3)
+        // The read is used only inside this call's unit; the optional parameter merely lets the other gates pass none.
+        return withoutActuallyEscaping(accepts) { accepts in
+            seal(request, to: peer, gate: .tick, accepts: accepts)
+        }
+    }
+
     /// Whether an answer's seal declines under `held`, a session we hold: only while our own init is unanswered, and with
     /// `ridesOwnFirstContact` only while that init is a reset's, re-rooted, marked or an after-wipe one, its stamp set
     /// (`declinesOwnInit`, knit-next `RatchetSessions.kt:438-451` at `989abec66`). A plain first seal's init leaves
@@ -76,20 +100,26 @@ extension RatchetSessions {
     }
 
     /// What a DM seal may ride: anything, a session `sealDm` would start included; a confirmed session alone (a ctl 11's);
-    /// or a session the peer holds (an answer's).
+    /// a session the peer holds (an answer's); or anything but a quiet responder toward a peer not accepted (a tick's or
+    /// the group machinery's, ``sealTick(to:prekey:plaintext:aad:now:v3:accepts:)``).
     enum SealGate: Equatable {
         case any
         case confirmedOnly
         case answer(ridesOwnFirstContact: Bool)
+        case tick
     }
 
     /// What `gate` answers, with nothing changed, under the session `held`, or `nil` when the seal may go on: a confirmed-only
-    /// seal finds no confirmed session (``Sealing/unavailable``), or an answer's no session the peer holds
-    /// (``Sealing/declined``).
-    static func refusal(by gate: SealGate, held: RatchetEngine.SessionState?) -> Sealing? {
+    /// seal finds no confirmed session (``Sealing/unavailable``), an answer's no session the peer holds
+    /// (``Sealing/declined``), or a tick's a quiet responder toward a peer `accepts` refuses (``Sealing/quiet``). `accepts`
+    /// is asked by the tick's gate alone, and only of a quiet session; the other gates pass none, and a tick's gate given
+    /// none reads every peer as accepted.
+    static func refusal(by gate: SealGate, held: RatchetEngine.SessionState?, accepts: (() -> Bool)?) -> Sealing? {
         switch gate {
         case .any:
             return nil
+        case .tick:
+            return accepts.map { QuietSession.quietToward(held, accepts: $0) } == true ? .quiet : nil
         case .confirmedOnly:
             return held?.confirmed == true ? nil : .unavailable
         case .answer(let rides):
@@ -100,15 +130,18 @@ extension RatchetSessions {
         }
     }
 
-    /// ``sealDm(to:prekey:plaintext:aad:now:v3:confirmedOnly:)`` and ``sealAnswer(to:prekey:plaintext:aad:now:v3:ridesOwnFirstContact:)``,
-    /// gated by `gate` on the session the unit reads.
-    private func seal(_ request: SealRequest, to peer: PublicKeyBundle, gate: SealGate) -> Answer<Sealing> {
+    /// ``sealDm(to:prekey:plaintext:aad:now:v3:confirmedOnly:)``, ``sealAnswer(to:prekey:plaintext:aad:now:v3:ridesOwnFirstContact:)``
+    /// and ``sealTick(to:prekey:plaintext:aad:now:v3:accepts:)``, gated by `gate` on the session the unit reads, `accepts`
+    /// read inside the unit for the tick's gate.
+    private func seal(
+        _ request: SealRequest, to peer: PublicKeyBundle, gate: SealGate, accepts: (() -> Bool)? = nil
+    ) -> Answer<Sealing> {
         let (prekey, now) = (request.prekey, request.now)
         var unsealed = Sealing.unavailable
         var settlement = Settlement.unchanged(peer.nodeId)
         let unit = transactor.atomically { () -> Sealing? in
             let held = store.session(peer.nodeId).map(RatchetRecords.session)
-            if let refusal = Self.refusal(by: gate, held: held) {
+            if let refusal = Self.refusal(by: gate, held: held, accepts: accepts) {
                 unsealed = refusal
                 return nil
             }

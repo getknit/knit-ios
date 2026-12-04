@@ -35,6 +35,16 @@ import KnitWire
 /// escalated like anyone's, since a cleartext tick toward a blocked author alone would show the block on the air. A
 /// blocked sender's DM is never delivered, so it earns no receipt of either form (``dropBlocked(_:sender:)``).
 ///
+/// **A quiet author's tick goes in the clear** (the `quiet-ticks` contract §2; knit-ios #66, knit-next #377). A tick is never
+/// sealed under a session the author's init began and we have never sealed on while the user has not accepted the author
+/// (``ControlFrame/Gate/tick``): that seal would confirm the author's session and end our quiet, so the init's answer, which
+/// ADR 2026-11.a25p holds for the user, would go with no act of theirs. Both seams answer "cannot seal", and the ledger
+/// sends the cleartext tick, point to point over a link, never escalated into custody. Nothing in the session moves. The
+/// author's own block plays no part, so a block still never shows on the air; acceptance is the answer gate's, read with
+/// a third party's block as that gate reads it (``MeshEngine/acceptsUnprompted(_:)``). The costs: an observer on the air sees
+/// that tick in the clear, and a group tick to an author we never link with may never arrive. A DM's receipt is not a
+/// tick and still seals (knit-next #290's DM half).
+///
 /// **Riders.** A DM's sealed receipt carries up to ``RatchetOutbound/maxReceiptRiders`` room ticks waiting for a ride toward
 /// its author (``AckSync/takeRiding(_:limit:)``), taken before its unit, said to have ridden only once the unit commits,
 /// and given back with their stamps otherwise, within this one call. The seams take none: the ledger takes the ones a
@@ -61,11 +71,13 @@ extension MeshEngine {
     /// One sealed tick acknowledging `ids` to `author` for its live link (`sealDeliveryTick`, `MeshManager.kt:1925-1931`):
     /// signed once with `relay = false`, and never carried. `nil` with the switch off, toward an author who cannot read
     /// one, and when the seal or its unit did not commit; the ledger then keeps the cleartext tick.
+    ///
+    /// Toward an author we are quiet toward (``ControlFrame/Gate/tick``), `nil`, so the ledger keeps the cleartext tick.
     func sealLiveTick(to author: NodeId, acks ids: [String]) -> WireEnvelope? {
         guard !ids.isEmpty, let plan = receiptPlan(to: author) else {
             return nil
         }
-        let sealing = sealControl(RatchetOutbound.tick(acking: ids), to: author, in: .receipt(relay: false)) { plan }
+        let sealing = sealControl(RatchetOutbound.tick(acking: ids), to: author, in: .tick(relay: false)) { plan }
         switch sealing {
         case .sealed(let tick):
             settleSeal(tick.settlement)
@@ -80,6 +92,9 @@ extension MeshEngine {
         case .failed:
             log.log(.warning, "mesh tick to \(author) not sealed: a store failed, and it goes in the clear")
             return nil
+        case .quiet:
+            log.log(.info, "mesh tick to \(author) goes in the clear: we are quiet toward them")
+            return nil
         case .unreadable, .joined, .declined:
             return nil
         }
@@ -89,12 +104,13 @@ extension MeshEngine {
     /// signed once with `relay = true`, carried in our custody inside its unit, then marked as ours and flooded, so it
     /// reaches an absent author as the message it acknowledges does. `ids` is a batch and the room ticks riding it, which
     /// the ledger took. Answers whether it went: `false` when its unit did not commit, and the ledger then keeps the ids as
-    /// cleartext entries.
+    /// cleartext entries. Toward an author we are quiet toward (``ControlFrame/Gate/tick``), `false`: the batch goes point to
+    /// point in the clear, over a link, and nothing is originated into custody (the `quiet-ticks` contract §5's cost).
     func originateTick(to author: NodeId, acks ids: [String]) -> Bool {
         guard !ids.isEmpty, let plan = receiptPlan(to: author) else {
             return false
         }
-        let sealing = sealControl(RatchetOutbound.tick(acking: ids), to: author, in: .receipt(relay: true)) { plan }
+        let sealing = sealControl(RatchetOutbound.tick(acking: ids), to: author, in: .tick(relay: true)) { plan }
         switch sealing {
         case .sealed(let tick):
             originateSealed(tick)
@@ -107,6 +123,9 @@ extension MeshEngine {
             return false
         case .failed:
             log.log(.warning, "mesh tick batch to \(author) not sealed: a store failed, and it waits in the clear")
+            return false
+        case .quiet:
+            log.log(.info, "mesh tick batch to \(author) goes in the clear: we are quiet toward them")
             return false
         case .unreadable, .joined, .declined:
             return false
@@ -220,7 +239,8 @@ extension MeshEngine {
                 sendReceipt(for: id)
             }
             return []
-        case .declined:
+        case .declined, .quiet:
+            // An answer's gate never reads quiet, which only a tick's frame asks; were it to, the ids stay held.
             return ids
         case .failed, .joined:
             log.log(.warning, "mesh held ticks not sealed: a store failed, and they stay held")
@@ -259,7 +279,8 @@ extension MeshEngine {
         case .failed:
             log.log(.warning, "mesh receipt for \(ackId) not sent: a store failed")
             return .failed
-        case .sealed, .unreadable:
+        case .sealed, .unreadable, .quiet:
+            // A DM's receipt never asks a tick's gate, so it is never quiet (``ControlFrame/receipt(relay:)``).
             return .unsealed
         }
     }

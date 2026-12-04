@@ -835,7 +835,8 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
 - **In the group form,** this port applies only ctl 6 (`InboundPipeline.kt:1636-1646`). Android applies ctl 7 there
   too since `33d83aca` (`InboundPipeline.kt:1924-1945` at `e63f15f4`), which this port leaves to the spool.
 - **A sealed receipt purges nothing,** anywhere, and a sealed tick is sealed once and re-sent verbatim, only over a
-  live link, with a group's batch carried by custody (ADR 2026-09.p6nb, amended twice).
+  live link, with a group's batch carried by custody (ADR 2026-09.p6nb, amended twice). A tick to an author we are
+  quiet toward is never sealed (ADR 2026-12.a4f2): it goes as the cleartext tick, point to point, and moves nothing.
 - **Inline acks** (`CAP_INLINE_ACK`): up to four `acks` ride a plain sealed DM to an author whose profile has
   `0x40`, and are applied in the same commit as the message (`InboundPipeline.kt:1088-1116`). This port sends room
   ticks alone this way, on a DM's first seal, since it has no DM coalescer (phase P5d).
@@ -907,7 +908,8 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
 
 - **The frame** is `{v: 2, nonce, ct, keys: [], g: {se, n}}`, with the AAD `"{id}|{senderId}|{sentAt}|{groupId}"`.
 - **Seeds travel only as v2 `CTL_GROUP_KEY` DMs**, through an outbox that is the truth, not custody.
-  - They are acked with ctl 4, and re-sent no more than every 15 min per group, member and pairwise root.
+  - They are acked with ctl 4, and re-sent no more than every 15 min per group, member and pairwise root, backing off
+    while unacked (ADR 2026-12.a4f2).
   - A reset forces the flush.
   - A request (ctl 3) is answered (`MeshManager.kt:1444-1484`).
 - **Adoption** goes by `(epoch, mintedAt)`, at most four a day per group and sender
@@ -1123,9 +1125,12 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
     epoch. Each re-send is its own unit.
   - The seed floor (`GroupSendFloors`, in memory, on our monotonic clock) is 15 minutes per group and member under one
     pairwise root, fingerprinted by the root's tag, so a seed sent under a root the member has since left holds nothing
-    back. The floor is stamped once the unit commits, with the root the seed went under; Kotlin stamps the root it read
-    before the seal. A seal that cannot be made once the floor is open stamps it too, and a unit that fails stamps
-    nothing.
+    back. Each re-send the member leaves unacked doubles it, 15, 30, 60, 120, 240 and then 480 min at most, and it drops
+    back to 15 min on the member's ack of the stamped seed (not a stale ack), its key request, a new epoch of our chain,
+    a new root or the member's reset; a new seed's first send goes at once (ADR 2026-12.a4f2, the `quiet-ticks`
+    contract's revisions 4 and 5). The floor is stamped once the unit commits, with the root the seed went under; Kotlin
+    stamps the root it read before the seal. A seal that cannot be made once the floor is open stamps it too, and a unit
+    that fails stamps nothing.
   - A group reaction goes in the group form as `CTL_REACTION` when every other member can read it, with its seed sent as
     for a message. Otherwise it goes as the cleartext frame, counted.
   - The roster's units carry the group form's state (`GroupRepository.kt:108-194`):
@@ -1217,6 +1222,17 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
     cleartext receipt toward an author who cannot read a sealed one go as before.
   - No blocked gate on a tick (`MeshManager.kt:1863-1865`); a blocked sender's DM is never delivered, so it earns no
     receipt at all.
+  - **No tick answers an add** (ADR 2026-12.a4f2, knit-ios #66, knit/knit-next#377). A tick seals with gate `.tick`
+    (`ControlFrame.tick(relay:)`, `SealGate.tick`), which refuses, as `Sealing.quiet`, a session we are quiet toward:
+    we are its responder and have never sealed on it (`QuietSession.sparedByFanOut`), and the author fails the
+    acceptance half of `mayAnswer` (`MeshEngine.isAccepted(_:_:blocked:)`, read inside the seal's unit through
+    `acceptsUnprompted`). The seams then answer `nil` or `false`, so `AckSync` sends the cleartext tick, point to point,
+    and an escalated batch goes over the link instead; nothing in the session moves. The author's own block plays no
+    part. A seed ack and a key request take the same gate (`ControlFrame.machinery`) and are not sent; the key request
+    spends none of its budget, and the user's Accept of the group sends the held acks at once
+    (`onAccepted(conversation:)`). Our own seed re-sends toward such a member (`resendSeeds`, from
+    `flushPendingGroupKeys` and `redistributeGroupKey`) are held before their floor; the distribution a post, reaction
+    or walkie key starts is not, being the user's own seal. The DM receipt keeps gate `.any`.
   - Room ticks waiting for a ride also ride a DM's first seal toward a peer whose profile carries `CAP_INLINE_ACK`,
     inside the ratchet's plaintext only, at most four within Kotlin's LoRa body budget (`inlineAcksFor`,
     `MeshManager.kt:2004-2026`). A carrier takes them before its unit and, within the same call, says they rode once

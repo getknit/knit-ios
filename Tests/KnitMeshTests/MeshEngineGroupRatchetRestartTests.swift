@@ -54,6 +54,8 @@ import Testing
         try fixture.pin(android)
         let group = roster([me, alice], createdBy: alice)
         let author = GroupFormAuthor(android, in: group.id)
+        // The user accepted Alice, so the seed's ack may answer the session her seed founds (knit-ios #66).
+        fixture.engine.accept(alice.nodeId.string)
         fixture.deliver(try author.seedDm(to: me, prekey: try fixture.ourPrekey(), id: frameIdOf("seed-1"), sentAt: now), from: android)
         #expect(fixture.engine.groupCounts.groupSeedsHeld == 1)
         #expect(stores.ratchet.records(of: alice.nodeId).session == nil, "the abandoned open founded nothing")

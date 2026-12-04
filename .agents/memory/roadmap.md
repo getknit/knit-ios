@@ -772,12 +772,11 @@ explicit direction.** Update this file in the change that ships an item.
   - **The intro** (`IntroSync`'s send half), deferred on 2026-10-19, is ported in the paired change `one-sided-adds`
     (ADR 2026-11.a25p): Add contact and a profile scan send a request to add us back, and the answer waits until the
     user adds the sender. Done. Adds at a distance (the token invite) are phase 2, a later order.
-    - **Next: ticks that answer early** (found on a device 2026-12-01, shipped in 1.2.0 by the maintainer's choice). B's
-      delivery tick for A's room post or group message is sealed under the quiet session the intro built, which
-      confirms A and ends B's quiet state before B's user acts. knit-next's unreleased `main` does the same
-      (knit/knit-next#377). A paired change with
-      knit-next, no wire change: send such a tick in the clear when the session is a quiet responder toward someone not
-      accepted. ADR 2026-11.a25p's amendment names the seams, the two-engine test and the device rerun it owes.
+    - **Ticks that answer early** (found on a device 2026-12-01, shipped in 1.2.0 by the maintainer's choice): B's
+      delivery tick for A's room post or group message sealed under the quiet session the intro built, which confirmed
+      A before B's user acted. Fixed in the paired change `quiet-ticks` (ADR 2026-12.a4f2, knit-ios #66,
+      knit/knit-next#377): the tick goes in the clear while B is quiet toward A, and B's seed ack and key request wait.
+      Done, but for the device trial. Two older residuals stay open, tracked privately (the ADR's limits).
   - **Remove contact** (knit-next ADR 2026-09.adgd), and a contacts list beyond New message.
   - **A share extension,** so a link shared to Knit from another app lands in Add contact.
   - **The device trial's other half:** a scan with the camera in Add contact, which needs someone at the phones, and a

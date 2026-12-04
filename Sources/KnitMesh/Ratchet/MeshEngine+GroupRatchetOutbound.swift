@@ -211,6 +211,11 @@ extension MeshEngine {
     /// no session is held, the outbox's row for `epoch` in `group` beside it, then signed once and carried. `nil` when the DM
     /// ratchet will not seal (no session and no usable prekey, a new epoch due with no base, a key X25519 refuses), when the
     /// signature fails, or when a store failed, which fails the caller's unit with it.
+    ///
+    /// Ungated toward a quiet member when the group send's own distribution calls it (`sealGroupForm`): a post, a reaction
+    /// or a walkie key the user sends mints and distributes in a seal the user starts, as Android's `distributeGroupSeed`
+    /// does (the `quiet-ticks` contract §4, revision 6; ADR 2026-12.a4f2). Its re-sends are held
+    /// (`resendSeeds`).
     func sealSeed(_ content: MessageContent, epoch: Int, to target: GroupSeedTarget, in group: String, now: Int64) -> SealedSeed? {
         let id = newFrameId()
         let aad = MessageCrypto.header(id: id, senderId: nodeId.string, sentAt: now, thread: target.member.string)

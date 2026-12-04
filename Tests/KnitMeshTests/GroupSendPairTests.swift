@@ -51,6 +51,8 @@ import Testing
         let directory = scratchDirectory("group-send-first")
         defer { try? FileManager.default.removeItem(at: directory) }
         let (lab, reader) = try pair(directory)
+        // Bob's user accepted us, so his seed's ack may answer the session our seed begins (knit-ios #66).
+        lab[1].engine.accept(me.nodeId.string)
         let group = try #require(lab[0].engine.createGroup(with: [bob.nodeId, alice.nodeId])).id
         let message = try #require(lab[0].engine.sendGroupMessage("hello", to: group))
         lab.advance(hop)

@@ -140,16 +140,16 @@ people, or leaks what the seal hides. Check each shape explicitly.
    "it will come again" names who sends it. Evidence: knit-next 0528b0de (a group frame custodied before its key sat
    undelivered for good), knit-next 074449d5 (a parked seed lost to a restart), knit-next 38e425b5 (re-served
    receipts had no row to gate on).
-4. **A re-seal, re-sign or re-send that changes the bytes or outruns dedup.** CryptoKit randomizes Ed25519
-   signatures, so signing a frame id a second time makes a second, different set of bytes for one id, which
-   Android's custody treats as one. Each frame id is signed once and its bytes are stored. A picture is sealed once
-   and sent again under the hash and key it already has (ADR 2026-10.f3mv). A `pendingKey` message is signed only
-   when it is finally sealed. A verbatim re-send inside the `SeenSet`'s ten minutes is absorbed; outside them it
-   lands as a duplicate. A ratchet seal consumes a chain key; a sealed tick is sealed once and re-sent verbatim, only
-   over a live link; the one exception to signing once is the re-seal after a peer's reset: one more signature per
-   committed first verdict of a reset, unguarded per id as in Kotlin, and since P7f a second one about 11 minutes later
-   for the ids still unacked, which never comes round again (ADR 2026-09.2ved, amended); a v3 nonce
-   derives from the message key and the AAD, never from a counter (knit-next dd68d9fd).
+4. **A re-seal, re-sign or re-send that changes the bytes or outruns dedup.** CryptoKit randomizes Ed25519 signatures,
+   so signing a frame id a second time makes a second, different set of bytes for one id, which Android's custody treats
+   as one. Each frame id is signed once and its bytes are stored. A picture is sealed once and sent again under the hash
+   and key it already has (ADR 2026-10.f3mv). A `pendingKey` message is signed only when it is finally sealed. A
+   verbatim re-send inside the `SeenSet`'s ten minutes is absorbed; outside them it lands as a duplicate. A ratchet seal
+   consumes a chain key; a sealed tick is sealed once and re-sent verbatim, only over a live link, and a tick to an
+   author we are quiet toward is never sealed (ADR 2026-12.a4f2); the one exception to signing once is the re-seal after
+   a peer's reset: one more signature per committed first verdict of a reset, unguarded per id as in Kotlin, and since
+   P7f a second one about 11 minutes later for the ids still unacked, which never comes round again (ADR 2026-09.2ved,
+   amended); a v3 nonce derives from the message key and the AAD, never from a counter (knit-next dd68d9fd).
    Evidence: c7efff6 (every send sealed a picture under a fresh key, so one picture became N
    blobs and every recipient pulled each), knit-next bfa03264 (a retry past the dedup window, about 96 duplicates
    per stuck tick).
@@ -179,9 +179,9 @@ people, or leaks what the seal hides. Check each shape explicitly.
      accept.
    - With the switch off, a v2 or v3 envelope is decoded, relayed and carried, then dropped here, and nothing is
      sealed with the ratchet (ADR 2026-09.qsd9, ADR 2026-10.5sk9). With it on, a ctl never takes the v1 wrap (its
-     fallback is the cleartext frame), a seed never rides v1, a sealed tick never falls back to cleartext, and a v3
-     envelope keeps `nonce` and `keys` present and empty, because a build that cannot decode a frame does not carry
-     it.
+     fallback is the cleartext frame), a seed never rides v1, a sealed tick never falls back to cleartext (a quiet
+     one is never sealed at all, ADR 2026-12.a4f2), and a v3 envelope keeps `nonce` and `keys` present and empty,
+     because a build that cannot decode a frame does not carry it.
    - Nothing sealed is repeated in the clear: a chat carries only the attachment's hash outside the seal.
 
    Evidence: knit-next 91101d62 (a sealed frame repeated its attachment's MIME type in the clear), ADR 2026-09.qsd9.
@@ -457,8 +457,9 @@ One line per invariant, with the ADR to read. Not exhaustive and not authoritati
   `(epoch, mintedAt)`; a seed for an unknown group pins the roster or parks before the commit; eligibility all or
   nothing per message; a retired chain never reuses its epoch (knit-next ADR 2026-10.xgwj).
 - **Sealed control plane** (knit-next ADRs 018, 020 and 053; ADR 2026-09.p6nb, amended). A ctl never v1-wraps; a
-  sealed receipt purges nothing; a tick is sealed once and re-sent verbatim; the sealed profile carries presentation
-  only.
+  sealed receipt purges nothing; a tick is sealed once and re-sent verbatim; no seal we make on our own (a tick, a
+  seed ack, a key request) rides a session we are quiet toward (ADR 2026-12.a4f2); the sealed profile carries
+  presentation only.
 - **Groups** (ADR 2026-09.n393). The id is the hash of the founding set; the set never grows; only a member's own
   signed leave shrinks the effective roster; a member comes back only by a frame of their own newer than the leave;
   the name is last-writer-wins on the clamped clock; a cleartext group chat is dropped.

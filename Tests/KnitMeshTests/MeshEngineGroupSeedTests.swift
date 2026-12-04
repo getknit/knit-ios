@@ -59,6 +59,8 @@ import Testing
 
     @Test func aSeedThatOutransItsGroupsFirstFrameIsParkedAndAdoptedWhenTheRosterLands() throws {
         let (fixture, first) = try rig()
+        // The user accepted Alice, so the seed's ack may answer the session her seed begins (knit-ios #66).
+        fixture.engine.accept(alice.nodeId.string)
         let group = roster([me, alice], createdBy: alice)
         let author = GroupFormAuthor(first, in: group.id)
         try seed(fixture, author, id: frameIdOf("seed-early"))
@@ -176,6 +178,8 @@ import Testing
         var group = roster([me, alice], createdBy: alice)
         group.name = "Team"
         let author = GroupFormAuthor(first, in: group.id)
+        // The user accepted Alice, so the seed's ack may answer the session her seed begins (knit-ios #66).
+        fixture.engine.accept(alice.nodeId.string)
         try seed(fixture, author, id: frameIdOf("seed-roster"), at: 7, roster: group)
         let row = try #require(fixture.stores.groups.group(group.id), "pinned from the seed")
         #expect(Set(row.members) == Set(group.members) && row.createdBy == alice.nodeId.string)

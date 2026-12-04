@@ -12,6 +12,22 @@ internal enum GroupRatchetOutbound {
     /// One seed re-send per group, member and pairwise root at most this often (`SEED_RESEND_FLOOR_MS`,
     /// `MeshManager.kt:3496`): every receiver in the field holds the same floor.
     static let seedResendMilliseconds: Int64 = 900_000
+    /// The cap of the seed re-send's back-off, 8 h, which sits under custody's 24 h, so a live copy always waits in custody
+    /// for a member who comes back (the `quiet-ticks` contract §3, revision 4; ADR 2026-12.a4f2).
+    static let seedResendCapMilliseconds: Int64 = 28_800_000
+    /// How many doublings of ``seedResendMilliseconds`` reach ``seedResendCapMilliseconds``: 15 × 2⁵ = 480 min.
+    private static let seedResendDoublings = 5
+
+    /// The floor after the `sends`-th unacknowledged send of one seed to one member under one root: 15 min after the first,
+    /// doubling to 30, 60, 120 and 240, then capped at 480 (`min(15 × 2^(n-1), 480)` min; the `quiet-ticks` contract §3,
+    /// revision 4; ADR 2026-12.a4f2), the curve Android's cleartext tick retry uses (knit-next `AckSync.kt:656-705`). A
+    /// member that never acknowledges, a quiet one or one that is gone, so costs our custody one live copy per floor, where
+    /// a flat 15 min held up to 96 a day per group and member against custody's quota. `sends` below 1 reads as 1.
+    static func seedFloorMilliseconds(afterSends sends: Int) -> Int64 {
+        // Five doublings reach the cap; counting no further keeps the shift in range however long a member stays silent.
+        let doublings = min(max(sends, 1) - 1, seedResendDoublings)
+        return min(seedResendMilliseconds << doublings, seedResendCapMilliseconds)
+    }
     /// One rejoin rekey per group and member at most this often (`REJOIN_REKEY_FLOOR_MS`, `InboundPipeline.kt:3687`), so a
     /// member flipping leave and rejoin cannot make every other member mint and fan seeds out on each turn.
     static let rejoinRekeyMilliseconds: Int64 = 3_600_000
@@ -130,10 +146,13 @@ internal enum GroupRatchetOutbound {
     }
 }
 
-/// The two floors our group sends hold in memory, as Kotlin holds them, which die with the process (phase P6b): the seed
-/// re-send floor per group and member (`lastSeedSendAt`, `MeshManager.kt:1412-1421`) and the rejoin rekey floor per group
-/// and member (`lastRejoinRekeyAt`, `InboundPipeline.kt:2305-2321`). Both run on our monotonic clock, as this port's other
-/// floors in memory do, where Kotlin reads its wall clock; and both move only once the unit that acted on them commits,
+/// The two floors our group sends hold in memory, as Kotlin holds them, which die with the process (phase P6b): the
+/// seed re-send floor per group and member (`lastSeedSendAt`, `MeshManager.kt:1412-1421`), backing off per
+/// unacknowledged send from 15 min to 8 h and dropping back to 15 min on the member's ack of the stamped seed, its key
+/// request, a new epoch of ours, a new pairwise root or the member's reset (the `quiet-ticks` contract §3, revision 5;
+/// ADR 2026-12.a4f2), so a restart starts again at 15 min, and the rejoin rekey floor per group and member
+/// (`lastRejoinRekeyAt`, `InboundPipeline.kt:2305-2321`). Both run on our monotonic clock, as this port's other floors
+/// in memory do, where Kotlin reads its wall clock; and both move only once the unit that acted on them commits,
 /// where Kotlin stamps them as it checks.
 internal struct GroupSendFloors {
     /// A group and one of its members: the group by its bytes (ADR 2026-09.jc2x).
@@ -147,30 +166,68 @@ internal struct GroupSendFloors {
         }
     }
 
-    /// When a seed last went to a member, and the fingerprint of the pairwise root it went under, `nil` for none: the
-    /// root's tag, never the root (``RatchetCrypto/rootTag(_:)``).
+    /// When a seed last went to a member, the fingerprint of the pairwise root it went under, `nil` for none (the root's
+    /// tag, never the root, ``RatchetCrypto/rootTag(_:)``), the epoch of the newest seed it carried, and how many sends of
+    /// that epoch under that root went unacknowledged in a row, which sets the next floor
+    /// (``GroupRatchetOutbound/seedFloorMilliseconds(afterSends:)``).
     struct SeedSend: Equatable {
         let at: Int64
         let root: Int64?
+        let epoch: Int
+        var sends: Int
     }
 
     private(set) var seeds: [Key: SeedSend] = [:]
     private(set) var rejoins: [Key: Int64] = [:]
 
-    /// Whether a seed may go to `member` in `group` at `now`, the pairwise root we hold with it now fingerprinted as `root`
-    /// (`seedSendFloorOpen`, `MeshManager.kt:1829-1849`, ADR 2026-09.qerd): a seed sent under a root the member has since
-    /// left is one it can never open, so it never holds back the one that replaces it; under an unchanged root, once per
-    /// ``GroupRatchetOutbound/seedResendMilliseconds``, forced or not.
-    func seedMayGo(in group: String, to member: NodeId, root: Int64?, now: Int64) -> Bool {
-        guard let last = seeds[Key(group, member)], last.root == root else {
+    /// Whether a seed of `epoch` may go to `member` in `group` at `now`, the pairwise root we hold with it now fingerprinted
+    /// as `root` (`seedSendFloorOpen`, `MeshManager.kt:1829-1849`, ADR 2026-09.qerd): a seed sent under a root the member has
+    /// since left is one it can never open, so it never holds back the one that replaces it, and a seed of a new epoch is
+    /// a first send too; under an unchanged root and epoch, once the back-off's floor has passed, forced or not: 15 min
+    /// after the first unacknowledged send, doubling per send to the 8 h cap
+    /// (``GroupRatchetOutbound/seedFloorMilliseconds(afterSends:)``; the `quiet-ticks` contract §3, revision 4; ADR
+    /// 2026-12.a4f2).
+    func seedMayGo(in group: String, to member: NodeId, root: Int64?, epoch: Int, now: Int64) -> Bool {
+        guard let last = seeds[Key(group, member)], last.root == root, last.epoch == epoch else {
             return true
         }
-        return now &- last.at >= GroupRatchetOutbound.seedResendMilliseconds
+        return now &- last.at >= GroupRatchetOutbound.seedFloorMilliseconds(afterSends: last.sends)
     }
 
-    /// Stamps a seed's send to `member` in `group` at `now`, under the root fingerprinted as `root`.
-    mutating func seedWent(in group: String, to member: NodeId, root: Int64?, now: Int64) {
-        seeds[Key(group, member)] = SeedSend(at: now, root: root)
+    /// Stamps a seed's send to `member` in `group` at `now`, under the root fingerprinted as `root`, its newest seed of
+    /// `epoch`: one more unacknowledged send under the same root and epoch, else the first.
+    mutating func seedWent(in group: String, to member: NodeId, root: Int64?, epoch: Int, now: Int64) {
+        let key = Key(group, member)
+        let sends = seeds[key].map { $0.root == root && $0.epoch == epoch ? $0.sends + 1 : 1 } ?? 1
+        seeds[key] = SeedSend(at: now, root: root, epoch: epoch, sends: sends)
+    }
+
+    /// `member` acknowledged `epoch` of our seeds in `group`: its back-off drops to the first floor, 15 min from the last
+    /// send, only when that ack covers the epoch the floor was stamped with. An ack of an older epoch, a late one or a
+    /// member's on purpose, leaves the newest seed unacknowledged and the back-off where it was, so it can't hold the
+    /// floor at 15 min (ADR 2026-12.a4f2). Moved only once the unit that recorded the ack commits.
+    mutating func seedAcked(in group: String, by member: NodeId, epoch: Int) {
+        let key = Key(group, member)
+        guard let stamped = seeds[key], epoch >= stamped.epoch else {
+            return
+        }
+        seeds[key]?.sends = 1
+    }
+
+    /// `member`'s key request for `group` committed: its back-off there drops to the first floor, so our answer waits no
+    /// more than 15 min from the last send, as before the back-off. A key request is sealed only once the member is no
+    /// longer quiet toward us, so it shows the member wants the seed (the `quiet-ticks` contract §3, revision 5; ADR
+    /// 2026-12.a4f2). A member that keeps asking holds us at that floor, as any member could before the back-off.
+    mutating func seedRequested(in group: String, by member: NodeId) {
+        seeds[Key(group, member)]?.sends = 1
+    }
+
+    /// `member` reset its session with us: its back-off drops to the first floor in every group, ahead of the forced re-send
+    /// its reset calls for, which still meets that floor.
+    mutating func seedsReset(by member: NodeId) {
+        for key in seeds.keys where key.member == member {
+            seeds[key]?.sends = 1
+        }
     }
 
     /// Whether `member`'s rejoin of `group` at `now` retires our send chains (`rejoinRekeyDue`, `InboundPipeline.kt:2310-2321`):

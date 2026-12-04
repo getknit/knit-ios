@@ -69,10 +69,13 @@ import Testing
     /// The real seal's lab, the P5c reviews' owed test, in the shape of the stand-in's above: Bob and Alice with the
     /// ratchet's switch on, Carol without it, carrying, and outside the group, so no tick of hers flips Bob's. Since phase
     /// P6b Bob's two group messages go in the group form, and the seed of his epoch, sealed ahead of the first, starts the
-    /// DM session; Alice acknowledges the seed. Her batch for the two messages goes as one sealed `CTL_RECEIPT` under that
-    /// session, one chain key. Carol's custody serves it to Bob at the link-up, Bob's own open of it flips each tick, and Bob
-    /// answers nothing, since a ctl frame is never acknowledged and Alice's frames carry no init to answer. A re-serve of his
-    /// message past the router's ten minutes owes nothing more, so Alice's send index does not move.
+    /// DM session. Alice, a stranger to Bob, holds that session as its quiet responder, so she sends no ack of the seed
+    /// (knit-ios #66); her user then accepts the group thread before her ticks go, which acks the seed at once (revision 6)
+    /// and lets her ticks seal. Her batch
+    /// for the two messages goes as one sealed `CTL_RECEIPT` under that session, one chain key. Carol's custody serves it to
+    /// Bob at the link-up, Bob's own open of it flips each tick, and Bob answers nothing, since a ctl frame is never
+    /// acknowledged and Alice's frames carry no init to answer. A re-serve of his message past the router's ten minutes owes
+    /// nothing more, so Alice's send index does not move.
     @Test func aSealedGroupTickReachesAnAbsentAuthorFromACarriersCustodyAndFlipsEachTick() throws {
         let lab = EngineLab([
             try EngineFixture.ratcheting(bob, seed: 21), EngineFixture(carol, seed: 22), try EngineFixture.ratcheting(alice, seed: 23),
@@ -94,13 +97,14 @@ import Testing
         #expect(lab[0].engine.groupCounts.groupSealedRatchet == 2 && lab[0].engine.groupCounts.groupSeedsSent == 1)
         lab.unlink(0, 1)
         _ = lab[0].engine.drainEvents()
-        // Alice's DM-form chats to Bob so far: her ack of his seed.
-        let acked = alicesTicks(lab).count
+        #expect(alicesTicks(lab).isEmpty, "no ack of a stranger's seed")
+        lab[2].engine.accept(group.id)
         let keys = try #require(lab[2].ratchetRecords(of: bob).session?.sendCount)
 
         lab.advance(AckSync.batchDebounceMilliseconds)
         relay(lab)
-        let ticks = Array(alicesTicks(lab).dropFirst(acked))
+        // Alice's first DM-form chat to Bob is the accept's ack of his seed.
+        let ticks = Array(alicesTicks(lab).dropFirst())
         let tick = try #require(ticks.first)
         #expect(ticks.count == 1 && tick.to == nil && tick.wire.relay, "one originated, sealed frame")
         #expect(try ChatContent(decoding: tick.envelope.payload).enc?.ratchet?.initial == nil, "under the session Bob's seed began")
@@ -128,7 +132,7 @@ import Testing
         lab[2].engine.receiveAdmitted(InboundFrame(wire: original.wire, envelope: original.envelope, from: carol.nodeId))
         lab.advance(AckSync.batchDebounceMilliseconds)
         relay(lab)
-        #expect(alicesTicks(lab).count == acked + 1, "no second seal")
+        #expect(alicesTicks(lab).count == 2, "the ack and the batch: no second seal")
         #expect(lab[2].ratchetRecords(of: bob).session?.sendCount == sent, "Alice's send index unchanged")
         #expect(Set(lab.liveIds(0)) == Set(lab.liveIds(1)) && Set(lab.liveIds(1)) == Set(lab.liveIds(2)), "the custodies agree")
     }

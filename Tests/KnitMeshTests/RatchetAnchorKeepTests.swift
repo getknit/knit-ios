@@ -104,15 +104,17 @@ import Testing
         #expect(kept(try initEph(of: first), in: fixture), "kept once the receipt committed")
     }
 
-    /// And so does a seed's ack, to a co-member we never accepted.
-    @Test func theKeepLandsAfterASeedAck() throws {
+    /// And so does a seed's ack, to a co-member of a group the user accepted. In a group the user hasn't accepted we are
+    /// quiet toward its co-member, so no ack goes and nothing is kept (ADR 2026-12.a4f2).
+    @Test(arguments: [true, false])
+    func theKeepLandsAfterASeedAck(groupAccepted: Bool) throws {
         let (fixture, android) = try rig(keychain: KeptSecretStore(me.keys.storedForm))
-        let group = fixture.holdGroup(with: [alice])
+        let group = fixture.holdGroup(with: [alice], accepted: groupAccepted)
         let author = GroupFormAuthor(android, in: group.id)
         let seed = try author.seedDm(to: me, prekey: try fixture.ourPrekey(), id: frameIdOf("seed-1"), sentAt: now)
         fixture.deliver(seed, from: android)
-        #expect(fixture.controls(to: android).contains { $0.ctl == MessageContent.Control.groupKeyAck })
-        #expect(kept(try initEph(of: seed), in: fixture), "kept once the ack committed")
+        #expect(fixture.controls(to: android).contains { $0.ctl == MessageContent.Control.groupKeyAck } == groupAccepted)
+        #expect(kept(try initEph(of: seed), in: fixture) == groupAccepted, "kept once the ack committed, and only then")
     }
 
     /// The start's pass keeps by the same rule: a quiet responder's anchor stays out of the item after a restart.

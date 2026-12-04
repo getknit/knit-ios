@@ -81,6 +81,9 @@ extension GroupTranscriptReplay {
         #expect(!stated.contains { $0.outcome == "NOT_GATED" }, "\(label): the roster gate is P6a2's, and these never meet it")
         #expect((inside.adoption?.verdicts ?? []).map { verdicts[$0] } == stated.map(\.outcome), "\(label): each seed's verdict")
         if !stated.isEmpty {
+            // `groupKeyAckBack` assumes a receiver that isn't quiet. This rig replays the facades alone, where adoption
+            // reports the epoch to ack whoever sent the seed; the engine holds that ack toward a sender it is quiet
+            // toward (ADR 2026-12.a4f2), so the vector's bytes and this check stand.
             #expect(inside.adoption?.ackEpoch == applies?.groupKeyAckBack, "\(label): the ack back")
         }
         let content = try MessageContent(decoding: plaintext)

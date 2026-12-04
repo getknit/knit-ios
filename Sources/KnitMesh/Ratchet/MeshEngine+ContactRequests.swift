@@ -124,8 +124,9 @@ extension MeshEngine {
             log.log(.info, "mesh intro to \(peer) sent as \(sealed.frame.envelope.id)")
         case .unreadable:
             log.log(.debug, "mesh intro to \(peer) waits for their prekey")
-        case .unsealable, .declined, .failed, .joined:
-            // Left for the next cue: a seal the facade could not make, a store that failed, or a unit a caller opened.
+        case .unsealable, .declined, .quiet, .failed, .joined:
+            // Left for the next cue: a seal the facade could not make, a store that failed, or a unit a caller opened. An
+            // intro never asks a tick's gate, so it is never quiet.
             log.log(.info, "mesh intro to \(peer) not sent: \(sealing)")
         }
     }
@@ -157,13 +158,31 @@ extension MeshEngine {
             if sealedBefore {
                 return true
             }
-            let known = Acquaintances(reading: self)
-            return known.knows(peer) || isAcceptedGroupMember(peer, known, blocked: blocked)
+            return isAccepted(peer, Acquaintances(reading: self), blocked: blocked)
         }
         guard case .committed(let may) = unit else {
             return false
         }
         return may
+    }
+
+    /// The acceptance half of ``mayAnswer(_:)``, the one both it and the quiet test of our unprompted seals read, so the two
+    /// never drift (the `quiet-ticks` contract §1, revision 1): `peer`'s DM is accepted, verified or written in, or `peer` is
+    /// on the roster of a group we have not left whose thread is accepted, `blocked` senders left out. `blocked` is read as
+    /// ``mayAnswer(_:)`` reads it, `stores.blocks.blockedNodeIds()`. Only inside a unit (``Acquaintances``).
+    private func isAccepted(_ peer: NodeId, _ known: Acquaintances, blocked: Set<NodeId>) -> Bool {
+        known.knows(peer) || isAcceptedGroupMember(peer, known, blocked: blocked)
+    }
+
+    /// Whether `peer` counts as accepted for our own unprompted seals toward it, a delivery tick and the group machinery
+    /// (``ControlFrame/Gate/tick``; knit-ios #66, knit-next #377): ``isAccepted(_:_:blocked:)`` on the stores as they stand,
+    /// read inside the seal's unit, so a read that fails fails it. Never ``mayAnswer(_:)`` there, whose own unit would join
+    /// the seal's and answer no. `peer`'s own block plays no part in whether we seal to `peer`: a block never shows on the
+    /// air (`TickSealing`'s "No blocked gate"). Blocked senders are left out of a group's senders as ``mayAnswer(_:)`` leaves
+    /// them out, so a third party's block can turn a sealed tick to a quiet co-member into a cleartext one until our first
+    /// seal to them (the contract §5's accepted cost).
+    func acceptsUnprompted(_ peer: NodeId) -> Bool {
+        isAccepted(peer, Acquaintances(reading: self), blocked: stores.blocks.blockedNodeIds())
     }
 
     /// Whether `peer` is on the roster of a group we hold and have not left whose thread is accepted (`groups.active()`
@@ -188,6 +207,10 @@ extension MeshEngine {
     ///    so an accept of a DM request or a verify sends no intro, as Android's `onAccepted(peer, mayRegister = peer in
     ///    requesters)` sends none (`MeshManager.kt:2333` on its branch). An add by link or scan registers its own.
     ///
+    /// Then, whichever step ran, our own seed re-sends held toward the peer while we were quiet toward them go under their
+    /// floors (``flushPendingGroupKeys(for:force:)``; the `quiet-ticks` contract §3, revision 7). No seed ack goes here:
+    /// the answer confirms the session, and the ack follows the peer's next copy of its seed.
+    ///
     /// Steps 1 and 2 are keyed on the session, never on a request, which is the user's view alone: an unmarked init, a
     /// dismissed request and one the cap dropped are answered alike. A session read that fails does nothing more.
     func onAccepted(_ peer: NodeId) {
@@ -200,6 +223,9 @@ extension MeshEngine {
         guard configuration.ratchet else {
             return
         }
+        // Once the answer below is done, whichever way it went: our own seed re-sends held toward the peer go under their
+        // floors, at once rather than at the next trigger (the `quiet-ticks` contract §3, revision 7). No seed ack goes.
+        defer { flushPendingGroupKeys(for: peer, force: false) }
         if let debt = presentation.answers.takeDebt(of: peer) {
             answer(debt, of: peer)
             return
@@ -243,11 +269,14 @@ extension MeshEngine {
         }
     }
 
-    /// ``onAccepted(_:)`` for the thread `conversationId` the user accepted, when it is a DM: its peer is added back.
+    /// ``onAccepted(_:)`` for the thread `conversationId` the user accepted, when it is a DM: its peer is added back. When it
+    /// is a group, the seeds we hold from its members are acknowledged now (``acknowledgeHeldSeeds(in:)``).
     func onAccepted(conversation conversationId: String) {
         if let peer = DirectContacts.dmPeer(conversationId) {
             onAccepted(peer)
+            return
         }
+        acknowledgeHeldSeeds(in: conversationId)
     }
 
     /// Our sealed profile, unmarked, as the answer to `session`, one we answer and have sealed nothing on under its root
@@ -286,7 +315,7 @@ extension MeshEngine {
                 presentation.answers.oweIfAbsent(
                     RatchetAnswers.Init(eph: eph, resetFlagged: false), to: peer, now: clock.monotonicMilliseconds())
             }
-        case .declined, .unsealable, .failed, .joined:
+        case .declined, .quiet, .unsealable, .failed, .joined:
             log.log(.info, "mesh answer to \(peer) on accept not sent: \(sealing)")
         }
     }

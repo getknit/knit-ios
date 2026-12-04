@@ -148,9 +148,11 @@ import Testing
         #expect(carry(added, to: adder) == 0)
     }
 
-    /// A group with a co-member whose DM is not accepted still converges: the seed's ack, a machinery seal, confirms the
-    /// author's session, though the init's answer is held, and the co-member raises no request, the seed being unmarked.
-    @Test func aGroupCoMemberWhoIsNotAcceptedStillConverges() throws {
+    /// A group with a co-member who has not accepted its author stays quiet until the co-member accepts the group
+    /// (knit-ios #66, the `quiet-ticks` contract §3): B reads the message, its tick goes in the clear, and it sends no ack of
+    /// the seed, which would answer the session the seed began; neither side raises a request, the seed being unmarked. B's
+    /// accept of the group acks the seed it holds at once, with no wait for A's next copy (revision 6), and the ack confirms A.
+    @Test func aGroupCoMemberWhoIsNotAcceptedStaysQuietUntilItAcceptsTheGroup() throws {
         let lab = EngineLab([
             try EngineFixture.ratcheting(aPeer, seed: 21), try EngineFixture.ratcheting(bPeer, seed: 22),
         ])
@@ -162,9 +164,59 @@ import Testing
         lab.advance(hop)
         lab.advance(hop)
         #expect(lab[1].stores.messages.message(message.id)?.body == "hello", "B opens it after the seed")
-        #expect(lab[0].stores.groupRatchet.keySend(group, member: bPeer.nodeId)?.ackedEpoch == 1, "B's ack moved the outbox")
-        #expect(confirmed(lab[0], with: bPeer), "the ack confirmed the author")
+        #expect(lab[0].stores.messages.message(message.id)?.delivered == true, "B's tick reached A, in the clear")
+        #expect(lab[0].stores.groupRatchet.keySend(group, member: bPeer.nodeId)?.ackedEpoch == 0, "no ack")
+        #expect(!confirmed(lab[0], with: bPeer), "nothing confirmed A")
+        #expect(lab[1].ratchetRecords(of: aPeer).session?.sendEpoch == 0, "B never sealed on A's session")
+        #expect(!lab[1].engine.mayAnswer(aPeer.nodeId))
         #expect(lab[1].stores.contactRequests.requests().isEmpty && lab[0].stores.contactRequests.requests().isEmpty)
+
+        let copies = lab[0].chats(to: bPeer).count
+        lab[1].engine.accept(group)
+        lab.advance(hop)
+        #expect(lab[0].stores.groupRatchet.keySend(group, member: bPeer.nodeId)?.ackedEpoch == 1, "the accept's ack moved the outbox")
+        #expect(lab[0].chats(to: bPeer).count == copies, "with no copy of A's in between")
+        #expect(confirmed(lab[0], with: bPeer), "and confirmed A")
+        #expect(lab[1].engine.mayAnswer(aPeer.nodeId))
+        #expect(lab.sessionsAgree(0, 1))
+    }
+
+    /// knit-ios #66's case (the `quiet-ticks` contract §2): after A's intro, B, linked to A, delivers one of A's room posts.
+    /// Its tick goes as the cleartext receipt, since a sealed one would answer A's init under the session the intro began:
+    /// A's post still shows B's tick, nothing in the session moves, A's intro still waits, and B still holds its answer.
+    /// B's Add then converges the pair on one root.
+    @Test func aTickToTheAdderGoesInTheClearAndAnswersNothing() throws {
+        let (adder, added) = try pair()
+        #expect(adder.engine.addContact(try card(of: added), from: .link, unblock: false) == .added(bPeer.nodeId))
+        #expect(carry(adder, to: added) == 1, "one intro")
+        let before = added.ratchetRecords(of: aPeer)
+        #expect(before.session?.weAreInitiator == false && before.session?.sendEpoch == 0, "B is A's quiet responder")
+        let post = try #require(adder.engine.postToRoom("hello, room"))
+        let posted = try #require(adder.transport.written(.chat).first { $0.envelope.id == post.id })
+        added.link(aPeer)
+        added.transport.clear()
+        added.deliver(TestFrame(wire: posted.wire, envelope: posted.envelope), from: aPeer)
+        #expect(added.stores.messages.message(post.id)?.body == "hello, room")
+        let ticks = added.transport.written(.receipt).filter { $0.to == aPeer.nodeId }
+        let tick = try #require(ticks.first)
+        let acked = try ReceiptContent(decoding: tick.envelope.payload).ackId
+        #expect(ticks.count == 1 && acked == post.id, "one cleartext tick")
+        #expect(added.ratchetRecords(of: aPeer) == before, "nothing in the session moved")
+        #expect(added.engine.receipts.receiptsSealed == 0 && added.engine.receipts.receiptsSealedFallback == 0)
+        #expect(carry(added, to: adder) == 0, "nothing sealed")
+        #expect(!added.engine.mayAnswer(aPeer.nodeId), "the gate still holds")
+
+        adder.deliver(TestFrame(wire: tick.wire, envelope: tick.envelope), from: bPeer)
+        #expect(adder.stores.messages.message(post.id)?.delivered == true, "A's post shows B's tick")
+        #expect(!confirmed(adder, with: bPeer) && adder.stores.intros.intro(to: bPeer.nodeId) != nil, "A's intro still waits")
+
+        added.engine.accept(aPeer.nodeId.string)
+        #expect(carry(added, to: adder) == 1, "the answer")
+        let mine = try #require(adder.ratchetRecords(of: bPeer).session)
+        let theirs = try #require(added.ratchetRecords(of: aPeer).session)
+        #expect(mine.confirmed && theirs.confirmed, "both confirmed")
+        #expect(mine.root == theirs.root && mine.establishedAt == theirs.establishedAt, "on one root, one era")
+        #expect(adder.stores.intros.intro(to: bPeer.nodeId) == nil, "A's intro settled")
     }
 
     /// The contract's receipt check (§4): a stranger's DM to B, whom B has not accepted, still confirms its sender through

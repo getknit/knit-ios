@@ -1676,6 +1676,34 @@ class ContactRequestTest(unittest.TestCase):
             with self.subTest(reason=reason):
                 self.assertIn(reason, interop._answer_held(adder, added) or "")
 
+    def test_each_side_posts_in_nearby_and_each_post_is_ticked_before_the_hold(self) -> None:
+        """The `quiet-ticks` round (knit-ios #66): the peer's post reaches the emulator and draws its tick, then the
+        emulator's reaches the peer and shows received, each a step of its own."""
+        posted: list[str] = []
+        phone = mock.MagicMock()
+        phone.send.side_effect = lambda text: posted.append(text) or {}
+        phone.state.side_effect = lambda conversation: {"messages": [{"body": body, "received": True} for body in posted]}
+        peer = mock.MagicMock()
+        peer.command.side_effect = lambda **kwargs: posted.append(kwargs["text"]) or {"id": "room-1"}
+        def wait(match, timeout: float) -> dict:
+            lines = (
+                {"event": "delivered", "id": "room-1", "body": None, "sentAt": 1, "arrivedAt": 2},
+                {"event": "message", "body": posted[-1], "sentAt": 1, "arrivedAt": 2},
+            )
+            return next(line for line in lines if match(line))
+
+        peer.wait.side_effect = wait
+        run = interop.Run()
+        with mock.patch("builtins.print"):
+            interop._room_ticks_both_ways(phone, peer, run, "peer-adds", converge=1)
+        names = [result["step"] for result in run.results]
+        self.assertEqual(
+            names,
+            ["peer-adds-room-peer-to-phone", "peer-adds-room-peer-ticked", "peer-adds-room-phone-to-peer", "peer-adds-room-phone-ticked"],
+        )
+        self.assertEqual(run.failed, 0)
+        self.assertEqual(peer.command.call_args.kwargs["cmd"], "room")
+
     def test_a_hold_reads_both_sides_and_heals_the_emulator_each_time(self) -> None:
         phone = RatchetPhone([_entry(IPHONE, confirmed=True)])
         peer = RatchetNode([_entry(PHONE, initiator=True)])
