@@ -705,10 +705,11 @@ Kotlin wins.
     `messageContentV2ProfileContactRequest`, same bytes at the merge as at `1fee72fc5`, are checked inline in
     `ContactRequestFieldTests` rather than synced: `wire-v1.json` there also holds entries past the pin that this build
     doesn't model. They move into `Tests/Vectors/` when the pin passes the merge. The pin stays.
-  - **Mirrored ahead of the pin, unmerged** (ADR 2026-12.a4f2, the paired change `quiet-ticks`, knit-next ADR
+  - **Mirrored ahead of the pin, merged** (ADR 2026-12.a4f2, the paired change `quiet-ticks`, knit-next ADR
     2026-12.ajfq; knit-ios #66, knit/knit-next#377): no tick, seed ack or key request answers someone we haven't
-    accepted. It mirrors knit-next's `fix/quiet-ticks` at `ae93855cf`, the change, with `3d13f06c3` and `704f8e655` after
-    it, tests and a no-behaviour refactor only: `RatchetSessions.sealCtl`'s `AnswerSeal.Quiet` and its `acceptedPeer`,
+    accepted. It mirrors that change as merged on knit-next's local `main` at `952ee6480` (the branch's `ae93855cf`),
+    with `074f04ae4` and `21c2720da` after it (the branch's `3d13f06c3` and `704f8e655`), tests and a no-behaviour
+    refactor only: `RatchetSessions.sealCtl`'s `AnswerSeal.Quiet` and its `acceptedPeer`,
     `AcceptanceSnapshot.acceptsPeer`, the gated seed sends and the per-member back-off of `seedSendFloorOpen`, and
     `onAcceptanceMoved`'s ack and re-send pass. No vector, JSON or schema file moved. The pin stays.
 - The `.agents/context/` files in this repo (`wire-format.md`, `ble-transport.md`, `crypto.md`,

@@ -10,10 +10,11 @@ topics: [contacts, crypto]
 
 Status: Accepted (2026-12-04)
 
-**Context:** the paired change `quiet-ticks` with knit-next, which leads (knit-next ADR 2026-12.ajfq, on its
-`fix/quiet-ticks` at `ae93855cf`), for knit-ios #66 and knit/knit-next#377, both confidential. ADR 2026-11.a25p holds
-B's answer to A's intro until B's user accepts A. Some seals B's phone made on its own went past that hold. A device
-trial found it on 2026-12-01 (a25p's amendment of that day), and 1.2.0 shipped with it, by the maintainer's choice.
+**Context:** the paired change `quiet-ticks` with knit-next, which leads (knit-next ADR 2026-12.ajfq, merged on its
+local `main` at `952ee6480`, its branch's `ae93855cf`), for knit-ios #66 and knit/knit-next#377, both confidential. ADR
+2026-11.a25p holds B's answer to A's intro until B's user accepts A. Some seals B's phone made on its own went past that
+hold. A device trial found it on 2026-12-01 (a25p's amendment of that day), and 1.2.0 shipped with it, by the
+maintainer's choice.
 
 **Decision:**
 
@@ -134,9 +135,10 @@ trial found it on 2026-12-01 (a25p's amendment of that day), and 1.2.0 shipped w
     floor stamped, and goes once the group is accepted);
   - the `contact-request` trial in `scripts/interop.py`, whose room posts before the hold catch a tick that seals. On
     2026-12-04 it passed 28 of 28 steps both ways, knit-peer at `50f13628` on dongle A against an emulator on dongle B
-    running knit-next's `ae93855cf`, the lab Pixels' Bluetooth off for the run: each side's tick to the adder's room
-    post arrived, and through 150 s of reads the added side stayed an unsealed responder and the adder unconfirmed,
-    until the add back confirmed one root. Not tried on a phone, nor a group's ticks or seeds on a device.
+    running knit-next's `ae93855cf` (merged as `952ee6480`), the lab Pixels' Bluetooth off for the run: each side's tick
+    to the adder's room post arrived, and through 150 s of reads the added side stayed an unsealed responder and the
+    adder unconfirmed, until the add back confirmed one root. Not tried on a phone, nor a group's ticks or seeds on a
+    device.
 
 **Amends ADR 2026-11.a25p:** its 2026-12-01 follow-up is done here, and the tick, the seed ack and the key request no
 longer answer a sender the user hasn't accepted. **Amends ADR 2026-10.5sk9's P5d amendment:** a tick toward an author
