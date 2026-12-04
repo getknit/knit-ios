@@ -774,7 +774,7 @@ explicit direction.** Update this file in the change that ships an item.
     user adds the sender. Done. Adds at a distance (the token invite) are phase 2, a later order.
     - **Seals that answered early** (knit-ios #66, knit/knit-next#377, both confidential; shipped in 1.2.0 by the
       maintainer's choice), fixed in the paired change `quiet-ticks` (ADR 2026-12.a4f2). Done: the emulator trial passed
-      on 2026-12-04. Two older residuals stay open, tracked privately (the ADR's limits).
+      on 2026-12-04. Three older residuals stay open (knit-ios #67, #68 and #69; the ADR's limits).
   - **Remove contact** (knit-next ADR 2026-09.adgd), and a contacts list beyond New message.
   - **A share extension,** so a link shared to Knit from another app lands in Add contact.
   - **The device trial's other half:** a scan with the camera in Add contact, which needs someone at the phones, and a
