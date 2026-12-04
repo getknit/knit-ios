@@ -1,0 +1,208 @@
+---
+id: "2026-12.w2fp"
+slug: post-quantum-key-agreement-ships
+title: "post-quantum key agreement ships on iPhones running iOS 26 or later, through CryptoKit alone"
+date: 2026-12-04
+topics: [crypto, security, identity, interop, wire, platform]
+---
+
+# ADR 2026-12.w2fp — post-quantum key agreement ships on iPhones running iOS 26 or later, through CryptoKit alone
+
+Status: Proposed (2026-12-04). The iOS half of knit-next ADR 2026-11.d97g ("post-quantum key agreement ships
+additively and the wire break makes it mandatory", proposed 2026-11-30, amended 2026-12-04). It follows d97g phase by
+phase and stands or falls with it. It records research and a design only: no code, wire byte, vector or dependency
+changed with it, and ADR 2026-09.txqp's iOS 18 floor stays. Every wire change in it is a paired change
+(`.agents/rules/paired-change.md`), and the work is the crypto plane's: `crypto-owner` writes it, `crypto-reviewer` and
+`security-reviewer` review it (`.agents/rules/owners.md`).
+
+**Context:** d97g gives knit-next a post-quantum key agreement in three phases, each paired with this port.
+
+- **Phase 1, additive.** 1a roots the DM ratchet in PQXDH as `EncEnvelope.v = 4`, with a signed ML-KEM-1024 prekey.
+  1b gives the LoRa compact DM a post-quantum pair secret. 1c adds an X-Wing link key share. 1d covers hybrid TLS and a
+  stronger backup recovery key. 1e endorses an ML-DSA-87 identity key on a new `pqkeys` frame, behind a downgrade lock.
+- **Phase 2** makes it mandatory at the next wire break. **Phase 3** heals sessions with post-quantum generations.
+
+Its adversary is the recorder: someone who keeps ciphertext now and reads it once a quantum computer exists. Custody and
+the spool make that easy, since both hand DM ciphertext to strangers' phones and to servers for a day or two.
+
+On iOS, where the primitives come from sets the design. Checked on 2026-12-04 against the pinned swift-crypto 5.0.0
+(`Package.resolved`, `a9d1d5ab`):
+
+- **On Linux,** `Crypto` implements `MLKEM768`, `MLKEM1024`, `MLDSA65`, `MLDSA87` and `XWingMLKEM768X25519` over its
+  vendored BoringSSL. knit-peer and every Linux test have them unconditionally.
+- **On Apple platforms** the same module re-exports CryptoKit (the `#if canImport(CryptoKit)` that opens
+  `Sources/Crypto/KEM/MLKEM.swift` and `Sources/Crypto/Signatures/MLDSA.swift`), and CryptoKit's post-quantum types
+  start at iOS 26 and macOS 26. swift-crypto builds BoringSSL only for other platforms (the `Crypto` target's
+  `CCryptoBoringSSL` dependency is `.when(platforms: nonDarwinPlatforms)`, its `Package.swift:140`), and
+  `CCryptoBoringSSL` is not a product. So nothing in the dependency tree reaches ML-KEM or ML-DSA on iOS 18 to 25.
+- **The floor is iOS 18** (`Package.swift:49`, `App/project.yml:7-8`, ADR 2026-09.txqp). iOS 26 drops the iPhone XS,
+  XS Max and XR, which stay on iOS 18 (txqp).
+
+The maintainer chose on 2026-12-04 to start with what needs no vendored library, so post-quantum protection reaches
+only iPhones on iOS 26 or later. LoRa is listed as never on iOS (`.agents/memory/roadmap.md`, ADR 2026-09.zwdp), and an
+iPhone keeps no backup today (ADR 2026-09.tkww). The maintainer expects both to come, each through an ADR of its own
+first, so this design leaves room for them.
+
+**Decision:** iOS takes d97g's Phase 1 through swift-crypto alone, gated per device on iOS 26.
+
+- **What ships, in d97g's order.**
+  - **1a, PQXDH as v4.** The signed ML-KEM-1024 prekey on `pqkeys`, the v4 envelope with its `PqInit`, d97g's
+    `sessionRoot`, and the re-root of existing sessions through the replacement path.
+  - **1e, the post-quantum identity.** ML-DSA-87 on the same `pqkeys` frame, pinned once per node id and never changed,
+    with the downgrade lock. It ships in the same release as 1a, for d97g's classical-forger reason.
+  - **1c, the link key share.** X-Wing in `LinkSeal`'s handshake on the L2CAP link, after 1a and 1e, on the same gate.
+  - **1d's TLS needs no code.** On iOS 26 `URLSession` offers X25519MLKEM768 by default, and the spool client is a
+    `URLSessionWebSocketTask` (`Sources/KnitSpoolNet/URLSessionSpoolSocket.swift:73`). Whether a relay picks it is up
+    to knit-spool.
+  - **1b and the backup key** wait for LoRa and backups on iOS (Considerations, below). **Phase 3** follows d97g once 1a
+    has run in the field, on the same gate. **Phase 2** is settled when d97g's break is scheduled (below).
+- **The gate is the OS, read at launch.**
+  - d97g's new capability bit joins `Capabilities.local`. Our profile drops it the way it drops `ratchetSuite` when the
+    ratchet's switch is off (`Sources/KnitMesh/Engine/MeshStores.swift:206`): when `#available(iOS 26, macOS 26, *)`
+    fails, when the post-quantum switch is off, or when no ML-KEM prekey is kept. d97g's sender rule does the rest:
+    a peer seals v4 only to a pinned bit and a verified `pqkeys` prekey.
+  - The switch works like the ratchet's: a Debug build's `-pq on|off` and knit-peer's `--pq` and `--no-pq` (working
+    names). It is off by default until the paired change's interop run passes, then on wherever the OS allows, as the
+    ratchet's flip went (ADR 2026-10.b4yk).
+  - **An iPhone on iOS 18 to 25** sets no bit, mints and publishes no `pqkeys`, and seals v3. It relays and keeps v4
+    envelopes and `pqkeys` frames in custody like any other frame. It pins nothing post-quantum, because it cannot
+    verify ML-DSA, and it never seals on a peer's bit.
+  - **The first launch on iOS 26** mints the ML-DSA-87 identity key and the first ML-KEM-1024 prekey, and publishes
+    `pqkeys` and the bit. It verifies and pins the `pqkeys` frames it holds in custody and asks `KeyExchange` for the
+    rest. Then d97g's re-root takes every session whose peer carries the bit, which means one OS update re-roots all of
+    them at once, each frame ~1.6 kB larger until its session confirms. The paired change's trial measures that burst.
+- **The keys live in the identity's Keychain item, never in the Secure Enclave.**
+  - The ML-DSA-87 seed (32 B, `seedRepresentation`, FIPS 204's ξ) and each ML-KEM-1024 prekey's seed (64 B, `d‖z`)
+    join the CBOR map already there as new entries (working names `pqSigningSeed` and `pqPrekeys`). That map holds
+    `signingSeed`, `agreementScalar`, `prekeys` and `answered`, stored as `…AfterFirstUnlockThisDeviceOnly` (ADR
+    2026-09.tkww).
+  - `PrekeyRing.persist` keeps every other entry when it rewrites the map
+    (`Sources/KnitCrypto/Ratchet/PrekeyRing.swift:190-204`), so a build from before v4 never drops them. A reinstall
+    keeps them with the classical keys (tkww).
+  - A prekey is an `MLKEM1024.PrivateKey`, never a `OneTimePrivateKey`. A prekey answers inits for five rotations, and
+    the one-time type is non-copyable with no stored form.
+  - The ML-DSA key is minted once per node id. A store that cannot answer throws rather than mints, as
+    `IdentityKeys.load` does for the classical keys (`.agents/context/crypto.md`).
+  - This port does not use CryptoKit's `SecureEnclave.MLDSA87`. Peers pin the post-quantum key permanently, so a path
+    that brings back the classical keys without the same ML-DSA key would leave the phone refused by every peer for
+    good. With one item, nothing restores one key without the other, and it is the form a backup will carry (below).
+- **What iOS needs d97g to pin,** asked of the paired change. CryptoKit fixes each of these, and Android can match it:
+  1. **The ML-DSA identity is a software key on Android too,** wrapped as the classical keys are and backed up with
+     them, not a Keystore or TEE key. d97g's 1e counts both platforms' hardware support in ML-DSA's favour.
+  2. **Pure ML-DSA, an empty context, and the label inside the signed bytes,** as the Ed25519 signatures already carry
+     theirs. swift-crypto's ML-DSA has `signature(for:)` and `signature(for:context:)`, and no pre-hash form.
+  3. **X-Wing is draft-06 here,** on both backends (`Sources/Crypto/KEM/XWing.swift:32-33`; CryptoKit, per d97g), and
+     iOS cannot move off it without vendoring. Either Android matches draft-06 byte for byte, or 1c combines ML-KEM-768
+     and X25519 under Knit's own HKDF label, which both sides can do identically.
+  4. **Vectors are checked by decapsulating and verifying.** Neither backend offers a seeded encapsulation
+     (swift-crypto's `encapsulateWithSeed` is internal, `MLKEM.swift:58`) or a deterministic signature. So a vector
+     carries a seed, a ciphertext and the shared secret, or a public key, a message and a signature. A malformed
+     encapsulation key that every side refuses joins them.
+  5. **A `pqkeys` frame is admitted on its Ed25519 flood signature alone,** and its ML-DSA signature is checked only
+     when it is pinned. An iPhone on iOS 18 to 25 can then relay it, and no relay spends ML-DSA verifies on frames it
+     only carries.
+  6. **`pqkeys` is ordered by a wall-clock version,** `max(now, last + 1)`, as the profile is (tkww), so a reinstalled
+     iPhone's next frame outranks what peers hold.
+  7. **1b's `pqPair` goes only to peers with LoRa direct (`0x10000`).** An unknown ctl is a silent no-op here
+     (`Sources/KnitWire/Payload/MessageContent.swift:14`), so an iPhone never acks one, and an outbox that waits for its
+     ack never drains.
+- **The planes.**
+  - There is no fast path to fit. Every frame to or from an iPhone crosses an L2CAP link (ADR 2026-09.zwdp), and a link
+    record takes 512 KiB (`Sources/KnitWire/Link/LinkRecord.swift:43`). The ~1.6 kB frames before a session confirms
+    and the ~9 kB `pqkeys` frame fit.
+  - Custody keeps one `pqkeys` frame per sender, the newer replacing the older, under the rule Android writes. Its ~9 kB
+    is well under the 61,440-B frame cap (`Sources/KnitStore/Custody/CustodyLimits.swift:48`), and the profile's
+    8,192-B cap does not apply to it.
+  - `KeyAnswerBudget` is this port's own bound (ADR 2026-10.f5zs). Its 256 KiB burst was sized for 2 KiB profiles
+    (`Sources/KnitMesh/Recovery/KeyAnswerBudget.swift:16-19`) and covers about 30 `pqkeys` frames. `pqkeys` answers
+    take a bucket of their own, so they never starve a profile answer. Its size is set once the frame's is final.
+- **Phase 2 on iOS is settled when d97g's break is scheduled.** The choice is between raising the floor to iOS 26,
+  which ends this ADR's gate and drops the XS, XS Max and XR, and vendoring an implementation for iOS 18 to 25. Until
+  then the floor stays at iOS 18.
+
+**Considerations, not decided here:**
+
+- **The phones left out.** An iPhone on iOS 18 to 25 keeps classical sessions with everyone. That is every XS, XS Max
+  and XR, and anyone who has not updated.
+  - The recorder reads its DMs, and every group it belongs to: a member's group seed rides that member's pairwise
+    session, so a group is only as strong as its weakest pairwise session (d97g).
+  - It never claims its post-quantum identity. If Ed25519 turns out weaker than believed, d97g's classical forger can
+    claim it first, and the downgrade lock then refuses the real one. Shipping 1e with 1a does not cover a phone that
+    cannot run 1e.
+  - App Store Connect's OS split decides whether vendoring is worth a new C dependency and a third implementation to
+    pin by vectors. Read it before Phase 2, or sooner if a classical attack on Ed25519 or X25519 is confirmed (d97g's
+    open question 9).
+- **LoRa on iOS.** It needs its own ADR first, since it is listed as never on iOS (roadmap, ADR 2026-09.zwdp). When it
+  comes:
+  - The iPhone sets `0x10000`, reads and acks 1b's `pqPair`, and keeps both pair key sets in its index through the
+    window d97g describes, as Android's `LoraDirectSeal` does.
+  - `pqPair` is only worth something inside a v4 session, so an iPhone on iOS 18 to 25 would air classical compact
+    DMs: message content, not metadata, readable by anyone with a receiver. Whether LoRa on iOS waits for iOS 26
+    belongs in that ADR.
+- **Backups on iOS.** Today nothing leaves the phone: the identity is `…ThisDeviceOnly` and the database is excluded
+  from backups (tkww). The roadmap's restore item covers restoring the same phone from its own backup. When a Knit
+  backup comes:
+  - It carries the post-quantum seeds in the same record as the classical keys. That is why they share the Keychain
+    item and stay out of the Secure Enclave.
+  - Its recovery key starts at d97g 1d's bar (at least 128 bits, or Argon2id), not at Android's present 30 digits.
+  - **A post-quantum identity cannot be restored onto a phone below iOS 26.** Peers hold its bit under the downgrade
+    lock, so they seal v4 to it and refuse its classical inits, and that phone can do neither. On an OS without the
+    primitives, the restore has to refuse, or leave the identity behind.
+  - If iOS reads Android's backups (`docs/BACKUP_FORMAT.md` in knit-next), the seed encodings become a format both
+    sides share. FIPS 203's `d‖z` and FIPS 204's ξ are the forms CryptoKit imports and exports, so Android stores
+    those too.
+  - The open restore problem, where a restored phone's prekey goes out at version 0 and peers ignore it, would hit
+    `pqkeys` the same way unless ask 6 holds.
+
+**Ruled out:**
+
+- **A vendored ML-KEM and ML-DSA for iOS 18 to 25, now.** The maintainer's choice (2026-12-04). It costs a new C
+  dependency, a third implementation to pin by vectors beside CryptoKit and BoringSSL, and its own security review, for
+  a share of phones nobody has measured yet. Revisit it with the OS split (above).
+- **Raising the floor to iOS 26 now.** It drops the XS, XS Max and XR for a phase that is additive by design. d97g's
+  break is the natural point.
+- **swift-crypto's BoringSSL on Apple platforms.** It is not built there and not a product, and forking the package to
+  expose it amounts to vendoring.
+- **A Secure Enclave identity key,** for the restore reason above.
+- **A `OneTimePrivateKey` prekey,** which cannot be stored.
+
+**Consequences / limits:**
+
+- **Two kinds of iPhone until Phase 2,** with the protection decided by the OS, not the app version. Any claim about
+  post-quantum protection in `SECURITY.md`, the README or the encryption sheets names iOS 26 and the phone on the other
+  end (`.agents/rules/copy.md`'s rule on scoping security claims).
+- **Linux tests BoringSSL, the phone runs CryptoKit.** `#available` is always true on Linux, so the two-engine tests
+  take the post-quantum path unless the switch turns it off. The vectors therefore also run in the Mac's test pass on
+  macOS 26, the only place CryptoKit's implementation runs before a device.
+- **The riskiest code is d97g's too:** re-rooting existing sessions through the replacement path, where knit-next found
+  pairs stranded before (knit-next's ADR 2026-09.pz9g, ADR 2026-11.sfms and #174). Here an OS update re-roots every
+  eligible session at once.
+- **Not covered:** a forger with a quantum computer before Phase 2, traffic recorded before a session re-roots, the
+  spool pair scope (classical, d97g), and iPhones below iOS 26 (above).
+- **Kept true by** nothing yet. These are the guards the implementation owes:
+  - `KeyedVectorTests` entries for the v4 root and AAD, `pqkeys` and the refused encapsulation key, read from
+    knit-next's `keyed-v1.json` and run on Linux and in the Mac pass.
+  - A test that today's build drops a v4 envelope locally and still carries it (d97g's `InboundPipelineTest` case).
+  - A two-engine test: a v4 pair, and a pair where one side's switch is off (an iPhone on iOS 18 to 25), which seals
+    v3 both ways and carries v4 frames it cannot open.
+  - A two-engine test: the switch turns on at a launch (the OS update), that side mints and publishes, and both sides
+    re-root and converge.
+  - A pin test: a newer profile or `pqkeys` frame that drops the key or the bit is refused (d97g's).
+  - An identity test: the stored map keeps `pqSigningSeed` across a prekey rotation written by today's `PrekeyRing`,
+    and a store that cannot answer mints no ML-DSA key.
+  - `KeyAnswerBudget` tests for the `pqkeys` bucket.
+  - The paired change's interop run against knit-next, and a device trial on an iPhone running iOS 26 or later.
+
+**Sources:**
+
+- knit-next ADR 2026-11.d97g,
+  `~/source/knit-next/.agents/memory/decisions/2026-11-d97g-post-quantum-key-agreement-ships-additively-and-the-wire-break-makes-it-mandator.md`
+- swift-crypto 5.0.0 (`a9d1d5ab`): `Sources/Crypto/KEM/MLKEM.swift`, `Sources/Crypto/KEM/XWing.swift`,
+  `Sources/Crypto/Signatures/MLDSA.swift` and `Package.swift`, in `.build/checkouts/swift-crypto`
+- Apple Platform Security, CryptoKit's post-quantum support from iOS 26:
+  <https://support.apple.com/en-sg/guide/security/secc7c82e533/web>
+- Apple, quantum-secure workflows in CryptoKit (ML-KEM-1024 and ML-DSA-87 in memory and in the Secure Enclave; one-time
+  keys cannot be stored):
+  <https://developer.apple.com/documentation/cryptokit/enhancing-your-app-s-privacy-and-security-with-quantum-secure-workflows>
+- Apple, "Prepare your network for quantum-secure encryption in TLS" (X25519MLKEM768 on by default for `URLSession`
+  from iOS 26): <https://support.apple.com/en-gb/122756>
