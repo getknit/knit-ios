@@ -10,8 +10,8 @@ topics: [contacts, crypto]
 
 Status: Accepted (2026-12-04)
 
-**Context:** the paired change `quiet-ticks` with knit-next, which leads on its own `fix/quiet-ticks` (its ADR and
-commit are recorded at its handoff), for knit-ios #66 and knit/knit-next#377, both confidential. ADR 2026-11.a25p holds
+**Context:** the paired change `quiet-ticks` with knit-next, which leads (knit-next ADR 2026-12.ajfq, on its
+`fix/quiet-ticks` at `ae93855cf`), for knit-ios #66 and knit/knit-next#377, both confidential. ADR 2026-11.a25p holds
 B's answer to A's intro until B's user accepts A. Some seals B's phone made on its own went past that hold. A device
 trial found it on 2026-12-01 (a25p's amendment of that day), and 1.2.0 shipped with it, by the maintainer's choice.
 
@@ -65,8 +65,8 @@ trial found it on 2026-12-01 (a25p's amendment of that day), and 1.2.0 shipped w
   starts again at 15 min. The 8 h cap sits under custody's 24 h, so a live copy always waits for a member who comes
   back. The triggers don't change.
 - **Unchanged:** `mayAnswer`, the intro driver, the fan-out spare, the DM receipt and its ✓✓ (gate `.any`), the held ✓✓
-  flush, resets, reactions, profiles, presence keys, our own seed sends, receiving, custody, KnitWire and the schema. No
-  wire byte moves.
+  flush, resets, reactions, profiles, presence keys, the seed distribution a user's act starts, receiving, custody,
+  KnitWire and the schema. No wire byte moves.
 - **Seed re-sends toward a quiet member are held** (contract revisions 2 and 6). `flushPendingGroupKeys` and
   `redistributeGroupKey`, both through `resendSeeds`, send nothing to a member B is quiet toward, the test read inside
   the unit before the floor, so a held re-send stamps no floor and marks nothing sent, and it goes once B stops being
@@ -100,9 +100,9 @@ trial found it on 2026-12-01 (a25p's amendment of that day), and 1.2.0 shipped w
   pin of B's profile and after B's reset, on the back-off above. Linked all day, that's about 8 custodied copies in the
   first 24 h per group and quiet member, then 3 a day, each carrying A's init and counting against A's 200-row sender
   quota for 24 h. Without the back-off it was up to 96 a day, enough for a few quiet members to push A's own frames out
-  of every custody. Over a relay alone, a copy goes only when B's profile arrives again. After B accepts the group, the
-  ack waits for A's next copy. A member that keeps sending key requests holds A at the 15 min floor, as any member could
-  before the back-off.
+  of every custody. Over a relay alone, a copy goes only when B's profile arrives again. B's accept of the group acks at
+  once (above). A member that keeps sending key requests holds A at the 15 min floor, as any member could before the
+  back-off.
 - **A mint's own fan-out doesn't stamp the seed floor,** on either platform, so one extra copy per member follows about
   a minute after a mint. A cross-platform tidy-up for later.
 - **A held key request:** if B missed A's seed, A's group messages stay unreadable on B until B accepts the group or A,

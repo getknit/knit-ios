@@ -109,6 +109,8 @@ import Testing
         #expect(lab[1].engine.groupCounts.groupKeyRequestsSent == 0 && sealedFromB(lab, 1).isEmpty, "no request")
         #expect(floors.lastKeyRequestAt == nil && floors.undecryptableIds == 3, "and none of the budget spent")
         #expect(lab[1].ratchetRecords(of: aPeer).session?.sendEpoch == 0)
+        #expect(lab[0].ratchetRecords(of: bPeer).session?.confirmed == false, "nothing confirmed A")
+        #expect(lab[0].stores.intros.intro(to: bPeer.nodeId) != nil, "A's intro still waits")
         #expect(lab[1].stores.groups.group(group) != nil)
 
         lab[1].engine.accept(group)

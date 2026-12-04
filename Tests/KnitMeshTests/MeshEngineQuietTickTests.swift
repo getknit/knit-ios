@@ -137,7 +137,11 @@ import Testing
         try accept(accepted ? .dmAccepted : .unaccepted, on: fixture)
         fixture.stores.blocks.block(alice.nodeId, deviceTag: nil)
         #expect(!fixture.engine.mayAnswer(alice.nodeId))
+        let before = fixture.ratchetRecords(of: alice)
         #expect(try tick(fixture, android, post: "post-1") == (accepted ? .sealed : .clear))
+        if !accepted {
+            #expect(fixture.ratchetRecords(of: alice) == before, "a quiet refusal writes nothing, blocked or not")
+        }
     }
 
     /// With no session at all, a tick is not quiet: it starts one as initiator, as before (the contract §7's gap, unchanged).

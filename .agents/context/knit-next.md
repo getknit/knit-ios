@@ -705,6 +705,12 @@ Kotlin wins.
     `messageContentV2ProfileContactRequest`, same bytes at the merge as at `1fee72fc5`, are checked inline in
     `ContactRequestFieldTests` rather than synced: `wire-v1.json` there also holds entries past the pin that this build
     doesn't model. They move into `Tests/Vectors/` when the pin passes the merge. The pin stays.
+  - **Mirrored ahead of the pin, unmerged** (ADR 2026-12.a4f2, the paired change `quiet-ticks`, knit-next ADR
+    2026-12.ajfq; knit-ios #66, knit/knit-next#377): no tick, seed ack or key request answers someone we haven't
+    accepted. It mirrors knit-next's `fix/quiet-ticks` at `ae93855cf`, the change, with `3d13f06c3` and `704f8e655` after
+    it, tests and a no-behaviour refactor only: `RatchetSessions.sealCtl`'s `AnswerSeal.Quiet` and its `acceptedPeer`,
+    `AcceptanceSnapshot.acceptsPeer`, the gated seed sends and the per-member back-off of `seedSendFloorOpen`, and
+    `onAcceptanceMoved`'s ack and re-send pass. No vector, JSON or schema file moved. The pin stays.
 - The `.agents/context/` files in this repo (`wire-format.md`, `ble-transport.md`, `crypto.md`,
   `custody.md`) were read at `02051b64`, and what moved was checked again at each pin since, last at `f018bc8ce`.
   Moving the pin means re-reading the files below and updating those four, in the same change, then running
