@@ -1,5 +1,4 @@
 import KnitStore
-import KnitSync
 import KnitTestSupport
 import KnitWire
 import Testing
