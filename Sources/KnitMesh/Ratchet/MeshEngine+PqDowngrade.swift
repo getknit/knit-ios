@@ -70,11 +70,11 @@ extension MeshEngine {
             return false
         }
         drop(.ratchetDowngradeRefused, envelope)
-        guard route.signed else {
-            return true
+        // Only a signed one counts or answers; the unsigned door admits no v1 (``RatchetInbound/admitsUnsigned(_:)``).
+        if route.signed {
+            countDowngrade(envelope, from: sender, what: "v1 DM")
         }
-        countDowngrade(envelope, from: sender, what: "v1 DM")
-        guard route.origin == .firstVerdict, route.mayBeEvidence, !route.isSpool, !route.guarded,
+        guard route.signed, route.origin == .firstVerdict, route.mayBeEvidence, !route.isSpool, !route.guarded,
             let pinnedAt = pinnedAt(of: sender), envelope.sentAt >= pinnedAt &- WireProtocol.maxFutureSkewMilliseconds
         else {
             return true

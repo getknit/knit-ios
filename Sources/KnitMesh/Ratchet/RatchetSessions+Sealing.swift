@@ -325,14 +325,14 @@ extension RatchetSessions {
         } else {
             reRoot = false
         }
-        let heldEpochs = store.records(of: peer.nodeId).localEpochs.map(\.epoch).max() ?? 0
+        let heldEpochs = max(held?.sendEpoch ?? 0, store.records(of: peer.nodeId).localEpochs.map(\.epoch).max() ?? 0)
         let initiation = try engine.initiate(
             peerId: peer.nodeId,
             identity: identity,
             peerIdentity: peer,
             peerPrekey: prekey,
             peerKem: kem,
-            afterEpoch: reRoot ? max(held?.sendEpoch ?? 0, heldEpochs) : 0,
+            afterEpoch: reRoot ? heldEpochs : 0,
             now: request.now
         )
         var fresh = initiation.session

@@ -213,9 +213,7 @@ extension MeshEngine {
         let answer = ratchet.sealDm(to: plan.bundle, prekey: plan.prekey, plaintext: plan.plaintext, aad: aad, now: now)
         switch answer {
         case .joined(.sealed(let envelope, rootTag: _), let settlement):
-            // The scheme is the one the session row picked inside the seal, read off the envelope it made.
-            let scheme = DmScheme(envelopeVersion: envelope.version) ?? .named
-            return RatchetSealed(envelope: envelope, form: .ratchet(scheme), settlement: settlement)
+            return RatchetSealed(envelope: envelope, form: .ratchet, settlement: settlement)
         case .settled(.unavailable), .settled(.refusedKey), .joined(.unavailable, _), .joined(.refusedKey, _):
             // v1 refuses a low-order identity key as the ratchet does, and the DM then waits (Kotlin throws, `:1307`). Never
             // v1 to a locked peer, or one whose lock could not be read (the `pqxdh` contract, §8): the DM waits.
@@ -249,9 +247,10 @@ extension MeshEngine {
             noteCustodyChanged()
         }
         switch send.sealed.form {
-        case .ratchet(let scheme):
+        case .ratchet:
             seals.dmSealedV2 += 1
-            if scheme == .compact {
+            // The scheme is the one the session row picked inside the seal, read off the envelope it made.
+            if send.sealed.envelope.version == EncEnvelope.Version.compactRatchet {
                 seals.dmSealedV3 += 1
             }
         case .fallback:
@@ -367,8 +366,9 @@ extension MeshEngine {
 internal struct RatchetSealed {
     /// How it was sealed.
     enum Form: Equatable {
-        /// With the ratchet, in the scheme the session row picked: v2, v3, or v4 while our post-quantum init is unconfirmed.
-        case ratchet(DmScheme)
+        /// With the ratchet, in the scheme the session row picked, which the envelope's version names: v2, v3, or v4 while our
+        /// post-quantum init is unconfirmed.
+        case ratchet
         /// v1, the ratchet's fallback.
         case fallback
     }

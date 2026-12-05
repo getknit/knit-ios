@@ -43,6 +43,37 @@ import Testing
         }
     }
 
+    /// A peer pinned with no prekey has no classical init to forge; one whose keys X25519 refuses, a low-order point, has
+    /// neither, and says why.
+    @Test func noForgeTowardAPeerWithoutUsableKeys() throws {
+        let stores = MeshStores.inMemory()
+        let content = MessageContent(body: "hi")
+        let lowOrder = [UInt8](repeating: 0, count: RatchetCrypto.keyByteCount)
+        let refusedPrekey = PrekeyInfo(
+            id: 1, pub: lowOrder, sig: try peer.signature(for: RatchetCrypto.spkSigningBytes(id: 1, pub: lowOrder)))
+        stores.peers.upsert(PeerRecord(nodeId: peer.nodeId, name: "", status: "", publicKey: peer.bundle.encoded, updatedAt: 1))
+        #expect(throws: PqForge.Refusal.peerNotPinned(peer.nodeId)) {
+            try PqForge.classicalInit(to: peer.nodeId, content: content, identity: me, stores: stores, now: 5)
+        }
+        stores.peers.upsert(
+            PeerRecord(nodeId: peer.nodeId, name: "", status: "", publicKey: peer.bundle.encoded, updatedAt: 2, prekey: refusedPrekey))
+        do {
+            _ = try PqForge.classicalInit(to: peer.nodeId, content: content, identity: me, stores: stores, now: 5)
+            Issue.record("a low-order prekey forges nothing")
+        } catch {
+            guard case .crypto(let why) = error else {
+                Issue.record("expected a crypto refusal, got \(error)")
+                return
+            }
+            #expect(error.description == why && !why.isEmpty)
+        }
+        let broken = try #require(PublicKeyBundle(signingKey: peer.bundle.signingKey, agreementKey: lowOrder))
+        stores.peers.upsert(PeerRecord(nodeId: broken.nodeId, name: "", status: "", publicKey: broken.encoded, updatedAt: 1))
+        #expect(throws: PqForge.Refusal.self) {
+            try PqForge.v1Direct(to: broken.nodeId, content: content, identity: me, stores: stores, now: 5)
+        }
+    }
+
     @Test func forgedPqKeysNeedOurKeptFrame() throws {
         #expect(throws: PqForge.Refusal.noPqKeysKept) {
             try PqForge.pqKeys(identity: me, stores: try stores(), now: 5)

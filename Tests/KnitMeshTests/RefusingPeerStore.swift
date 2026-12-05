@@ -21,6 +21,9 @@ final class RefusingPeerStore: PeerStore, @unchecked Sendable {
         var pinOutcome: PqPinOutcome?
         var frameKeeps: FrameKeep = .held
         var upserts = false
+        var postQuantumReadsLeft: Int?
+        var spoiledReadsFail = false
+        var verifiedReadsLeft: Int?
     }
 
     /// What a kept `pqkeys` frame's write does.
@@ -82,6 +85,44 @@ final class RefusingPeerStore: PeerStore, @unchecked Sendable {
         set { state.withLock { $0.upserts = newValue } }
     }
 
+    /// Lets the next `reads` post-quantum reads through and spoils the one after them alone: it fails its unit when `failing`,
+    /// else answers ``PostQuantumRead/unreadable`` with the unit left standing. For one read deep in a path whose other reads
+    /// must succeed.
+    func spoilPostQuantumReads(after reads: Int, failing: Bool) {
+        state.withLock { flags in
+            flags.postQuantumReadsLeft = reads
+            flags.spoiledReadsFail = failing
+        }
+    }
+
+    /// Lets the next `reads` reads of the verified peers through and fails the unit of the one after them alone.
+    func failVerifiedReads(after reads: Int) {
+        state.withLock { $0.verifiedReadsLeft = reads }
+    }
+
+    /// How the next post-quantum read goes under ``spoilPostQuantumReads(after:failing:)``: whether it is spoiled, and
+    /// whether a spoiled one fails its unit.
+    private func spoiledPostQuantumRead() -> (spoiled: Bool, failing: Bool) {
+        state.withLock { flags in
+            guard let left = flags.postQuantumReadsLeft else {
+                return (false, false)
+            }
+            flags.postQuantumReadsLeft = left == 0 ? nil : left - 1
+            return (left == 0, flags.spoiledReadsFail)
+        }
+    }
+
+    /// Whether the next read of the verified peers fails, under ``failVerifiedReads(after:)``.
+    private func failsVerifiedRead() -> Bool {
+        state.withLock { flags in
+            guard let left = flags.verifiedReadsLeft else {
+                return false
+            }
+            flags.verifiedReadsLeft = left == 0 ? nil : left - 1
+            return left == 0
+        }
+    }
+
     private func fail() {
         (transactor as? MemoryTransactor)?.failCurrentUnit()
     }
@@ -95,6 +136,13 @@ final class RefusingPeerStore: PeerStore, @unchecked Sendable {
     }
 
     func postQuantum(of nodeId: NodeId) -> PostQuantumRead {
+        let spoiled = spoiledPostQuantumRead()
+        if spoiled.spoiled {
+            if spoiled.failing {
+                fail()
+            }
+            return .unreadable
+        }
         guard !failsPostQuantumReads else {
             fail()
             return .unreadable
@@ -124,7 +172,13 @@ final class RefusingPeerStore: PeerStore, @unchecked Sendable {
         }
         held.upsertUnlocked(peer)
     }
-    func verifiedNodeIds() -> Set<NodeId> { held.verifiedNodeIds() }
+    func verifiedNodeIds() -> Set<NodeId> {
+        guard !failsVerifiedRead() else {
+            fail()
+            return []
+        }
+        return held.verifiedNodeIds()
+    }
     func allPeers() -> [PeerRecord] { held.allPeers() }
     func recordProfileFrame(_ frame: WireEnvelope, of nodeId: NodeId, sentAt: Int64) {
         held.recordProfileFrame(frame, of: nodeId, sentAt: sentAt)

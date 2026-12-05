@@ -44,8 +44,9 @@ final class LyingTrialRig {
     private let dropped = Lock<Set<FrameType>>([])
 
     /// A liar over `directory`, a fresh one unless given; one given is a restart, which keeps the profile there. The node
-    /// logs to `log`.
-    init(lying: Bool = true, directory: String? = nil, log: any KnitLog = SilentLog()) throws {
+    /// logs to `log`. With `postQuantum`, both ends run the ratchet and post-quantum, as `knit-peer run --pq` and a phone
+    /// with the switch on do (the `pqxdh` trial T6).
+    init(lying: Bool = true, directory: String? = nil, log: any KnitLog = SilentLog(), postQuantum: Bool = false) throws {
         self.directory = directory ?? temporaryStateDirectory()
         let state = PeerState(directory: self.directory)
         if directory == nil {
@@ -66,6 +67,9 @@ final class LyingTrialRig {
         }
         node = PeerNode(
             identity: keys,
+            prekeys: postQuantum ? try state.loadPrekeys(for: keys) : nil,
+            ratchet: postQuantum,
+            postQuantum: postQuantum,
             stores: stores,
             radio: radio,
             radioProfile: "android",
@@ -76,14 +80,21 @@ final class LyingTrialRig {
             lying: parts,
             output: lines.write
         )
+        var receiverPrekeys: PrekeyRing?
+        if postQuantum {
+            let receiverState = PeerState(directory: self.directory + "-receiver")
+            try receiverState.replaceIdentity(with: receiverKeys)
+            receiverPrekeys = try receiverState.loadPrekeys(for: receiverKeys)
+        }
         receiver = Mesh(
             identity: receiverKeys,
+            prekeys: receiverPrekeys,
             deviceTag: nil,
             stores: receiverStores,
             radio: receiverRadio,
             clock: receiverClock,
             random: CountingGenerator(state: 0x5151_5151_5151_5151),
-            configuration: MeshConfiguration(queriesBlobHolders: true, ratchet: false)
+            configuration: MeshConfiguration(queriesBlobHolders: true, ratchet: postQuantum, postQuantum: postQuantum)
         )
     }
 
@@ -91,6 +102,7 @@ final class LyingTrialRig {
 
     func remove() {
         try? FileManager.default.removeItem(atPath: directory)
+        try? FileManager.default.removeItem(atPath: directory + "-receiver")
     }
 
     /// Starts both ends and the liar under `name`.

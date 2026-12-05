@@ -62,6 +62,8 @@ final class LyingProfileRig {
     let stores: MeshStores
     let mesh: Mesh
     let lies: ProfileLies
+    /// What the liar's switches logged, every line built.
+    let log = LineLog()
     let farEngine: MeshEngine
     let farTransport: CapturingTransport
     private let handed = Lock(0)
@@ -86,7 +88,7 @@ final class LyingProfileRig {
             configuration: MeshConfiguration(queriesBlobHolders: true, ratchet: ratchet)
         )
         lies = ProfileLies(
-            mesh: mesh, stores: stores, profile: forging, blobs: blobs, identity: keys, clock: clock, stateDirectory: directory)
+            mesh: mesh, stores: stores, profile: forging, blobs: blobs, identity: keys, clock: clock, stateDirectory: directory, log: log)
         let farState = PeerState(directory: directory + "-far")
         try farState.replaceIdentity(with: far)
         farTransport = CapturingTransport(peer: keys.nodeId)
