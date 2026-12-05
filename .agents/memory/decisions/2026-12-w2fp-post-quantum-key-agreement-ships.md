@@ -355,6 +355,40 @@ disagree, the contract wins. The code cites the phases it was built in, 1, 2a (p
   Still owed: the vectors from Android's handoff and Carol's `ios-emitted-v1.json` entries, the interop run, and trials
   T4 to T7. **On a first meeting, a trial allows about 20 minutes for a pin** before counting it as failed.
 
+**Amended 2026-12-05 (the `pqxdh` contract, revisions 22–26):** Android's session lab found four defects of this change,
+and its answers settled the questions iOS's design pass raised. `680f493c` holds F1 and F2, and the rest follows on
+`feat/pqxdh`.
+
+- **F1, a reset toward a post-quantum peer keeps the re-root's bookkeeping.** A reset of any cause toward a peer whose
+  profile has carried `CAP_PQ`, or whose ML-DSA key is pinned (`RatchetSessions.pqPeer`; an unreadable row counts),
+  numbers its send epochs past every local epoch held and keeps our receive state. A peer that has locked us refuses
+  the classical reset and keeps sealing on the old root against our old epochs. Toward a classical peer a reset still
+  restarts at 1 and purges (knit-next ADR 027). Every shipped build opens an init with `se > 1` (revision 24), and
+  `dmV4/reRootOverOwnReset` doesn't move. Android's additive `resetTowardPqPeerKeepsEras` vector pins F1 once it lands.
+- **F2, ticks that rode an abandoned classical init are re-sent.** `OpenDelta.abandonedOwnRootTag` (a kind loss, a race
+  over our own pending classical reset) and the re-root over our own pending classical init name the init's root. The
+  ✓✓ the re-ack ledger filed under it within 24 h (`DmReAckLedger.sealedUnder`, chosen by root, never by time) are held
+  again and flushed under the root held now. Toward a quiet responder row of a peer the user hasn't accepted (#377),
+  they wait apart in memory (`QuietReAcks`), released by the accept or by a session held that is no longer quiet, never
+  by the peer's next DM. Android drops them instead; the case is unreachable today, since `sendEpoch` only rises.
+- **F3, no local epoch retires as acked past while a previous root drains** (revision 25). Local epochs carry no root
+  tag, so every older era pauses, under the 16-epoch cap and the 30-day lifetime. No column is added.
+- **F4, a locked peer's unflagged classical follow-up is read read-only** (revisions 25 and 26), at the race branch,
+  the start replay and the replacement, before the staleness check: never adopted, anchored, confirmed or counted, its
+  chain kept under its own tag, so a re-serve reads `DUPLICATE`. The gate is the lock alone; revision 13's race remnant
+  stays its own, ungated rule. A first verdict read so, while our session is post-quantum, sends a `CTL_SESSION_RESET`
+  ask gated `.confirmedOnly`, once per init ephemeral and once per peer per 6 h, in memory. "Newer" compares the peer's
+  stamps as they are when we are the post-quantum root's responder, and with the skew bound when we are its initiator.
+- **The restore rule** (revisions 23 and 25). The reinstalled node's reset (ADR 2026-10.wcex) toward a peer carrying
+  `CAP_PQ` is held in memory until we are ready toward it, whoever the peer is. The keep set is read when it fires: at
+  the pin, an accept or an unblock, toward a kept peer or a co-member of a group we hold, blocked co-members included
+  (ADR 010, qerd). Otherwise it stays held, never dropped (a block included) and never sent at once. A reinstall loses
+  the keep set with the database, so in practice the hold waits for the user's accept.
+- **Kept true by** `RatchetSessionsPqTests+Resets` and `+Lock`, `RatchetEngineTests+Resets` and `+FollowUps`,
+  `PostQuantumEraLabTests+FollowUps`, `PostQuantumAbandonedTicksLabTests`, `MeshEngineQuietReAckTests`,
+  `FollowUpAskTests`, `DmReAckLedgerTests+SealedUnder`, `RatchetRetentionTests`, `RatchetStoreTests` and the restore
+  cases in `PostQuantumDowngradeEdgeTests`.
+
 **Sources:**
 
 - knit-next ADR 2026-11.d97g,

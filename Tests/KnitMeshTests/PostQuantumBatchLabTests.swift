@@ -35,8 +35,8 @@ import Testing
     // MARK: The kind loss's re-seal
 
     /// Alice's DM waits for bob's key, and is flushed later under her classical init, so its `sentAt` predates that init.
-    /// Bob, who holds her locked, refuses it; his own v4 init beats hers by kind, and her re-seal of the whole unacked day
-    /// brings the DM back: once in bob's thread, its id signed twice.
+    /// Bob, who holds her locked, reads it read-only beside his own pending v4 init (F4); his init beats hers by kind, and
+    /// her re-seal of the whole unacked day brings the DM again: once in bob's thread, its id signed twice.
     @Test func aDMFlushedUnderTheAbandonedInitIsSealedAgainOnce() throws {
         let lab = EngineLab([
             try engine(alice, keychain: KeptSecretStore(alice.keys.storedForm), seed: 11),
@@ -52,7 +52,8 @@ import Testing
         // Bob's profile reaches alice, his pqkeys never: she flushes the DM under a classical init.
         lab[0].deliver(try lab[1].ownProfileFrame(), from: bob)
         lab.carry()
-        #expect(lab[1].engine.postQuantumCounts.pqDowngradeRefused >= 1, "bob refused her classical init")
+        // Bob, his own v4 init pending, reads her classical frame read-only and counts nothing (§8, revision 25, F4).
+        #expect(lab[1].engine.postQuantumCounts.pqDowngradeRefused == 0, "read as a follow-up, never counted")
         lab.release(from: 1, to: 0) { items in
             items.filter { if case .frame(let written) = $0 { written.envelope.type != .pqkeys } else { true } }
         }

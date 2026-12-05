@@ -51,6 +51,8 @@ extension MeshEngine {
         }
         _ = reapplyHeldProfile(of: peer)
         restoreFace(of: peer)
+        // A reinstalled-node reset held for them may go now (the `pqxdh` contract, §8, revision 25).
+        releaseOwedReset(to: peer)
     }
 
     /// Shows again the photo `peer`'s row advertises, once their block is lifted, whatever the re-apply decided: held and

@@ -258,7 +258,13 @@ public struct RatchetEngine: Sendable {
         }
         var ladder = Ladder(
             context: context, resolved: resolved, header: header, scheme: scheme, nonce: nonce, ct: ct, aad: aad, now: now)
-        let outcome = ladder.climb()
+        var outcome = ladder.climb()
+        // A frame read under a refused follow-up's root says so, for the ask its caller may owe (F4).
+        if case .opened(let opened) = outcome, let tag = resolved.followUpTag, opened.delta.openedRootTag == tag {
+            var delta = opened.delta
+            delta.readRefusedFollowUp = true
+            outcome = .opened(OpenOutcome.Opened(plaintext: opened.plaintext, delta: delta))
+        }
         guard case .failed = outcome, let floored = resolved.flooredReset else {
             return outcome
         }

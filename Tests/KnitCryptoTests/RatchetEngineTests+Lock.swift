@@ -25,8 +25,10 @@ extension RatchetEngineTests {
         let ours = try #require(bob.session)
         bob.peerLocked = true
         try alice.initiate(now: Self.now)
-        // Alice sorts first, and her init is classical: the lock refuses it before any race, and bob's own init stays.
-        #expect(try bob.open(alice.seal("classical", now: Self.now), now: Self.now).failure == .downgradeRefused)
+        // Alice sorts first, and her init is classical: the lock refuses it before any race, and bob's own init stays. Its
+        // frame is read read-only, as a refused reset's follow-up is (the `pqxdh` contract, §8, F4), and moves nothing.
+        let opened = try #require(try bob.open(alice.seal("classical", now: Self.now), now: Self.now).opened)
+        #expect(opened.delta.readRefusedFollowUp && opened.plaintext == Array("classical".utf8))
         #expect(bob.session == ours)
     }
 

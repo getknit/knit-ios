@@ -230,7 +230,9 @@ extension MeshEngine {
             flushPendingGroupKeys(for: peer, force: false)
             reRootAtOnceIfDue(peer)
             // The ✓✓ of an abandoned init of ours held apart while we were quiet toward them (the `pqxdh` contract, §9, F2).
-            releaseQuietReAcks(of: peer)
+            releaseQuietReAcks(of: peer, accepted: true)
+            // A reinstalled-node reset held for a peer outside the keep set goes now that it is in (§8, revision 25).
+            releaseOwedReset(to: peer)
         }
         if let debt = presentation.answers.takeDebt(of: peer) {
             answer(debt, of: peer)

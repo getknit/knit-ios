@@ -22,9 +22,12 @@ internal struct PostQuantumEngineState {
     var pacer = PqRootPacer()
     /// The budget roster-only peers' threshold-one resets share (§8, revision 16).
     var rosterResets = PqRosterResetBudget()
-    /// The peers whose reinstalled-node reset (ADR 2026-10.wcex) waits for their `pqkeys` to pin (§8, "Restore"): a pin fires
-    /// it. In memory: the next stale init the peer sends asks again.
+    /// The peers whose reinstalled-node reset (ADR 2026-10.wcex) is held for their `pqkeys` (§8, "Restore", revision 25): a
+    /// pin, an accept or an unblock fires it toward a kept peer or a group co-member, and nothing drops it. In memory: the
+    /// next stale init the peer sends asks again.
     var owedResets: Set<NodeId> = []
+    /// The one-off asks a locked peer's refused classical follow-up drew (§8, revisions 22 and 25, F4).
+    var followUpAsks = FollowUpAsks()
 
     /// The state of an engine whose mode is `mode`, nothing counted or derived yet.
     init(mode: PostQuantumMode) {

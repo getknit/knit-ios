@@ -68,6 +68,26 @@ import Testing
         #expect(sealedAcks(fixture, android).isDisjoint(with: Self.acked), "nothing held came back")
     }
 
+    /// No session held is not "no longer quiet": with the row forgotten while ids wait apart, a heal releases nothing, the
+    /// peer's new init makes us her quiet responder again, and nothing is sealed until the user accepts her.
+    @Test func aForgottenRowReleasesNothingUntilTheAccept() throws {
+        let (fixture, android) = try rig()
+        fixture.engine.reAckAbandonedEra(of: alice.nodeId, abandoning: Self.abandoned)
+        fixture.stores.ratchet.deletePeer(alice.nodeId)
+        fixture.engine.heal()
+        #expect(fixture.engine.presentation.quietReAcks.holds(alice.nodeId), "no session is no release")
+        let fresh = try AndroidPeer(alice)
+        fixture.deliver(
+            try fresh.dm(Self.intro, to: me, prekey: try fixture.ourPrekey(), id: frameIdOf("intro-2"), sentAt: now), from: fresh)
+        #expect(fixture.ratchetRecords(of: alice).session?.sendEpoch == 0, "her quiet responder again")
+        fixture.engine.heal()
+        #expect(sealedAcks(fixture, fresh).isEmpty && sealedAcks(fixture, android).isEmpty, "nothing sealed")
+        #expect(Self.acked.allSatisfy { fixture.engine.reAcks.entry($0, author: alice.nodeId.string)?.rootTag == Self.abandoned })
+        fixture.stores.conversations.accept(alice.nodeId.string)
+        fixture.engine.onAccepted(alice.nodeId)
+        #expect(sealedAcks(fixture, fresh) == Set(Self.acked), "sealed once accepted")
+    }
+
     /// The hold apart ages out at the ledger's TTL after its newest hold, and a clock stepped back drops it too.
     @Test func theHoldApartAgesOutAtTheLedgersTTL() {
         var held = QuietReAcks(ttlMilliseconds: 1000)

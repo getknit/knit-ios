@@ -11,12 +11,12 @@ import Testing
 /// re-root inside the peer's minute after our restart, the heuristic after a re-root, signatures per id, a flagged reset
 /// counted once, an old opener read after the lock, and the at-once burst's fifth session waiting.
 @Suite struct PostQuantumEraLabTests {
-    private let alice = TestPeer(seed: 1)
-    private let bob = TestPeer(seed: 2)
-    private static let minute: Int64 = 60_000
-    private static let hour: Int64 = 3_600_000
+    let alice = TestPeer(seed: 1)
+    let bob = TestPeer(seed: 2)
+    static let minute: Int64 = 60_000
+    static let hour: Int64 = 3_600_000
 
-    private func engine(
+    func engine(
         _ peer: TestPeer, keychain: KeptSecretStore, stores: MeshStores = .inMemory(), configuration: MeshConfiguration = .postQuantumOn,
         wall: Int64 = EngineFixture.start, seed: UInt64
     ) throws -> EngineFixture {
@@ -24,19 +24,19 @@ import Testing
     }
 
     @discardableResult
-    private func send(_ lab: EngineLab, _ from: Int, _ to: Int, _ text: String) throws -> String {
+    func send(_ lab: EngineLab, _ from: Int, _ to: Int, _ text: String) throws -> String {
         let record = try #require(lab[from].engine.sendDirectMessage(text, to: lab[to].me.nodeId))
         lab.carry()
         return record.id
     }
 
     /// The `ratchet reset to` lines node `index` logged: its resets, never its re-roots.
-    private func resetLines(_ lab: EngineLab, _ index: Int) -> Int {
+    func resetLines(_ lab: EngineLab, _ index: Int) -> Int {
         lab[index].log.all.filter { $0.contains("ratchet reset to") }.count
     }
 
     /// Without the `pqkeys` frames `drop` names, by sender index.
-    private static func dropping(_ drop: Set<String>) -> ([EngineLab.Carried]) -> [EngineLab.Carried] {
+    static func dropping(_ drop: Set<String>) -> ([EngineLab.Carried]) -> [EngineLab.Carried] {
         { items in
             items.filter { item in
                 guard case .frame(let written) = item else {
@@ -49,7 +49,7 @@ import Testing
 
     /// Alice (0) and Bob (1), post-quantum on, linked, each having pinned the other's `pqkeys` only when `aliceKeeps` and
     /// `bobKeeps` say so, and accepted the other when told. Bob's clock runs `bobAhead` ahead.
-    private func pair(aliceKeeps: Bool, bobKeeps: Bool, aliceAccepts: Bool, bobAccepts: Bool, bobAhead: Int64 = 0) throws -> EngineLab {
+    func pair(aliceKeeps: Bool, bobKeeps: Bool, aliceAccepts: Bool, bobAccepts: Bool, bobAhead: Int64 = 0) throws -> EngineLab {
         let lab = EngineLab([
             try engine(alice, keychain: KeptSecretStore(alice.keys.storedForm), seed: 11),
             try engine(bob, keychain: KeptSecretStore(bob.keys.storedForm), wall: EngineFixture.start + bobAhead, seed: 12),
@@ -68,7 +68,7 @@ import Testing
     }
 
     /// Node `to` pins node `from`'s `pqkeys`, handed over directly.
-    private func pin(_ lab: EngineLab, _ to: Int, of from: Int) throws {
+    func pin(_ lab: EngineLab, _ to: Int, of from: Int) throws {
         lab[to].deliver(try lab[from].ownPqKeys(), from: lab[from].me)
         lab.carry()
     }

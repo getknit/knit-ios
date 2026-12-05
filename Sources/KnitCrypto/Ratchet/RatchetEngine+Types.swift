@@ -385,6 +385,8 @@ extension RatchetEngine {
         /// `OpenedUnder.abandonedOwnRootTag`). Chosen by root, never by a stamp, which a seal reads before it commits. `nil`
         /// otherwise, a v4 init of ours included.
         public var abandonedOwnRootTag: Int64?
+        /// Whether the frame opened read-only under a locked peer's refused classical follow-up's root (`pqxdh`, §8, F4).
+        public var readRefusedFollowUp = false
 
         /// Whether the frame opened under the root the session holds once this open commits
         /// (`RatchetSessions.OpenedUnder`, `RatchetSessions.kt:290-292` at knit-next `cad69c77b`; the pz9g predicate):

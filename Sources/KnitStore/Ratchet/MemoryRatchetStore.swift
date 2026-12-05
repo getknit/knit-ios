@@ -150,7 +150,10 @@ public final class MemoryRatchetStore: RatchetStore {
                 // Only a peer we hold a session with, whose `highestPeAcked` says what it has moved past.
                 if let session = rows.session {
                     let held = rows.localEpochs.values.map { (epoch: $0.epoch, createdAt: $0.createdAt) }
-                    for epoch in RatchetRetention.retiredLocalEpochs(held, highestPeAcked: session.highestPeAcked, now: now) {
+                    let drainsUntil = session.prevRoot == nil ? 0 : session.prevRootExpiresAt
+                    let retired = RatchetRetention.retiredLocalEpochs(
+                        held, highestPeAcked: session.highestPeAcked, drainsUntil: drainsUntil, now: now)
+                    for epoch in retired {
                         kept.localEpochs[epoch] = nil
                     }
                 }

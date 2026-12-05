@@ -63,14 +63,24 @@ public enum RatchetRetention {
     /// the pair relapsed on the reset floor's cadence (knit-next ADR 027). The newest ``keptLocalEpochs`` always stay; of
     /// the rest an epoch goes past the cap of ``maxLocalEpochs``, at ``localEpochLifetimeMilliseconds``, or once the peer
     /// has sealed against a newer one (`highestPeAcked`) and ``localEpochRetireMilliseconds`` have passed since its mint.
-    public static func retiredLocalEpochs(_ epochs: [(epoch: Int, createdAt: Int64)], highestPeAcked: Int, now: Int64) -> [Int] {
+    ///
+    /// While a previous root drains (`prevRoot` held, its drain ending at `drainsUntil`, both on our clock), nothing retires
+    /// as acked past (the `pqxdh` contract, §9, revisions 22 and 25, F3; Android `RatchetRepository.kt:163-172`): the peer's
+    /// acks are on the new root and say nothing of the old one, whose frames custody and the spool still re-serve, so a quiet
+    /// pair's old epoch would otherwise go about an hour after a re-root and the peer's frame sealed against it drop as
+    /// `EPOCH_GONE`. Local epochs carry no root tag, so every older era pauses, not only the drained root's; the cap and the
+    /// 30-day lifetime still apply. Pass 0 when no previous root is held.
+    public static func retiredLocalEpochs(
+        _ epochs: [(epoch: Int, createdAt: Int64)], highestPeAcked: Int, drainsUntil: Int64, now: Int64
+    ) -> [Int] {
+        let draining = now < drainsUntil
         // `ORDER BY createdAt DESC, epoch DESC` (`RatchetDao.kt:51`): the number orders only rows minted in one millisecond.
         let newestFirst = epochs.sorted { lhs, rhs in (lhs.createdAt, lhs.epoch) > (rhs.createdAt, rhs.epoch) }
         return newestFirst.dropFirst(keptLocalEpochs).enumerated().filter { dropped, epoch in
             let age = now &- epoch.createdAt
             let overCap = keptLocalEpochs + dropped >= maxLocalEpochs
             let expired = age >= localEpochLifetimeMilliseconds
-            let retired = epoch.epoch < highestPeAcked && age >= localEpochRetireMilliseconds
+            let retired = !draining && epoch.epoch < highestPeAcked && age >= localEpochRetireMilliseconds
             return overCap || expired || retired
         }
         .map(\.element.epoch)

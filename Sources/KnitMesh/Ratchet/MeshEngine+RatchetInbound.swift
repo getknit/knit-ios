@@ -89,7 +89,7 @@ extension MeshEngine {
         switch answer {
         case .settled(.opened(_, let arrival)):
             committed(arrival, open, answering: true, anchored: anchored, after: delta?.session)
-            resealAbandoned(delta, arrival: arrival, open)
+            followFirstOpen(delta, arrival: arrival, open)
         case .settled(.openedStale(_, let arrival)):
             // An init kept from a session we lost, read under the roots held: never answered.
             committed(arrival, open, answering: false, anchored: anchored, after: delta?.session)

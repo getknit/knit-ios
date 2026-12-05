@@ -16,8 +16,8 @@ import KnitWire
 ///
 /// **Quiet (#377).** Toward a peer we are quiet toward (``QuietSession/quietToward(_:accepts:)``), a sealed ✓✓ would answer
 /// its init with no act of the user's, and the held-tick flush seals as an answer, which has no quiet gate. So the ids wait
-/// apart (``QuietReAcks``) until the user accepts the peer or the session stops being quiet, never at the peer's next DM
-/// alone. Unreachable today, since `sendEpoch` only rises and our own init sealed, but guarded.
+/// apart (``QuietReAcks``) until the user accepts the peer or a session held stops being quiet, never at the peer's next
+/// DM alone. Unreachable today, since `sendEpoch` only rises and our own init sealed, but guarded.
 extension MeshEngine {
     /// Re-sends the ✓✓ filed under `rootTag`, the root of our own classical init toward `peer` that was just abandoned, under
     /// the root held now. After the unit that abandoned it committed, never inside one, where the flush's seal would join.
@@ -42,9 +42,14 @@ extension MeshEngine {
     }
 
     /// Moves `peer`'s ✓✓ held apart while we were quiet toward them into the ordinary hold and flushes it, once we no longer
-    /// are: the user accepted them (``onAccepted(_:)``), or our session with them stopped being a quiet responder.
-    func releaseQuietReAcks(of peer: NodeId) {
-        guard presentation.quietReAcks.holds(peer), !quietTowardNow(peer) else {
+    /// are: the user accepted them (`accepted`, ``onAccepted(_:)``), or we hold a session with them that is no quiet
+    /// responder. No session held is not enough: a forgotten row's next init would make us quiet again, and the ids keep
+    /// apart until they age out.
+    func releaseQuietReAcks(of peer: NodeId, accepted: Bool) {
+        guard presentation.quietReAcks.holds(peer) else {
+            return
+        }
+        guard accepted || (ratchet.rootTag(of: peer) != nil && !quietTowardNow(peer)) else {
             return
         }
         let ids = presentation.quietReAcks.take(for: peer, now: clock.wallMilliseconds())
@@ -60,7 +65,7 @@ extension MeshEngine {
     func releaseAllQuietReAcks() {
         presentation.quietReAcks.expire(now: clock.wallMilliseconds())
         for peer in presentation.quietReAcks.authors {
-            releaseQuietReAcks(of: peer)
+            releaseQuietReAcks(of: peer, accepted: false)
         }
     }
 

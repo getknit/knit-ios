@@ -166,27 +166,34 @@ extension MeshEngine {
     /// re-roots at once when ours is the smaller id.
     func postQuantumPinned(_ peer: NodeId) {
         flushPendingDirect(to: peer)
-        if postQuantumState.owedResets.remove(peer) != nil {
-            let now = clock.wallMilliseconds()
-            if case .declined(let reason) = sendSessionReset(to: peer, now: now, cause: .unreadable) {
-                log.log(.info, "mesh the reset owed \(peer) since its pqkeys pinned did not go: \(reason)")
-            }
-        }
+        releaseOwedReset(to: peer)
         reRootAtOnceIfDue(peer)
     }
 
-    /// Whether the reinstalled-node reset toward `peer` (ADR 2026-10.wcex) must wait for its `pqkeys` (the `pqxdh` contract,
-    /// §8, "Restore"; brief 24): its pinned profile carries `CAP_PQ` while its ML-DSA key is not pinned here. It is then owed,
-    /// and a pin fires it. A read that fails waits too.
+    /// Whether the reinstalled-node reset toward `peer` (ADR 2026-10.wcex) is held for its `pqkeys` (the `pqxdh` contract,
+    /// §8, "Restore", revisions 1, 23 and 25): post-quantum is on, `peer`'s pinned profile carries `CAP_PQ`, and this phone
+    /// is not ready toward it, so the reset is never classical toward a peer that may have locked us. A read that fails
+    /// holds too. Held in memory whoever the peer is: the keep set is read when it fires (``releaseOwedReset(to:)``).
     func reinstallResetWaits(for peer: NodeId) -> Bool {
-        let read = stores.transactor.atomically { () -> PostQuantumRead? in stores.peers.postQuantum(of: peer) }
+        guard postQuantum.isOn else {
+            return false
+        }
+        let now = clock.wallMilliseconds()
+        // swiftlint:disable:next discouraged_optional_boolean - a unit's body answers nil to abandon; this one never does
+        let read = stores.transactor.atomically { () -> Bool? in
+            switch stores.peers.postQuantum(of: peer) {
+            case .row(let quantum):
+                quantum.capable && postQuantumTarget(of: peer, now: now).kem == nil
+            case .absent:
+                false
+            case .unreadable:
+                true
+            }
+        }
         let waits: Bool
-        switch read {
-        case .committed(.row(let quantum)):
-            waits = quantum.capable && !quantum.isPinned
-        case .committed(.absent):
-            waits = false
-        default:
+        if case .committed(let held) = read {
+            waits = held
+        } else {
             waits = true
         }
         if waits {
@@ -196,7 +203,47 @@ extension MeshEngine {
         return waits
     }
 
+    /// Sends the reinstalled-node reset held for `peer` (``reinstallResetWaits(for:)``) once it may go: this phone is ready
+    /// toward `peer`, and `peer` is in the keep set or a co-member of a group we hold and have not left, a blocked one
+    /// included, since ADR 010 keeps seeds flowing to it and this reset forces its seed flush (qerd). Read now, at the pin,
+    /// an accept or an unblock (the `pqxdh` contract, §8, revision 25). Anyone else's stays held, never dropped, a block
+    /// included, and never sent at once: sending would widen #329, and dropping would lose the peer's re-seal of the window
+    /// since the backup.
+    func releaseOwedReset(to peer: NodeId) {
+        guard postQuantumState.owedResets.contains(peer), readPostQuantumTarget(of: peer).kem != nil, owedResetMayGo(to: peer) else {
+            return
+        }
+        postQuantumState.owedResets.remove(peer)
+        if case .declined(let reason) = sendSessionReset(to: peer, now: clock.wallMilliseconds(), cause: .unreadable) {
+            log.log(.info, "mesh the reset owed \(peer) since its pqkeys pinned did not go: \(reason)")
+        }
+    }
+
+    /// Whether a held reset may go to `peer`: in the keep set, or on the roster of a group we hold and have not left, read in
+    /// one unit; a read that fails says no, and the reset stays held.
+    private func owedResetMayGo(to peer: NodeId) -> Bool {
+        // swiftlint:disable:next discouraged_optional_boolean - a unit's body answers nil to abandon; this one never does
+        let read = stores.transactor.atomically { () -> Bool? in
+            let member = ExactKey(peer.string)
+            let coMember = stores.groups.groups().contains { group in
+                !group.hasLeft && group.members.contains { ExactKey($0) == member }
+            }
+            return coMember || inPqKeepSet(peer, blocked: stores.blocks.blockedNodeIds())
+        }
+        guard case .committed(let mayGo) = read else {
+            return false
+        }
+        return mayGo
+    }
+
     // MARK: The re-seals a race owes
+
+    /// What an opened frame's committed unit owes on post-quantum's account: the re-seals a race owes
+    /// (``resealAbandoned(_:arrival:_:)``), and the ask a refused follow-up draws (``askAfterRefusedFollowUp(_:_:)``).
+    func followFirstOpen(_ delta: RatchetEngine.OpenDelta?, arrival: RatchetArrival, _ open: DirectOpen) {
+        resealAbandoned(delta, arrival: arrival, open)
+        askAfterRefusedFollowUp(delta, open)
+    }
 
     /// What an open that left our own pending init owes our sent DMs, at its first verdict alone (the `pqxdh` contract, §8,
     /// revisions 1, 10 and 11): adopting a post-quantum init over our own classical one, and a race over our own pending

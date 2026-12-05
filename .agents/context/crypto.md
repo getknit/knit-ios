@@ -987,12 +987,21 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
   day too (ADR 2026-09.2ved, amended).
 - **The re-root.** `RatchetResetPolicy.Cause.pqRoot` with `CTL_PQ_ROOT` (`pqRootPlaintext`), or `CTL_SESSION_RESET` over
   our own pending classical reset, `ResetStamp.pqRoot` stamping `lastResetSentAt` alone; its send epochs number past
-  every local epoch still held (`initiate(afterEpoch:)`) and our receive state stays, where a reset restarts at 1 and
+  every local epoch still held (`initiate(afterEpoch:)`) and our receive state stays, as a reset toward a peer carrying
+  `CAP_PQ` or pinned does (`RatchetSessions.pqPeer`, revision 22's F1), where a classical peer's reset restarts at 1 and
   purges; `resetPlan` declines it over a pq root, inside our pending reset's minute and while the responder's skew wait
   runs. `reRootAtSeal` seals it in a DM's send unit before the DM; `reRootAtOnceIfDue` (smaller id, keep set, a DM in
   7 days, `PqRootPacer`: 4 in flight, 30 an hour, 15 min) runs at a pin, at accept and at the heal.
 - **Ticks and key requests** start a session as any seal does, v4 toward a ready peer, accepted or not (§7 as written,
   the `quiet-ticks` contract).
+- **Revision 22 to 26's repairs** (ADR 2026-12.w2fp, amended). The ✓✓ filed under an abandoned classical init's root
+  (`OpenDelta.abandonedOwnRootTag`, `DmReAckLedger.sealedUnder`) are re-sent under the root held now, or wait apart in
+  `QuietReAcks` toward a quiet, unaccepted row. While `prevRoot` drains, `RatchetRetention.retiredLocalEpochs` retires
+  nothing as acked past (`drainsUntil`). A locked peer's unflagged classical follow-up is read read-only at all three
+  refusal sites (`followUpCandidates`, `OpenDelta.readRefusedFollowUp`), and draws one `CTL_SESSION_RESET` ask
+  (`askAfterRefusedFollowUp`, `FollowUpAsks`). The reinstalled node's reset toward a `CAP_PQ` peer is held
+  (`reinstallResetWaits`) and fires at the pin, an accept or an unblock toward a kept peer or a group co-member
+  (`releaseOwedReset`), never dropped.
 
 ### The group form
 
@@ -1401,7 +1410,8 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
 
 This port follows the Kotlin in each case, and each one is a doc fix owed to knit-next.
 
-- **Numbering:** a reset restarts our own epoch numbering at 1, not only a wipe.
+- **Numbering:** a reset restarts our own epoch numbering at 1, not only a wipe; since the `pqxdh` contract's revision
+  22, only toward a classical peer (F1).
 - **Replacement floors:** 60 min unflagged and 60 s with `FLAG_RESET`, both held in memory, not one an hour.
 - **`DUPLICATE`** never triggers a reset (knit-next ADR 024 over ADR 023).
 - **The era gate** is knit-next ADR 026's.

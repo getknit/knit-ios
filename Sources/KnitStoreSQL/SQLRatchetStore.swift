@@ -234,7 +234,8 @@ extension SQLRatchetStore {
     /// Our epochs for every peer we hold a session with, retired by ``RatchetRetention`` (`sweepLocalEpochs`,
     /// `RatchetRepository.kt:141-157`).
     private static func retireLocalEpochs(now: Int64, in db: Database) throws {
-        for session in try Row.fetchAll(db, sql: "SELECT peerId, highestPeAcked FROM ratchet_sessions") {
+        let sessions = "SELECT peerId, highestPeAcked, prevRoot IS NOT NULL AS draining, prevRootExpiresAt FROM ratchet_sessions"
+        for session in try Row.fetchAll(db, sql: sessions) {
             let peerId = try session.decode(Data.self, forColumn: "peerId")
             let held = try Row.fetchAll(
                 db,
@@ -244,7 +245,10 @@ extension SQLRatchetStore {
                 (epoch: try row.decode(Int.self, forColumn: "epoch"), createdAt: try row.decode(Int64.self, forColumn: "createdAt"))
             }
             let acked = try session.decode(Int.self, forColumn: "highestPeAcked")
-            for epoch in RatchetRetention.retiredLocalEpochs(held, highestPeAcked: acked, now: now) {
+            // The drain of a previous root pauses the acked-past rule (the `pqxdh` contract, §9, F3).
+            let drains = try session.decode(Bool.self, forColumn: "draining")
+            let drainsUntil = drains ? try session.decode(Int64.self, forColumn: "prevRootExpiresAt") : 0
+            for epoch in RatchetRetention.retiredLocalEpochs(held, highestPeAcked: acked, drainsUntil: drainsUntil, now: now) {
                 try db.execute(sql: "DELETE FROM ratchet_local_epochs WHERE peerId = ? AND epoch = ?", arguments: [peerId, epoch])
             }
         }

@@ -25,6 +25,8 @@ extension RatchetEngine {
         var abandonedOwnInitAt: Int64?
         var abandonedOwnReset = false
         var abandonedOwnRootTag: Int64?
+        /// The tag of a locked peer's refused classical follow-up's root, offered read-only (``followUpCandidates``).
+        var followUpTag: Int64?
     }
 
     /// A flagged init refused by the floor alone, and our prekeys it names, which are what derive its root: the X25519
@@ -104,8 +106,10 @@ extension RatchetEngine {
         // the lost row can no longer tell apart from a new one (``OpenContext/initAnsweredBefore``, ADR 2026-10.wcex).
         guard context.allowEraChange, !context.initAnsweredBefore else {
             let remnants = try remnantCandidates(session, header: header, initial: initial, context: context)
-            var held = ResolvedSession(session: session, candidates: candidates + remnants, purge: false)
+            let followUps = try followUpCandidates(session, header: header, initial: initial, context: context)
+            var held = ResolvedSession(session: session, candidates: candidates + remnants + followUps, purge: false)
             held.flooredReset = Self.flooredAtStart(session, initial: initial, context: context)
+            held.followUpTag = followUps.first?.tag
             return held
         }
         // Both sides initiated: we hold an unconfirmed session we started, and the peer's own init just arrived.
@@ -130,8 +134,12 @@ extension RatchetEngine {
             // and the frame is read under what we hold, refused when nothing opens it. An init that derives the draining
             // `prevRoot` is exempt: it is an era we left, read there.
             if try refusesAsDowngrade(context, session: session, initial: initial, now: now) {
-                var refused = ResolvedSession(session: session, candidates: candidates, purge: false)
+                // A refused reset's unflagged follow-up is read read-only (F4): after our own v4 reset over the refused
+                // opener, the commonest order, this is where it lands.
+                let followUps = try followUpCandidates(session, header: header, initial: initial, context: context)
+                var refused = ResolvedSession(session: session, candidates: candidates + followUps, purge: false)
                 refused.refusedDowngrade = true
+                refused.followUpTag = followUps.first?.tag
                 return refused
             }
             return try resolveRace(context, session: session, initial: initial, now: now)
@@ -162,11 +170,14 @@ extension RatchetEngine {
         initial: RatchetInit,
         now: Int64
     ) throws(RatchetCryptoError) -> ResolvedSession {
-        let remnants = ResolvedSession(
+        // Before the staleness check, as the race remnant's: a read-only open needs no clock gate (F4).
+        let followUps = try followUpCandidates(session, header: header, initial: initial, context: context)
+        var remnants = ResolvedSession(
             session: session,
-            candidates: candidates + (try remnantCandidates(session, header: header, initial: initial, context: context)),
+            candidates: candidates + (try remnantCandidates(session, header: header, initial: initial, context: context)) + followUps,
             purge: false
         )
+        remnants.followUpTag = followUps.first?.tag
         // A genuinely stale init, no newer than the session we share, changes nothing (`:671`).
         guard initial.at > session.establishedAt else {
             return remnants

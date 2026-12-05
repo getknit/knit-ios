@@ -62,7 +62,7 @@ import Testing
 
     @Test func theNewestThreeAlwaysStayWhateverTheirAgeOrAck() {
         let epochs = [(epoch: 1, createdAt: Self.now - 40 * 24 * Self.hour), (epoch: 2, createdAt: Self.now - 40 * 24 * Self.hour)]
-        #expect(RatchetRetention.retiredLocalEpochs(epochs, highestPeAcked: 9, now: Self.now).isEmpty)
+        #expect(retire(epochs, acked: 9).isEmpty)
     }
 
     @Test func pastTheNewestThreeAnEpochGoesOnceAckedAndFortyEightHoursOld() {
@@ -70,29 +70,54 @@ import Testing
         let old = Self.now - 48 * Self.hour
         let rest = [(epoch: 1, createdAt: old), (epoch: 2, createdAt: old + 1), (epoch: 3, createdAt: old)]
         // Epoch 3 is the ack itself, not below it; epoch 2 is a millisecond short of 48 h.
-        #expect(RatchetRetention.retiredLocalEpochs(fresh + rest, highestPeAcked: 3, now: Self.now) == [1])
-        #expect(RatchetRetention.retiredLocalEpochs(fresh + rest, highestPeAcked: 0, now: Self.now).isEmpty, "nothing acked")
+        #expect(retire(fresh + rest, acked: 3) == [1])
+        #expect(retire(fresh + rest, acked: 0).isEmpty, "nothing acked")
     }
 
     @Test func pastTheNewestThreeAnEpochGoesAtThirtyDaysAckedOrNot() {
         let fresh = (4...6).map { (epoch: $0, createdAt: Self.now) }
         let lifetime = RatchetRetention.localEpochLifetimeMilliseconds
         let rest = [(epoch: 1, createdAt: Self.now - lifetime), (epoch: 2, createdAt: Self.now - lifetime + 1)]
-        #expect(RatchetRetention.retiredLocalEpochs(fresh + rest, highestPeAcked: 0, now: Self.now) == [1])
+        #expect(retire(fresh + rest, acked: 0) == [1])
     }
 
     @Test func theCapKeepsSixteenRankedByMintTimeNotNumber() {
         // A reset restarted the numbering: the live era's low numbers are the newest and must not be the ones the cap takes.
         let dead = (47...66).map { (epoch: $0, createdAt: Self.now - Self.hour + Int64($0)) }
         let live = (1...3).map { (epoch: $0, createdAt: Self.now) }
-        let retired = RatchetRetention.retiredLocalEpochs(dead + live, highestPeAcked: 0, now: Self.now)
+        let retired = retire(dead + live, acked: 0)
         // Twenty-three held, sixteen kept: the seven minted earliest go, the dead era's lowest numbers here.
         #expect(Set(retired) == Set(47...53))
     }
 
     @Test func epochsMintedInOneMillisecondRankByNumber() {
         let tied = (1...5).map { (epoch: $0, createdAt: Self.now - 48 * Self.hour) }
-        #expect(Set(RatchetRetention.retiredLocalEpochs(tied, highestPeAcked: 5, now: Self.now)) == [1, 2], "3 to 5 are the newest three")
+        #expect(Set(retire(tied, acked: 5)) == [1, 2], "3 to 5 are the newest three")
+    }
+
+    /// Our epochs that retire at ``now`` with no previous root draining.
+    private func retire(_ epochs: [(epoch: Int, createdAt: Int64)], acked: Int) -> [Int] {
+        RatchetRetention.retiredLocalEpochs(epochs, highestPeAcked: acked, drainsUntil: 0, now: Self.now)
+    }
+
+    /// While a previous root drains, nothing retires as acked past (the `pqxdh` contract, §9, F3), whatever its mint time;
+    /// the cap and the 30-day lifetime still apply, and the rule is back once the drain ends.
+    @Test func whileAPreviousRootDrainsNothingRetiresAsAckedPast() {
+        let fresh = (10...12).map { (epoch: $0, createdAt: Self.now) }
+        let old = (1...3).map { (epoch: $0, createdAt: Self.now - 72 * Self.hour) }
+        let lifetime = RatchetRetention.localEpochLifetimeMilliseconds
+        let ancient = [(epoch: 4, createdAt: Self.now - lifetime)]
+        let drains = Self.now + 1
+        #expect(
+            RatchetRetention.retiredLocalEpochs(fresh + old + ancient, highestPeAcked: 12, drainsUntil: drains, now: Self.now) == [4],
+            "only the lifetime")
+        let capped = (20...40).map { (epoch: $0, createdAt: Self.now - Self.hour + Int64($0)) }
+        #expect(
+            RatchetRetention.retiredLocalEpochs(capped, highestPeAcked: 41, drainsUntil: drains, now: Self.now).count
+                == capped.count - RatchetRetention.maxLocalEpochs, "the cap still holds")
+        #expect(
+            Set(RatchetRetention.retiredLocalEpochs(fresh + old, highestPeAcked: 12, drainsUntil: Self.now, now: Self.now)) == [1, 2, 3],
+            "the drain over")
     }
 
     private func stamp(_ peer: NodeId, epoch: Int, index: Int, rootTag: Int64 = 0, createdAt: Int64) -> RatchetSkippedKeyStamp {
