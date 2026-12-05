@@ -1751,6 +1751,165 @@ class ContactRequestTest(unittest.TestCase):
         self.assertEqual(phone.adverts, [{"blind": False}])
 
 
+class PqTest(unittest.TestCase):
+    """`pq`'s judges and walk (the `pqxdh` contract's interop run): the root's kind, the counters, the v4 form, the drops
+    it allows, and the restart from `--no-pq` to `--pq`."""
+
+    def test_the_parser_runs_both_orders_unless_one_is_named(self) -> None:
+        arguments = interop.parse_arguments(["pq", "--device", "8B2X1VLQ3"])
+        self.assertEqual((arguments.command, arguments.order, arguments.pin_timeout), ("pq", "both", 1200))
+        arguments = interop.parse_arguments(["pq", "--device", "8B2X1VLQ3", "--order", "peer-dials", "--pin-timeout", "60"])
+        self.assertEqual((arguments.order, arguments.pin_timeout), ("peer-dials", 60))
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            interop.parse_arguments(["pq", "--device", "8B2X1VLQ3", "--order", "sideways"])
+
+    def test_a_root_is_judged_by_its_flags_when_there_are_any_and_by_the_counters(self) -> None:
+        none = {"node": None, "phone": None}
+        self.assertIsNone(interop._pq_root_kind(none, {"node": 0, "phone": 0}, want_pq=False))
+        self.assertIsNone(interop._pq_root_kind(none, {"node": 1, "phone": 1}, want_pq=True))
+        self.assertIsNone(interop._pq_root_kind({"node": True, "phone": None}, {"node": 1, "phone": 2}, want_pq=True))
+        cases = {
+            "pqRoots moved": (none, {"node": 0, "phone": 1}, False),
+            "wanted both": (none, {"node": 1, "phone": 0}, True),
+            "phone flags": ({"node": True, "phone": False}, {"node": 1, "phone": 1}, True),
+            "node flags": ({"node": True, "phone": None}, {"node": 0, "phone": 0}, False),
+        }
+        for reason, (flags, roots, want_pq) in cases.items():
+            with self.subTest(reason=reason):
+                self.assertIn(reason, interop._pq_root_kind(flags, roots, want_pq) or "")
+
+    def test_a_flag_is_read_only_when_the_entry_carries_a_boolean(self) -> None:
+        self.assertIsNone(interop._pq_flag(_entry(PHONE)))
+        self.assertIsNone(interop._pq_flag({**_entry(PHONE), "pq": {"on": True}}))
+        self.assertTrue(interop._pq_flag({**_entry(PHONE), "pq": True}))
+
+    def test_the_counters_pass_with_roots_on_both_and_no_refusal(self) -> None:
+        before = interop._pq_counts({"pqRoots": 2, "pqKeysPinned": 1, "other": 9})
+        self.assertEqual(before, {"pqRoots": 2, "pqKeysPinned": 1, "pqPinRefused": 0, "pqDowngradeRefused": 0})
+        moved = interop._pq_deltas({**before, "pqRoots": 3, "pqKeysPinned": 2}, before)
+        self.assertEqual(interop._pq_judged(moved, moved)["node"]["pqRoots"], 1)
+        with self.assertRaisesRegex(RuntimeError, "node pqRoots did not move"):
+            interop._pq_judged({**moved, "pqRoots": 0}, moved)
+        with self.assertRaisesRegex(RuntimeError, "phone pqDowngradeRefused \\+1"):
+            interop._pq_judged(moved, {**moved, "pqDowngradeRefused": 1})
+
+    def test_the_classical_half_moves_no_counter(self) -> None:
+        start = {"node": interop._pq_counts({}), "phone": interop._pq_counts({"pqKeysPinned": 4})}
+        self.assertEqual(interop._pq_still(start, start), {})
+        with self.assertRaisesRegex(RuntimeError, "phone.pqKeysPinned"):
+            interop._pq_still({**start, "phone": {**start["phone"], "pqKeysPinned": 5}}, start)
+
+    def test_only_a_v4_dm_is_a_post_quantum_init(self) -> None:
+        frames = [
+            {"id": "a", "v": 4, "groupForm": False, "wrappedTo": []},
+            {"id": "b", "v": 3, "groupForm": False, "wrappedTo": []},
+            {"id": "c", "type": "profile"},
+        ]
+        self.assertEqual(interop._pq_init_form(frames, "a"), {"v": 4, "groupForm": False, "wrappedTo": 0})
+        self.assertIsNone(interop._pq_init_form(frames, "c"))
+        self.assertIsNone(interop._pq_init_form(frames, "missing"))
+        with self.assertRaisesRegex(RuntimeError, "not a v4 init"):
+            interop._pq_init_form(frames, "b")
+
+    def test_only_the_restarted_nodes_failed_opens_and_duplicates_are_allowed(self) -> None:
+        self.assertEqual(interop._grown_drops({"ratchetNoSession": 3, "ratchetDuplicate": 1}, {"ratchetNoSession": 1, "ratchetDuplicate": 1}),
+                         {"ratchetNoSession": 2})
+        node = {"ratchetNoSession": 2, "ratchetAeadFail": 1, "ratchetDuplicate": 4}
+        self.assertEqual(interop._pq_drops_judged(node, {"RATCHET_DUPLICATE": 1})["node"], node)
+        with self.assertRaisesRegex(RuntimeError, "node.ratchetDowngradeRefused"):
+            interop._pq_drops_judged({"ratchetDowngradeRefused": 1}, {})
+        with self.assertRaisesRegex(RuntimeError, "phone.RATCHET_NO_SESSION"):
+            interop._pq_drops_judged({}, {"RATCHET_NO_SESSION": 1})
+
+    def test_the_phone_pin_names_the_peer_when_its_log_still_holds_the_line(self) -> None:
+        phone = mock.MagicMock()
+        with (
+            mock.patch.object(interop, "_phone_metrics", return_value={"pqKeysPinned": 1}),
+            mock.patch.object(interop, "_phone_lines", return_value=[f"{interop.PQ_PIN_LINE}{IPHONE} at version 1"]) as lines,
+        ):
+            pinned = interop._phone_pq_pinned(phone, IPHONE, {"pqKeysPinned": 0})
+        self.assertEqual(pinned, {"pqKeysPinned": 1, "logged": f"{interop.PQ_PIN_LINE}{IPHONE} at version 1"})
+        self.assertEqual(lines.call_args.args[1], "MeshManager")
+        with mock.patch.object(interop, "_phone_metrics", return_value={"pqKeysPinned": 1}):
+            self.assertIsNone(interop._phone_pq_pinned(phone, IPHONE, {"pqKeysPinned": 1}))
+
+    def test_the_restart_passes_no_pq_then_pq_on_the_same_instance(self) -> None:
+        started: list[list[str]] = []
+
+        class Process:
+            stdin = io.StringIO()
+            stdout = io.StringIO("")
+
+            def poll(self) -> int:
+                return 0
+
+        def popen(command: list[str], **_: object) -> Process:
+            started.append(command)
+            return Process()
+
+        peer = interop.Peer("android", "p", set(), "info", None, instance="t", pq=False)
+        with (
+            mock.patch.object(interop.subprocess, "Popen", popen),
+            mock.patch.object(interop.Peer, "wait", return_value={"nodeId": IPHONE}),
+            mock.patch("builtins.open", mock.mock_open()),
+        ):
+            peer.start()
+            peer.stop()
+            peer.pq = True
+            peer.start()
+        self.assertEqual([("--no-pq" in command, "--pq" in command) for command in started], [(True, False), (False, True)])
+        self.assertEqual([command[command.index("--instance") + 1] for command in started], ["t", "t"])
+
+    def test_an_order_runs_its_steps_in_turn_and_restarts_the_peer_with_pq(self) -> None:
+        peer = mock.MagicMock()
+        peer.node_id = IPHONE
+        peer.pq = False
+        restarted_with: list[bool] = []
+        peer.start.side_effect = lambda: restarted_with.append(peer.pq)
+        peer.command.return_value = {"id": "m1"}
+        phone = mock.MagicMock()
+        phone.bridge.return_value = {}
+        fine = mock.MagicMock(return_value={})
+        patches = {
+            name: fine
+            for name in (
+                "link_up", "_who_dialed", "_converges", "_pulls_settle", "_timed", "_arrival", "_delivered", "_pq_agreement", "_pq_waking",
+                "_pq_init_arrived", "_ratchet_form", "_phone_sends", "poll",
+            )
+        }
+        patches |= {
+            "_ios_photo": mock.MagicMock(return_value={"id": "m2", "attachmentHash": HASH}),
+            "_stage_photo": mock.MagicMock(return_value="/data/x.jpg"),
+            "_noise_jpeg": mock.MagicMock(return_value=b"jpeg"),
+            "_phone_metrics": mock.MagicMock(return_value={"pqRoots": 0}),
+            "_ratchet_drops": mock.MagicMock(return_value={}),
+            "_phone_ratchet_drops": mock.MagicMock(return_value={}),
+            "_pq_judged": fine,
+        }
+        run = interop.Run()
+        with contextlib.ExitStack() as stack:
+            for name, value in patches.items():
+                stack.enter_context(mock.patch.object(interop, name, value))
+            stack.enter_context(mock.patch("builtins.print"))
+            reads = interop._pq_order(run, peer, phone, PHONE, "n", "phone-dials", 1)
+        names = [result["step"].removeprefix("phone-dials-") for result in run.results]
+        self.assertEqual(
+            names,
+            [
+                "link", "who-dialed", "custody-converges", "photo-pulls-settle", "prekeys-pinned", "classical-dm-phone-to-node",
+                "classical-dm-node-to-phone-delivered", "classical-dm-node-to-phone-shown", "classical-root-agreed",
+                "classical-counters-still", "restart-with-pq", "custody-converges-after-restart", "photo-pulls-settle-after-restart",
+                "node-pins-the-phone-prekey-again", "phone-pins-pqkeys", "node-pins-pqkeys", "trigger-dm-arrives", "trigger-dm-is-v4",
+                "pq-root-agreed", "dm-node-to-phone-delivered", "dm-node-to-phone-shown", "dm-node-sealed-with-the-ratchet",
+                "dm-phone-to-node", "photo-node-to-phone", "photo-node-to-phone-bytes", "photo-node-sealed-with-the-ratchet",
+                "photo-phone-to-node", "pq-root-holds", "pq-counters", "ratchet-drops",
+            ],
+        )
+        self.assertEqual(run.failed, 0)
+        self.assertEqual(restarted_with, [True])
+        self.assertEqual(list(reads), ["start", "before-restart", "after-restart", "end"])
+
+
 class TopLevelNamesTest(unittest.TestCase):
     """A second `def` of a module-level name silently replaces the first for every caller, as the ratchet's `_counted`
     once replaced the link counter and crashed every `--links` run."""

@@ -11,6 +11,7 @@ driven through knit-next's debug bridge on the other (.agents/specs/mvp.md, .age
     scripts/interop.py group   --device SERIAL [--radio-profile android|ios]
     scripts/interop.py ratchet --device SERIAL [--radio-profile android|ios]
     scripts/interop.py ratchet-group --device SERIAL --second-device SERIAL
+    scripts/interop.py pq      --device SERIAL [--order phone-dials|peer-dials|both] [--pin-timeout 1200]
     scripts/interop.py contact-request --device emulator-NNNN [--directions peer-adds,phone-adds] [--hold 150] [--converge 180]
     scripts/interop.py iphone  --device SERIAL [--udid UDID] [--skip-offline] [--links N] [--hold 60] [--edge-wait SECONDS]
     scripts/interop.py iphone-relay --device SERIAL [--udid UDID] [--expect-avatar] [--peer-avatar JPEG]
@@ -74,6 +75,9 @@ forced reset from each side, and `iphone-ratchet` runs it with the iPhone, a Deb
 knit-ios #15 and #38): a second reset declined inside the minute, a reset held and adopted at the floor's end, across a
 restart of Knit, under our own reset, and a missed reset whose old root still opens; it restarts Knit on the phone;
 `ratchet-group` runs the group form among the peer and two phones, a departure's fresh mint included;
+`pq` is the `pqxdh` paired change's interop run: knit-peer restarted from `--no-pq` to `--pq` against a phone on Android's
+pqxdh branch with post-quantum on, in each dial order: `pqkeys` crosses both ways, the phone re-roots the pair's classical
+session at its next DM, a DM and a photo cross each way under the new root, and `pqRoots` moves on both sides;
 `contact-request` runs a one-sided add each way between the peer and an Android emulator on knit-next's
 `emulator-hci-bridge.sh`, on fresh identities, and checks that the request waits and the answer holds until the other
 adds back (ADR 2026-11.a25p); it clears the emulator's app data, so it refuses any other serial;
@@ -10331,6 +10335,321 @@ def _floor_missed_reset(run: Run, ios: IPhone, phone: Phone, phone_id: str, nonc
         ios, phone, _ratchet_drops(ios), phone_drops, {"phone.RATCHET_RESET_FLOORED": 1}))
 
 
+# The four post-quantum counters the `pqxdh` contract names (§10), one name each on both platforms: knit-peer's flat
+# `status` keys (`ControlLines+PostQuantum.swift`) and the phone's `metricsJson` in `STATE`'s `metrics`.
+PQ_COUNTERS = ("pqRoots", "pqKeysPinned", "pqPinRefused", "pqDowngradeRefused")
+# The refusals that must not move in a clean run, on either side.
+PQ_REFUSALS = ("pqPinRefused", "pqDowngradeRefused")
+# The orders `pq` runs, each on a fresh identity, when `--order both` asks for both.
+PQ_ORDERS = ("phone-dials", "peer-dials")
+# What a `pq` run exercises, for its summary (the supervisor's note on the interop run).
+PQ_COVERS = (
+    "Android's re-root of a classical session it holds, at its next DM once it has pinned the peer's pqkeys, and iOS "
+    "opening that v4 init as a fresh session (knit-peer's restart is the reinstall case: its stores start empty). iOS's "
+    "own re-root of a session it holds is trial T4's, not this run's."
+)
+# The phone's log line for a first pin of a peer's ML-DSA key (knit-next `InboundPipeline.kt`, under the `MeshManager` tag).
+PQ_PIN_LINE = "pinned post-quantum keys of "
+# A v4 envelope's `v`, the post-quantum init form of a DM, as `custody` gives it (`EncEnvelope.Version.pqInit`).
+PQ_INIT_VERSION = 4
+# What a `_pq_init_form` saw last, for the report when its poll gives up.
+LAST_PQ_FORM: dict = {}
+
+
+def pq(arguments: argparse.Namespace) -> int:
+    """The `pqxdh` paired change's interop run (its contract, "Interop run, flip and trials"): knit-peer on hci1 against a
+    phone on Android's pqxdh branch with post-quantum on, in each dial order `--order` names, each on a fresh identity.
+    The phone is only read and asked to send: nothing here installs, wipes or restarts it.
+
+    1. knit-peer starts with `--no-pq`, classical, and links; custody converges, its photo pulls settle, each pins the
+        other's ratchet prekey, and a DM goes each way.
+    2. The pair agree on a classical root: one root hash and `establishedAt`, opposite roles, and `pqRoots` still on
+        both sides (neither dump carries a post-quantum flag yet, so the counter stands in; a `pq` flag in an entry is
+        read when there is one).
+    3. knit-peer restarts with `--pq` on the same identity and instance: its stores start empty, the reinstall case, and
+        it mints its KEM prekey and publishes `pqkeys`. Custody converges again.
+    4. `pqkeys` crosses both ways: the phone pins knit-peer's from the flood alone (a stranger's is never asked for), and
+        knit-peer pins the phone's, asking when the profile's `pqv` names one, within `--pin-timeout`. The phone is woken
+        and HEALed throughout.
+    5. The phone sends a DM. It is the re-root's trigger (the contract's §9: Android re-roots at its next DM to an
+        accepted peer), and it arrives at knit-peer as a v4 envelope. The pair agree on a new root, and `pqRoots` moved
+        on both sides.
+    6. A DM and a photo go each way under that root, which holds through them.
+    7. `pqRoots` moved on both sides, `pqPinRefused` and `pqDowngradeRefused` on neither, and neither dropped a ratchet
+        frame but a duplicate, bar knit-peer's failed opens after its restart: the phone's classical frames, re-served
+        to a node that holds no session for them.
+
+    The four counters are printed on both sides at the start, before the restart, after it and at the end, and the
+    summary carries them by order."""
+    phone = Phone(arguments.device)
+    run = Run()
+    nonce = secrets.token_hex(3)
+    phone_id = phone.state()["self"]["nodeId"]
+    orders = PQ_ORDERS if arguments.order == "both" else (arguments.order,)
+    counters: dict[str, dict] = {}
+    for order in orders:
+        others = others_in_range(phone_id)
+        peer_id = keygen(phone_id, order, others)
+        print(json.dumps({"run": "pq", "order": order, "phone": phone_id, "peer": peer_id, "refused": sorted(others), "nonce": nonce}))
+        peer = Peer(arguments.radio_profile, f"knit-peer {nonce}", others, arguments.peer_log, arguments.rssi_floor, ratchet=True, pq=False)
+        peer.start()
+        try:
+            counters[order] = _pq_order(run, peer, phone, phone_id, f"{nonce} {order}", order, arguments.pin_timeout)
+        finally:
+            peer.stop()
+    print(json.dumps({"summary": "pq", "steps": run.steps, "failed": run.failed, "covers": PQ_COVERS, "counters": counters}))
+    return run.failed
+
+
+def _pq_order(run: Run, peer: Peer, phone: Phone, phone_id: str, nonce: str, order: str, pin_timeout: float) -> dict:
+    """`pq`'s walk in one dial order, its steps named after it, on a classical `peer` already started. Returns the four
+    counters on both sides as each read found them."""
+    peer_id = peer.node_id
+    reads: dict[str, dict] = {}
+
+    def read(label: str) -> dict:
+        reads[label] = {"node": _pq_counts(peer.command(cmd="status")), "phone": _pq_counts(_phone_metrics(phone))}
+        print(json.dumps({"counters": label, "order": order, **reads[label]}), flush=True)
+        return reads[label]
+
+    start = read("start")
+    phone_drops = _phone_ratchet_drops(phone)
+    mark = peer.log_mark()
+    # 1
+    run.step(f"{order}-link", lambda: link_up(peer, phone, phone_id) and {})
+    run.step(f"{order}-who-dialed", lambda: _who_dialed(phone, peer, peer_id, phone_id, mark, order == "phone-dials"))
+    run.step(f"{order}-custody-converges", lambda: _converges(peer, phone, 600))
+    run.step(f"{order}-photo-pulls-settle", lambda: _pulls_settle(peer, 600))
+    run.step(f"{order}-prekeys-pinned", lambda: _timed(lambda: _ratchet_pinned(peer, phone, phone_id), 180))
+    first = f"interop pq classical dm from phone {nonce}"
+    _phone_sends(phone, first, peer_id)
+    run.step(f"{order}-classical-dm-phone-to-node", lambda: _arrival(peer, first, 90))
+    peer.command(cmd="accept", conv=phone_id)
+    reply = f"interop pq classical dm from node {nonce}"
+    sent = peer.command(cmd="dm", to=phone_id, text=reply)
+    run.step(f"{order}-classical-dm-node-to-phone-delivered", lambda: _delivered(peer, sent, 90))
+    run.step(f"{order}-classical-dm-node-to-phone-shown", lambda: _timed(lambda: _has(phone.state(peer_id), reply), 30))
+    # 2
+    classical = run.step(
+        f"{order}-classical-root-agreed", lambda: _pq_agreement(peer, phone, phone_id, 120, want_pq=False, node_before=start["node"],
+                                                              phone_before=start["phone"])
+    ) or {}
+    before_restart = read("before-restart")
+    run.step(f"{order}-classical-counters-still", lambda: _pq_still(before_restart, start))
+    # 3
+    def restarted() -> dict:
+        peer.stop()
+        peer.pq = True
+        peer.start()
+        return link_up(peer, phone, phone_id) and {}
+
+    run.step(f"{order}-restart-with-pq", restarted)
+    # knit-peer's counters start again with its process, so its side counts from here.
+    restart = read("after-restart")
+    node_drops = _ratchet_drops(peer)
+    run.step(f"{order}-custody-converges-after-restart", lambda: _converges(peer, phone, 600))
+    run.step(f"{order}-photo-pulls-settle-after-restart", lambda: _pulls_settle(peer, 600))
+    run.step(f"{order}-node-pins-the-phone-prekey-again", lambda: _timed(
+        lambda: (_ratchet_peer_entry(peer.command(cmd="ratchet"), phone_id) or {}).get("peerPrekeyPinned"), 180))
+    # 4
+    run.step(f"{order}-phone-pins-pqkeys", lambda: _pq_waking(phone, lambda: _phone_pq_pinned(phone, peer_id, start["phone"]), pin_timeout))
+    run.step(f"{order}-node-pins-pqkeys", lambda: _pq_waking(
+        phone, lambda: _pq_counted(_pq_counts(peer.command(cmd="status")), restart["node"], "pqKeysPinned"), pin_timeout))
+    # 5
+    trigger = f"interop pq re-root trigger from phone {nonce}"
+    _phone_sends(phone, trigger, peer_id)
+    arrived = run.step(f"{order}-trigger-dm-arrives", lambda: _arrival(peer, trigger, 300)) or {}
+    run.step(f"{order}-trigger-dm-is-v4", lambda: _pq_init_arrived(peer, arrived.get("id"), 60))
+    rerooted = run.step(
+        f"{order}-pq-root-agreed",
+        lambda: _pq_agreement(peer, phone, phone_id, 300, want_pq=True, node_before=restart["node"], phone_before=start["phone"],
+                              other_than=classical.get("rootHash")),
+    ) or {}
+    root = rerooted.get("rootHash")
+    # 6
+    peer.command(cmd="accept", conv=phone_id)
+    outbound = f"interop pq dm from node {nonce}"
+    sent = peer.command(cmd="dm", to=phone_id, text=outbound)
+    run.step(f"{order}-dm-node-to-phone-delivered", lambda: _delivered(peer, sent, 120))
+    run.step(f"{order}-dm-node-to-phone-shown", lambda: _timed(lambda: _has(phone.state(peer_id), outbound), 30))
+    run.step(f"{order}-dm-node-sealed-with-the-ratchet", lambda: _ratchet_form(peer, sent.get("id"), group=False))
+    inbound = f"interop pq dm from phone {nonce}"
+    _phone_sends(phone, inbound, peer_id)
+    run.step(f"{order}-dm-phone-to-node", lambda: _arrival(peer, inbound, 120))
+    seed = f"{nonce}-node-pq".replace(" ", "-")
+    out_body = f"interop pq photo from node {nonce}"
+    photo = _ios_photo(peer, "dm", phone_id, out_body, _noise_jpeg(seed))
+    run.step(f"{order}-photo-node-to-phone", lambda: poll(lambda: _has(phone.state(peer_id), out_body), 90) and {})
+    run.step(
+        f"{order}-photo-node-to-phone-bytes",
+        lambda: poll(lambda: _phone_got_file(phone, photo["attachmentHash"], peer_id), 180),
+        hash=photo["attachmentHash"],
+    )
+    run.step(f"{order}-photo-node-sealed-with-the-ratchet", lambda: _ratchet_form(peer, photo.get("id"), group=False))
+    back = f"interop pq photo from phone {nonce}"
+    staged = phone.bridge("SENDIMG", path=_stage_photo(phone, f"{nonce}-phone-pq".replace(" ", "-")), text=back, conv=peer_id)
+    run.step(f"{order}-photo-phone-to-node", lambda: poll(lambda: _ios_holds(peer, phone_id, back), 180), sent=staged)
+    run.step(f"{order}-pq-root-holds", lambda: _pq_agreement(
+        peer, phone, phone_id, 120, want_pq=True, node_before=restart["node"], phone_before=start["phone"], same_as=root))
+    # 7
+    end = read("end")
+    run.step(f"{order}-pq-counters", lambda: _pq_judged(_pq_deltas(end["node"], restart["node"]), _pq_deltas(end["phone"], start["phone"])))
+    run.step(f"{order}-ratchet-drops", lambda: _pq_drops_judged(
+        _grown_drops(_ratchet_drops(peer), node_drops), _grown_drops(_phone_ratchet_drops(phone), phone_drops)))
+    return reads
+
+
+def _pq_counts(source: dict) -> dict[str, int]:
+    """The four counters from a side's `status` or metrics, 0 for one a build does not report."""
+    return {key: int(source.get(key, 0) or 0) for key in PQ_COUNTERS}
+
+
+def _pq_deltas(now: dict, before: dict) -> dict[str, int]:
+    """How far each of the four counters went since `before`."""
+    return {key: now.get(key, 0) - before.get(key, 0) for key in PQ_COUNTERS}
+
+
+def _pq_still(now: dict, before: dict) -> dict:
+    """Between two reads of both sides, none of the four counters moved: the classical half pinned, refused and rooted
+    nothing post-quantum."""
+    deltas = {side: _pq_deltas(now[side], before[side]) for side in ("node", "phone")}
+    moved = {f"{side}.{key}": delta for side, counts in deltas.items() for key, delta in counts.items() if delta}
+    if moved:
+        raise RuntimeError(f"post-quantum counters moved while classical: {moved}")
+    return {}
+
+
+def _pq_counted(now: dict, before: dict, key: str) -> dict | None:
+    """`key` went up since `before`, or None."""
+    grown = now.get(key, 0) - before.get(key, 0)
+    return {key: grown} if grown > 0 else None
+
+
+def _pq_judged(node: dict[str, int], phone: dict[str, int]) -> dict:
+    """The end of an order, from each side's deltas: `pqRoots` moved on both, and neither refused a `pqkeys` frame or a
+    downgrade."""
+    problems = [f"{side} pqRoots did not move" for side, deltas in (("node", node), ("phone", phone)) if deltas["pqRoots"] <= 0]
+    problems += [f"{side} {key} +{deltas[key]}" for side, deltas in (("node", node), ("phone", phone)) for key in PQ_REFUSALS if deltas[key]]
+    if problems:
+        raise RuntimeError(f"{'; '.join(problems)}: node {node}, phone {phone}")
+    return {"node": node, "phone": phone}
+
+
+def _pq_flag(entry: dict) -> bool | None:
+    """A ratchet entry's post-quantum flag, when the dump carries one as `pq`: neither knit-peer's `ratchet` nor
+    Android's `RATCHET` does at the time of writing, so this is None and the counters judge."""
+    flag = entry.get("pq")
+    return flag if isinstance(flag, bool) else None
+
+
+def _pq_agreed(node: Node, phone: Phone, phone_id: str, want_pq: bool, node_before: dict, phone_before: dict,
+               other_than: str | None = None, same_as: str | None = None) -> dict | None:
+    """`_ratchet_agreed`'s oracle, and the root's kind: any `pq` flag the entries carry is `want_pq` on both, and
+    `pqRoots` moved on both sides since the counts given when `want_pq`, and on neither when not."""
+    global LAST_RATCHET_DIFFERENCE  # noqa: PLW0603 - kept for the report when the poll gives up
+    agreed = _ratchet_agreed(node, phone, phone_id, other_than, same_as)
+    if not agreed:
+        return None
+    flags = {
+        "node": _pq_flag(_ratchet_peer_entry(node.command(cmd="ratchet"), phone_id) or {}),
+        "phone": _pq_flag(_ratchet_peer_entry(phone.bridge("RATCHET"), node.node_id) or {}),
+    }
+    roots = {
+        "node": _pq_counts(node.command(cmd="status"))["pqRoots"] - node_before.get("pqRoots", 0),
+        "phone": _pq_counts(_phone_metrics(phone))["pqRoots"] - phone_before.get("pqRoots", 0),
+    }
+    verdict = _pq_root_kind(flags, roots, want_pq)
+    if verdict:
+        LAST_RATCHET_DIFFERENCE = f"{agreed}: {verdict}"
+        return None
+    return {**agreed, "pqFlags": flags, "pqRoots": roots}
+
+
+def _pq_root_kind(flags: dict[str, bool | None], roots: dict[str, int], want_pq: bool) -> str | None:
+    """Why an agreed root is not of the kind wanted, or None: a side's flag says otherwise, or `pqRoots` moved on a side
+    for a classical root, or not on both for a post-quantum one."""
+    wrong = [side for side, flag in flags.items() if flag is not None and flag != want_pq]
+    if wrong:
+        return f"{', '.join(wrong)} flags {flags}, wanted {want_pq}"
+    if want_pq and not all(count > 0 for count in roots.values()):
+        return f"pqRoots moved {roots}, wanted both"
+    if not want_pq and any(roots.values()):
+        return f"pqRoots moved {roots} on a classical root"
+    return None
+
+
+def _pq_agreement(node: Node, phone: Phone, phone_id: str, timeout: float, *, want_pq: bool, node_before: dict, phone_before: dict,
+                  other_than: str | None = None, same_as: str | None = None) -> dict:
+    try:
+        return poll(lambda: _pq_agreed(node, phone, phone_id, want_pq, node_before, phone_before, other_than, same_as), timeout, every=3)
+    except TimeoutError as error:
+        raise TimeoutError(f"the pair does not agree on a {'post-quantum' if want_pq else 'classical'} root: {LAST_RATCHET_DIFFERENCE}") from error
+
+
+def _pq_waking(phone: Phone, check, timeout: float) -> dict:
+    """`check` polled every 20 s for up to `timeout`, the phone woken and HEALed before each try, so its scans and its
+    flood keep moving through a wait the contract allows up to about 17 minutes."""
+    started = time.monotonic()
+
+    def woken() -> dict | None:
+        phone.wake()
+        return check()
+
+    detail = poll(woken, timeout, every=20)
+    return {"seconds": round(time.monotonic() - started, 1), **detail}
+
+
+def _phone_pq_pinned(phone: Phone, peer_id: str, before: dict) -> dict | None:
+    """The phone pinned the peer's ML-DSA key: `pqKeysPinned` went up since `before`, and its log names the peer, when
+    the log still holds the line (logcat wraps on a busy phone, so the counter alone passes, and says so)."""
+    counted = _pq_counted(_pq_counts(_phone_metrics(phone)), before, "pqKeysPinned")
+    if not counted:
+        return None
+    named = [line for line in _phone_lines(phone, "MeshManager") if line.startswith(PQ_PIN_LINE + peer_id)]
+    return {**counted, "logged": named[-1] if named else None}
+
+
+def _pq_init_form(frames: list[dict], message_id: str | None) -> dict | None:
+    """The frame `message_id` among `node`'s custody `frames`, when it is a v4 DM, a post-quantum init: no group form and
+    no wrapped keys. None when it is not carried yet; a frame in another form raises."""
+    frame = next((frame for frame in frames if frame.get("id") == message_id), None)
+    if frame is None or "v" not in frame:
+        return None
+    form = {"v": frame["v"], "groupForm": frame.get("groupForm"), "wrappedTo": len(frame.get("wrappedTo", []))}
+    if frame["v"] != PQ_INIT_VERSION or frame.get("groupForm") or frame.get("wrappedTo"):
+        raise RuntimeError(f"sealed as {form}, not a v4 init")
+    return form
+
+
+def _pq_init_arrived(node: Node, message_id: str | None, timeout: float) -> dict:
+    """`node` carries the DM `message_id` as a v4 envelope, within `timeout`."""
+    if not message_id:
+        raise RuntimeError("the trigger DM arrived with no id")
+    try:
+        return poll(lambda: _pq_init_form(node.command(cmd="custody")["frames"], message_id), timeout, every=5)
+    except TimeoutError as error:
+        raise TimeoutError(f"carries no sealed frame {message_id}") from error
+
+
+def _grown_drops(now: dict[str, int], before: dict[str, int]) -> dict[str, int]:
+    """Each drop count that went up since `before`, by how much."""
+    return {key: count - before.get(key, 0) for key, count in now.items() if count > before.get(key, 0)}
+
+
+# knit-peer's failed opens a `pq` run allows after its restart: the phone's classical frames, its first DMs and their
+# ticks, re-served to a node whose stores started empty and that holds no session or epoch for them.
+PQ_RESTART_DROPS = frozenset(FAILED_OPENS)
+
+
+def _pq_drops_judged(node: dict[str, int], phone: dict[str, int]) -> dict:
+    """Neither side dropped a ratchet frame but a duplicate, bar knit-peer's failed opens after its restart."""
+    refused = {f"node.{key}": count for key, count in node.items() if key not in RATCHET_DUPLICATES | PQ_RESTART_DROPS}
+    refused |= {f"phone.{key}": count for key, count in phone.items() if key not in RATCHET_DUPLICATES}
+    if refused:
+        raise RuntimeError(f"ratchet drops: {refused}")
+    return {"node": node, "phone": phone}
+
+
 def _phone_message_id(phone: Phone, conversation: str, body: str) -> str:
     """The id of the phone's message `body` in `conversation`, from its bridge's `STATE`."""
     for message in phone.state(conversation, limit=50).get("messages", []):
@@ -10350,6 +10669,7 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     for name in (
         "check", "refusal", "replace", "soak", "relay", "iphone-relay", "group", "iphone-group", "ratchet", "ratchet-group", "contact-request",
+        "pq",
     ):
         sub = commands.add_parser(name)
         sub.add_argument("--device", required=True, help="the adb serial of a phone the maintainer approved for this session")
@@ -10360,6 +10680,12 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         # checklist L may pass only because of it.
         sub.add_argument("--rssi-floor", type=int, default=-100, help="the peer's promotion floor in dBm (Android's is -90)")
     commands.choices["check"].add_argument("--order", default="phone-dials", choices=["phone-dials", "peer-dials"])
+    commands.choices["pq"].add_argument(
+        "--order", default="both", choices=[*PQ_ORDERS, "both"], help="which dial order to run, each on a fresh identity, or both in turn"
+    )
+    commands.choices["pq"].add_argument(
+        "--pin-timeout", type=float, default=1200, help="seconds each side may take to pin the other's pqkeys (the contract allows about 17 minutes)"
+    )
     commands.choices["ratchet-group"].add_argument("--second-device", required=True, help="a second approved phone's adb serial, the group's third member")
     commands.choices["check"].add_argument("--blank-name", action="store_true", help="run the peer with no name, so each side shows the alias")
     commands.choices["check"].add_argument("--expect-avatar", action="store_true", help="the phone has a photo: check the peer shows it")
@@ -10752,6 +11078,7 @@ def dispatch(arguments: argparse.Namespace) -> int:
         "ratchet": ratchet,
         "ratchet-group": ratchet_group,
         "contact-request": contact_request,
+        "pq": pq,
     }
     return scenarios[arguments.command](arguments)
 
