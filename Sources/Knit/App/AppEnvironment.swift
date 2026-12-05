@@ -161,6 +161,7 @@
             return environment
         }
 
+        // swiftlint:disable:next function_body_length - one list of the live launch's parts, which post-quantum's switch joined
         private static func live(_ launch: Launch.History, options: LaunchOptions) throws -> AppEnvironment {
             let keyStore = KeychainSecretStore()
             let identity = try IdentityKeys.load(from: keyStore).keys
@@ -192,7 +193,7 @@
             var parts = Parts(
                 identity: identity,
                 // The ratchet's, kept in the identity's own item (ADR 2026-10.5sk9): read, never written, throwing as above.
-                prekeys: try PrekeyRing.load(for: identity, from: keyStore),
+                prekeys: try PrekeyRing.load(for: identity, from: keyStore, postQuantumGate: postQuantumGate),
                 stores: stores,
                 radio: BLERadio(log: log, expectsBlinding: blind.switchOn),
                 log: log,
@@ -201,6 +202,7 @@
                 textClassifier: DeviceTextClassifier(log: log)
             )
             parts.links = blind.links
+            parts.postQuantum = options.postQuantum
             parts.shareInbox = ShareContainer.inbox()
             parts.partials = AppStorage.partials(in: directory, database: database, log: log)
             #if DEBUG
@@ -223,6 +225,9 @@
             let identity: IdentityKeys
             /// The ratchet prekeys kept beside the identity; a demo keeps none.
             var prekeys: PrekeyRing?
+            /// Post-quantum's switch (`-pq on|off` in a debug build, the default in a release one); the sample chats and a
+            /// demo leave it off.
+            var postQuantum = false
             let stores: MeshStores
             let radio: any Radio
             let log: any KnitLog

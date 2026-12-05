@@ -1,0 +1,154 @@
+import KnitCrypto
+import KnitStore
+import KnitTestSupport
+import KnitWire
+import Testing
+
+@testable import KnitMesh
+
+/// Whether this build's post-quantum is on (the `pqxdh` contract, §2, revision 1): the OS gate, the ratchet and the switch,
+/// kept on once the identity has published a `pqkeys` frame or pinned a peer's ML-DSA key, and never taken for off when
+/// the item cannot say. Decided once per engine; phase 1 reads it nowhere on air, so the default engine's bytes are today's.
+@Suite struct PostQuantumModeTests {
+    private let alice = TestPeer(seed: 1)
+    private let bob = TestPeer(seed: 2)
+    private let carol = TestPeer(seed: 3)
+
+    @Test func theGateTheRatchetAndAKeptRingComeFirst() {
+        for published in [PrekeyRing.PqPublished.never, .version(5), .unreadable] {
+            #expect(PostQuantumMode.decide(gateOpen: false, ratchet: true, switchOn: true, published: published, pinned: .held) == .off)
+            #expect(PostQuantumMode.decide(gateOpen: true, ratchet: false, switchOn: true, published: published, pinned: .held) == .off)
+        }
+        #expect(PostQuantumMode.decide(gateOpen: true, ratchet: true, switchOn: true, published: nil, pinned: .held) == .off)
+    }
+
+    @Test func theSwitchTurnsItOnAndOffUntilSomethingWasPublishedOrPinned() {
+        #expect(PostQuantumMode.decide(gateOpen: true, ratchet: true, switchOn: true, published: .never, pinned: .noneHeld) == .on)
+        #expect(PostQuantumMode.decide(gateOpen: true, ratchet: true, switchOn: true, published: .unreadable, pinned: .unreadable) == .on)
+        #expect(PostQuantumMode.decide(gateOpen: true, ratchet: true, switchOn: false, published: .never, pinned: .noneHeld) == .off)
+    }
+
+    @Test func publishingOrPinningKeepsItOnWithTheSwitchOff() {
+        let published = PostQuantumMode.decide(gateOpen: true, ratchet: true, switchOn: false, published: .version(7), pinned: .noneHeld)
+        #expect(published == .kept(.published(7)) && published.isOn)
+        let pinned = PostQuantumMode.decide(gateOpen: true, ratchet: true, switchOn: false, published: .never, pinned: .held)
+        #expect(pinned == .kept(.pinned) && pinned.isOn)
+    }
+
+    @Test func whatCannotBeReadIsNeverTakenForOff() {
+        let unreadable = PostQuantumMode.decide(gateOpen: true, ratchet: true, switchOn: false, published: .unreadable, pinned: .noneHeld)
+        let unknownPins = PostQuantumMode.decide(gateOpen: true, ratchet: true, switchOn: false, published: .never, pinned: .unreadable)
+        for mode in [unreadable, unknownPins] {
+            #expect(mode == .undecided && !mode.isOn && !mode.isOff)
+        }
+    }
+
+    /// One gate (the `pqxdh` contract, §2): the engine's ring answers to the configuration's gate, whatever gate it loaded
+    /// under, so a shut gate leaves it no KEM prekey to read or mint, and the stored ones as they were.
+    @Test func aShutConfigurationGateGivesARingThatMintsNoKemPrekey() throws {
+        let store = KeptSecretStore(alice.keys.storedForm)
+        var minted = try PrekeyRing.load(for: alice.keys, from: store, postQuantumGate: PostQuantumGate { true })
+        _ = try minted.rotate(now: EngineFixture.start, postQuantum: true)
+        let loadedOpen = try PrekeyRing.load(for: alice.keys, from: store, postQuantumGate: PostQuantumGate { true })
+        #expect(loadedOpen.kemPrekeys.count == 1)
+        let kemList = { () throws -> CBOR? in
+            guard case .map(let entries) = try CBOR.decode(try #require(store.contents)) else {
+                return nil
+            }
+            return entries.last { $0.key == .text("pqPrekeys") }?.value
+        }
+        let kept = try kemList()
+        let fixture = EngineFixture(
+            alice, configuration: MeshConfiguration(ratchet: true, postQuantum: true, postQuantumGate: .unavailable), prekeys: loadedOpen)
+        var ring = try #require(fixture.engine.prekeyRing)
+        #expect(ring.kemPrekeys.isEmpty && ring.kemPrekey(id: 1) == nil)
+        #expect(throws: PrekeyRing.Failure.postQuantum(.unavailable)) { try ring.mintKemPrekeyIfNone(now: EngineFixture.start) }
+        let rotation = try ring.rotate(now: EngineFixture.start + PrekeyRing.rotationMilliseconds, postQuantum: true)
+        #expect(rotation.kemPrekey == nil && rotation.kemFailure == .postQuantum(.unavailable))
+        #expect(try kemList() == kept && kept != nil, "written back as stored")
+    }
+
+    @Test func theEngineDecidesOnceAndLogsAKeptSwitch() throws {
+        let store = KeptSecretStore(alice.keys.storedForm)
+        var ring = try PrekeyRing.load(for: alice.keys, from: store)
+        try ring.recordPqPublished(1234)
+        let open = PostQuantumGate { true }
+        let kept = EngineFixture(alice, configuration: MeshConfiguration(ratchet: true, postQuantumGate: open), prekeys: ring)
+        #expect(kept.engine.postQuantum == .kept(.published(1234)))
+        #expect(kept.log.all.contains("info mesh keeps post-quantum on: this identity published pqkeys version 1234"))
+        let shut = EngineFixture(
+            alice, configuration: MeshConfiguration(ratchet: true, postQuantum: true, postQuantumGate: .unavailable), prekeys: ring)
+        #expect(shut.engine.postQuantum == .off, "an iPhone below iOS 26")
+        let fresh = try PrekeyRing.load(for: alice.keys, from: KeptSecretStore(alice.keys.storedForm))
+        let on = EngineFixture(
+            alice, configuration: MeshConfiguration(ratchet: true, postQuantum: true, postQuantumGate: open), prekeys: fresh)
+        #expect(on.engine.postQuantum == .on)
+        #expect(EngineFixture(alice, configuration: MeshConfiguration(ratchet: true), prekeys: fresh).engine.postQuantum == .off)
+        #expect(!MeshConfiguration().postQuantum, "off by default")
+    }
+
+    /// A v4 envelope addressed to us is what any version this build cannot open is: dropped locally, and still kept in
+    /// custody and relayed, since neither the router nor custody reads `v` (contract, "Who compatibility is owed to").
+    @Test func aV4EnvelopeIsStillNotADirectRatchetFrame() {
+        let initial = RatchetInit(eph: [UInt8](repeating: 1, count: 32), pkid: 1, at: 1, pq: PqInit(kpkid: 1, kct: [1]))
+        let header = RatchetHeader(se: 1, ek: [UInt8](repeating: 5, count: 32), pe: 0, n: 0, initial: initial)
+        let v4 = EncEnvelope(version: EncEnvelope.Version.pqInit, nonce: [], ct: [1], keys: [], ratchet: header)
+        #expect(!RatchetInbound.isDirectRatchet(v4))
+    }
+
+    @Test(arguments: [false, true])
+    func aV4DirectMessageToUsIsDroppedLocallyAndStillCarriedAndRelayed(ratchet: Bool) throws {
+        let fixture = EngineFixture(alice, configuration: MeshConfiguration(ratchet: ratchet, postQuantum: true))
+        fixture.link(bob, carol)
+        try fixture.pin(bob)
+        fixture.advance(1000)
+        fixture.transport.clear()
+        _ = fixture.engine.drainEvents()
+        let pq = PqInit(kpkid: 1, kct: [UInt8](repeating: 9, count: 1568))
+        let initial = RatchetInit(eph: [UInt8](repeating: 1, count: 32), pkid: 1, at: EngineFixture.start, pq: pq)
+        let ek = [UInt8](repeating: 5, count: 32)
+        let header = RatchetHeader(se: 1, ek: ek, pe: 0, n: 0, initial: initial, flags: RatchetHeader.resetFlag)
+        let ct = [UInt8](repeating: 2, count: 40)
+        let v4 = EncEnvelope(version: EncEnvelope.Version.pqInit, nonce: [], ct: ct, keys: [], ratchet: header)
+        let id = frameIdOf("v4-dm")
+        let envelope = RelayEnvelope(
+            type: .chat,
+            id: id,
+            senderId: bob.nodeId.string,
+            sentAt: EngineFixture.start,
+            recipientId: alice.nodeId.string,
+            payload: ChatContent(enc: v4).encoded
+        )
+        fixture.deliver(try bob.signed(envelope), from: bob)
+        #expect(fixture.engine.dropped[.cannotOpen] == 1)
+        #expect(fixture.stores.custody.contains(id), "kept in custody")
+        fixture.advance(1000)
+        #expect(fixture.transport.written(.chat).map(\.to) == [carol.nodeId], "relayed on")
+        let shown = fixture.engine.drainEvents().contains { event in
+            if case .received = event {
+                return true
+            }
+            return false
+        }
+        #expect(!shown)
+    }
+
+    @Test func aPqkeysFrameIsRelayedAndNeverKeptInCustody() throws {
+        let fixture = EngineFixture(alice, configuration: MeshConfiguration(ratchet: true))
+        fixture.link(bob, carol)
+        try fixture.pin(bob)
+        fixture.advance(1000)
+        fixture.transport.clear()
+        let content = PqKeysContent(
+            version: EngineFixture.start,
+            kem: PqPrekey(id: 1, pub: [UInt8](repeating: 1, count: 1568), sig: [UInt8](repeating: 2, count: 64)),
+            idk: PqIdentity(pub: [UInt8](repeating: 3, count: 2592), sig: [UInt8](repeating: 4, count: 4627)))
+        let id = frameIdOf("pqkeys-1")
+        let envelope = RelayEnvelope(
+            type: .pqkeys, id: id, senderId: bob.nodeId.string, sentAt: EngineFixture.start, payload: content.encoded)
+        fixture.deliver(try bob.signed(envelope), from: bob)
+        #expect(!fixture.stores.custody.contains(id))
+        fixture.advance(1000)
+        #expect(fixture.transport.written(.pqkeys).map(\.to) == [carol.nodeId])
+    }
+}

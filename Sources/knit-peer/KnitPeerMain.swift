@@ -156,9 +156,11 @@ import Foundation
                 fail("cannot load the identity in \(options.stateDirectory): \(error)")
             }
             let prekeys: PrekeyRing?
+            // One gate for the ring and the mesh: the OS's, always open on Linux (the `pqxdh` contract, §2).
+            let postQuantumGate = PostQuantumGate.system
             do {
                 // Read only: the start mints the first one into the identity's file, and publishes it.
-                prekeys = options.ratchet ? try state.loadPrekeys(for: identity.keys) : nil
+                prekeys = options.ratchet ? try state.loadPrekeys(for: identity.keys, postQuantumGate: postQuantumGate) : nil
             } catch {
                 fail("cannot load the prekeys in \(options.stateDirectory): \(error)")
             }
@@ -186,6 +188,8 @@ import Foundation
                 identity: identity.keys,
                 prekeys: prekeys,
                 ratchet: options.ratchet,
+                postQuantum: options.postQuantum,
+                postQuantumGate: postQuantumGate,
                 presenceKeys: options.presenceKeys,
                 stores: stores,
                 radio: nodeRadio,

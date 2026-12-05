@@ -29,7 +29,7 @@ public enum RatchetCrypto {
     /// The zero salt, as long as the hash (`ZERO_SALT`, `:29`).
     static let zeroSalt = [UInt8](repeating: 0, count: keyByteCount)
     /// X3DH's pad ahead of the three exchanges, which keeps the first HKDF block apart from any bare-DH construction.
-    private static let x3dhPad = [UInt8](repeating: UInt8.max, count: keyByteCount)
+    static let x3dhPad = [UInt8](repeating: UInt8.max, count: keyByteCount)
     private static let labelX3DH = Array("knit/dm/v2/x3dh".utf8)
     private static let labelEpoch = Array("knit/dm/v2/epoch".utf8)
     private static let labelMessageKey = Array("knit/dm/v2/mk".utf8)

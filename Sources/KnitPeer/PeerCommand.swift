@@ -9,7 +9,7 @@ public import KnitWire
 ///           [--log debug|info|warning|off] [--rssi-floor DBM] [--never-sight NODE_ID[,NODE_ID…]]
 ///           [--only-link NODE_ID[,NODE_ID…]]
 ///           [--no-gatt-payload] [--gatt-reads | --no-gatt-reads] [--feed window|pace] [--ratchet | --no-ratchet]
-///           [--no-presence-keys] [--blind] [--stop-reading-after SECONDS] [--flood BYTES_PER_SECOND] [--lying]
+///           [--pq | --no-pq] [--no-presence-keys] [--blind] [--stop-reading-after SECONDS] [--flood BYTES_PER_SECOND] [--lying]
 ///           [--seal on|off|downgrade|plain-reply] [--flip-sealed-bit] [--psm PSM]
 /// knit-peer keygen [--above NODE_ID] [--below NODE_ID] [--instance NAME | --state DIR]
 /// knit-peer scan [--adapter-address ADDRESS] [--shared-adapter] [--seconds 20]
@@ -45,7 +45,7 @@ public enum PeerCommand: Equatable, Sendable {
                 [--log debug|info|warning|off] [--rssi-floor DBM] [--receive-mtu BYTES] [--send-mtu BYTES]
                 [--never-sight NODE_ID[,NODE_ID...]] [--only-link NODE_ID[,NODE_ID...]]
                 [--no-gatt-payload] [--gatt-reads | --no-gatt-reads]
-                [--feed window|pace] [--ratchet | --no-ratchet] [--no-presence-keys] [--blind]
+                [--feed window|pace] [--ratchet | --no-ratchet] [--pq | --no-pq] [--no-presence-keys] [--blind]
                 [--stop-reading-after SECONDS] [--flood BYTES_PER_SECOND] [--lying]
                 [--seal on|off|downgrade|plain-reply] [--flip-sealed-bit] [--psm PSM]
             knit-peer keygen [--above NODE_ID] [--below NODE_ID] [--instance NAME | --state DIR]
@@ -60,6 +60,9 @@ public enum PeerCommand: Equatable, Sendable {
         refused unless --shared-adapter says other devices use them too; the peer then leaves every link it did not
         make alone. The forward-secrecy ratchet is on, as in the app, and keeps the peer's prekeys beside its
         identity; --no-ratchet runs the peer as a build from before it, and --ratchet, the default, is still taken.
+        Post-quantum is off unless --pq, as in the app until its interop run; --no-pq stands in for an iPhone on
+        iOS 18 to 25. It needs the ratchet, and once the peer's identity has published post-quantum keys --no-pq
+        keeps it on.
         The peer mints its own presence keys and hands them to its linked contacts under the ratchet, as the app does;
         --no-presence-keys mints and sends none.
         --blind airs a rotating tag in place of the node id, as a debug iPhone with its switch on does: the ios profile in
@@ -92,7 +95,7 @@ public enum PeerCommand: Equatable, Sendable {
             parsing: rest,
             switches: [
                 "--shared-adapter", "--no-gatt-payload", "--gatt-reads", "--no-gatt-reads", "--ratchet", "--no-ratchet",
-                "--no-presence-keys", "--blind",
+                "--pq", "--no-pq", "--no-presence-keys", "--blind",
                 "--lying",
                 "--flip-sealed-bit",
             ])
@@ -183,6 +186,10 @@ public struct RunOptions: Equatable, Sendable {
     /// identity, publishes one with the ratchet's bits in its profile, and seals and opens DMs with the ratchet.
     /// `--no-ratchet` turns it off, and the peer is what it was before the ratchet.
     public var ratchet = true
+    /// Post-quantum's switch (`MeshConfiguration.postQuantum`, the `pqxdh` contract, §2): off by default, as in the app
+    /// until the paired change's interop run passes, on with `--pq`, and off with `--no-pq`, which plays an iPhone on
+    /// iOS 18 to 25 in trial T5.
+    public var postQuantum = false
     /// Whether the peer mints, rotates and sends its own presence keys (`MeshConfiguration.sendsOwnPresenceKeys`, ADR
     /// 2026-11.prsp): by default, as in the app; `--no-presence-keys` turns it off. They are sealed by the ratchet, so with
     /// `--no-ratchet`, which keeps no prekeys and so no generation, none is minted either.
@@ -244,6 +251,12 @@ public struct RunOptions: Equatable, Sendable {
             throw .invalid(flag: "--ratchet", value: "--no-ratchet")
         }
         ratchet = !ratchetOff
+        let pqOn = flags.take(switch: "--pq")
+        let pqOff = flags.take(switch: "--no-pq")
+        guard !(pqOn && pqOff) else {
+            throw .invalid(flag: "--pq", value: "--no-pq")
+        }
+        postQuantum = pqOn
         presenceKeys = !flags.take(switch: "--no-presence-keys")
         blind = flags.take(switch: "--blind")
         stopReadingAfterSeconds = try Self.stopReadingAfter(flags.take("--stop-reading-after"))

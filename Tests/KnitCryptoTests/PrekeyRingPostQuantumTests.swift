@@ -1,0 +1,199 @@
+import Foundation
+import KnitCrypto
+import KnitTestSupport
+import KnitWire
+import Testing
+
+/// The identity's KEM prekeys and its last published `pqkeys` version, beside the X25519 prekeys in its own item (the
+/// `pqxdh` contract, §3): minted in lockstep with a rotation, alone when none is kept, never stalling the X25519 rotation,
+/// read and pruned only inside the gate, and kept as stored by every writer that does not mint them.
+@Suite(.enabled(if: PostQuantumGate.system.isAvailable()))
+struct PrekeyRingPostQuantumTests {
+    private let start: Int64 = 1_756_200_000_000
+    private let week = PrekeyRing.rotationMilliseconds
+
+    private func keys(_ seed: Int) throws -> IdentityKeys {
+        try #require(IdentityKeys(signingSeed: fixtureBytes(32, seed: seed), agreementScalar: fixtureBytes(32, seed: seed + 1)))
+    }
+
+    private func entries(_ bytes: [UInt8]?) throws -> [CBOR.Entry] {
+        guard case .map(let entries) = try CBOR.decode(try #require(bytes)) else {
+            Issue.record("the item is not a map")
+            return []
+        }
+        return entries
+    }
+
+    private func value(_ key: String, in bytes: [UInt8]?) throws -> CBOR? {
+        try entries(bytes).last { $0.key == .text(key) }?.value
+    }
+
+    private func load(_ identity: IdentityKeys, _ store: some SecretStore, gate: PostQuantumGate = .system) throws -> PrekeyRing {
+        try PrekeyRing.load(for: identity, from: store, postQuantumGate: gate)
+    }
+
+    @Test func aLockstepRotationWritesBothListsInOneWrite() throws {
+        let identity = try keys(1)
+        let store = MemorySecretStore(secret: identity.storedForm, refuses: false)
+        var ring = try load(identity, store)
+        #expect(ring.kemPrekeys.isEmpty && ring.pqPublished == .never)
+        let rotation = try #require(try ring.rotateIfDue(now: start, postQuantum: true))
+        #expect(rotation.prekey.id == 1 && rotation.kemFailure == nil)
+        let kem = try #require(rotation.kemPrekey)
+        #expect(kem.id == 1 && kem.createdAt == start && kem.seed.count == 64 && kem.publicKey.count == 1568)
+        #expect(store.writes == 1, "one write for both")
+        #expect(identity.bundle.isValidSignature(kem.signature, for: RatchetCrypto.kemPrekeySigningBytes(id: 1, pub: kem.publicKey)))
+        #expect(ring.newestKemPrekey?.id == 1 && ring.kemPrekey(id: 1)?.seed == kem.seed)
+        let reread = try load(identity, store)
+        #expect(reread.newest?.id == 1)
+        #expect(reread.kemPrekey(id: 1)?.publicKey == kem.publicKey)
+        #expect(reread.kemPrekey(id: 1)?.signature == kem.signature, "kept from the mint, never signed again")
+        #expect("\(kem)" == "KemPrekey(1)", "no seed in a description")
+    }
+
+    @Test func aKemPrekeyIsMintedAloneWhenNoneIsKeptAndOnlyThen() throws {
+        let identity = try keys(1)
+        let store = MemorySecretStore(secret: identity.storedForm, refuses: false)
+        var ring = try load(identity, store)
+        try ring.rotate(now: start)
+        let item = store.contents
+        let minted = try #require(try ring.mintKemPrekeyIfNone(now: start + 1))
+        #expect(minted.id == 1 && store.writes == 2)
+        #expect(try value("prekeys", in: store.contents) == value("prekeys", in: item), "the X25519 list as it was")
+        #expect(try ring.mintKemPrekeyIfNone(now: start + 2) == nil)
+        #expect(store.writes == 2)
+    }
+
+    @Test func todaysRotationKeepsTheNewEntriesAsStored() throws {
+        let identity = try keys(1)
+        let store = MemorySecretStore(secret: identity.storedForm, refuses: false)
+        var ring = try load(identity, store)
+        _ = try ring.rotate(now: start, postQuantum: true)
+        try ring.recordPqPublished(start)
+        let kept = try value("pqPrekeys", in: store.contents)
+        // A rotation by today's code path, which knows nothing of them, and one with post-quantum off.
+        var today = try load(identity, store)
+        try today.rotate(now: start + week)
+        _ = try today.rotate(now: start + 2 * week, postQuantum: false)
+        #expect(try value("pqPrekeys", in: store.contents) == kept)
+        #expect(try value("pqPublished", in: store.contents) == CBOR(start))
+        #expect(try load(identity, store).pqPublished == .version(start))
+        #expect(try load(identity, store).newest?.id == 3)
+    }
+
+    @Test func kemIdsHaveTheirOwnSpaceAndTheNewestFiveAreKept() throws {
+        let identity = try keys(1)
+        let store = MemorySecretStore(secret: identity.storedForm, refuses: false)
+        var ring = try load(identity, store)
+        try ring.rotate(now: start)
+        try ring.rotate(now: start + week)
+        for step in 0..<6 {
+            _ = try ring.rotate(now: start + Int64(step + 2) * week, postQuantum: true)
+        }
+        #expect(ring.newest?.id == 8)
+        #expect(ring.kemPrekeys.map(\.id) == [6, 5, 4, 3, 2])
+        #expect(try load(identity, store).kemPrekeys.map(\.id) == [6, 5, 4, 3, 2])
+    }
+
+    @Test func anEntryThisBuildCannotReadIsKeptAndNeverCounted() throws {
+        let identity = try keys(1)
+        let foreign = CBOR.map([
+            CBOR.Entry(key: .text("id"), value: CBOR(Int64(40))), CBOR.Entry(key: .text("form"), value: .text("a newer build's")),
+        ])
+        let stored = CBOR.map(try entries(identity.storedForm) + [CBOR.Entry(key: .text("pqPrekeys"), value: .array([foreign]))])
+        let store = MemorySecretStore(secret: stored.encoded, refuses: false)
+        var ring = try load(identity, store)
+        #expect(ring.kemPrekeys.isEmpty)
+        let minted = try #require(try ring.mintKemPrekeyIfNone(now: start))
+        #expect(minted.id == 41, "above every id stored, read or not")
+        guard case .array(let list) = try value("pqPrekeys", in: store.contents) else {
+            Issue.record("no list")
+            return
+        }
+        #expect(list.count == 2 && list.last == foreign)
+    }
+
+    @Test func aKemListThatIsNotAListNeverStallsTheX25519Rotation() throws {
+        let identity = try keys(1)
+        let damaged = CBOR.text("not a list")
+        let stored = CBOR.map(try entries(identity.storedForm) + [CBOR.Entry(key: .text("pqPrekeys"), value: damaged)])
+        let store = MemorySecretStore(secret: stored.encoded, refuses: false)
+        var ring = try load(identity, store)
+        let rotation = try ring.rotate(now: start, postQuantum: true)
+        #expect(rotation.prekey.id == 1 && rotation.kemPrekey == nil)
+        #expect(rotation.kemFailure == .unreadableKemPrekeys)
+        #expect(try value("pqPrekeys", in: store.contents) == damaged)
+        #expect(try load(identity, store).newest?.id == 1)
+        #expect(throws: PrekeyRing.Failure.unreadableKemPrekeys) { try ring.mintKemPrekeyIfNone(now: start) }
+    }
+
+    @Test func aFailedKemMintRotatesTheX25519PrekeyAlone() throws {
+        let shortSeed: @Sendable () -> [UInt8] = { [1, 2, 3] }
+        let identity = try keys(1)
+        let store = MemorySecretStore(secret: identity.storedForm, refuses: false)
+        var ring = try PrekeyRing.load(for: identity, from: store, kemSeed: shortSeed)
+        let rotation = try ring.rotate(now: start, postQuantum: true)
+        #expect(rotation.prekey.id == 1 && rotation.kemPrekey == nil)
+        #expect(rotation.kemFailure == .postQuantum(.invalidKey))
+        #expect(try value("pqPrekeys", in: store.contents) == nil)
+        #expect(ring.kemPrekeys.isEmpty && store.writes == 1)
+    }
+
+    @Test func aStoreThatCannotAnswerThrowsAndMintsNothing() throws {
+        let identity = try keys(1)
+        let store = MemorySecretStore(secret: identity.storedForm, refuses: false)
+        var ring = try load(identity, store)
+        store.refuses = true
+        #expect(throws: PrekeyRing.Failure.store(.unavailable("locked"))) { try ring.rotate(now: start, postQuantum: true) }
+        #expect(throws: PrekeyRing.Failure.store(.unavailable("locked"))) { try ring.mintKemPrekeyIfNone(now: start) }
+        #expect(throws: PrekeyRing.Failure.store(.unavailable("locked"))) { try ring.recordPqPublished(start) }
+        #expect(throws: SecretStoreError.unavailable("locked")) { try load(identity, store) }
+        #expect(ring.kemPrekeys.isEmpty && ring.prekeys.isEmpty && store.writes == 0)
+    }
+
+    @Test func belowTheGateNothingIsReadMintedOrPruned() throws {
+        let identity = try keys(1)
+        let store = MemorySecretStore(secret: identity.storedForm, refuses: false)
+        var open = try load(identity, store)
+        for step in 0..<6 {
+            _ = try open.rotate(now: start + Int64(step) * week, postQuantum: true)
+        }
+        let kept = try value("pqPrekeys", in: store.contents)
+        var shut = try load(identity, store, gate: .unavailable)
+        #expect(shut.kemPrekeys.isEmpty)
+        let rotation = try shut.rotate(now: start + 9 * week, postQuantum: true)
+        #expect(rotation.kemFailure == .postQuantum(.unavailable) && rotation.kemPrekey == nil)
+        #expect(try value("pqPrekeys", in: store.contents) == kept, "written back as stored")
+        #expect(throws: PrekeyRing.Failure.postQuantum(.unavailable)) { try shut.mintKemPrekeyIfNone(now: start) }
+    }
+
+    @Test func thePublishedVersionReadsAsNeverAVersionOrUnreadable() throws {
+        let identity = try keys(1)
+        #expect(try load(identity, MemorySecretStore(secret: nil, refuses: false)).pqPublished == .never)
+        let store = MemorySecretStore(secret: identity.storedForm, refuses: false)
+        var ring = try load(identity, store)
+        #expect(ring.pqPublished == .never)
+        try ring.recordPqPublished(42)
+        #expect(ring.pqPublished == .version(42))
+        #expect(try load(identity, store).pqPublished == .version(42))
+        let damaged = CBOR.map(try entries(identity.storedForm) + [CBOR.Entry(key: .text("pqPublished"), value: .text("x"))])
+        #expect(try load(identity, MemorySecretStore(secret: damaged.encoded, refuses: false)).pqPublished == .unreadable)
+        let other = try keys(9)
+        #expect(try load(identity, MemorySecretStore(secret: other.storedForm, refuses: false)).pqPublished == .unreadable)
+    }
+
+    @Test func knitPeersFileStoreKeepsTheNewEntries() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("pq-ring-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: directory) }
+        let store = FileSecretStore(path: directory + "/identity")
+        let identity = try IdentityKeys.load(from: store).keys
+        var ring = try load(identity, store)
+        _ = try ring.rotate(now: start, postQuantum: true)
+        try ring.recordPqPublished(start)
+        var today = try load(identity, store)
+        try today.rotate(now: start + week)
+        let reread = try load(identity, store)
+        #expect(reread.kemPrekeys.map(\.id) == [1] && reread.pqPublished == .version(start))
+        #expect(try IdentityKeys.load(from: store).origin == .stored)
+    }
+}

@@ -33,6 +33,10 @@ public struct MessageContent: CBORRepresentable, Equatable {
         /// 2026-11.xp6d). Received (ADR 2026-11.sv5t), and sent with our own keys, padded by ``PresenceKeyFrame`` (ADR
         /// 2026-11.prsp).
         public static let presenceKey = 11
+        /// A DM session's re-root onto a post-quantum root (`CTL_PQ_ROOT`, the `pqxdh` contract, §9), with no other field,
+        /// sent only inside a v4 session. Named here; nothing sends or acts on it yet, so it is the silent no-op every
+        /// unknown code is.
+        public static let pqRoot = 14
     }
 
     /// The plaintext layout version, always 1 and never written.

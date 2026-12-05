@@ -76,26 +76,70 @@ public struct GroupLeaveContent: CBORRepresentable, Equatable {
     }
 }
 
-/// A request for the profiles of senders whose keys are missing (`KeyReqContent` in knit-next's `Wire.kt`).
+/// A request for the profiles of senders whose keys are missing, and for the `pqkeys` frames of peers whose newer ones
+/// are wanted (`KeyReqContent` in knit-next's `Wire.kt`; the `pqxdh` contract, §5, revision 1).
 public struct KeyRequestContent: CBORRepresentable, Equatable {
-    /// The node ids whose profiles are wanted.
+    /// The most wants ``pq`` carries: a writer puts at most this many in it, and a reader keeps at most this many (§5).
+    public static let maxPqWants = 32
+
+    /// The node ids whose profiles are wanted. Always written, empty when there is nothing to ask there, since a build
+    /// before ``pq`` requires it.
     public var nodeIds: [String]
+    /// The `pqkeys` frames wanted: declared after ``nodeIds``, written only when present, and ignored by every build
+    /// before it. At most ``maxPqWants`` are written and kept, the first ones.
+    public var pq: [PqWant]?
 
     /// Makes a key request.
-    public init(nodeIds: [String]) {
+    public init(nodeIds: [String], pq: [PqWant]? = nil) {
         self.nodeIds = nodeIds
+        self.pq = pq
     }
 
-    /// Reads a key request from a decoded item.
+    /// Reads a key request from a decoded item, keeping the first ``maxPqWants`` of ``pq``. A want that does not read
+    /// refuses the request, as kotlinx's typed list does.
     public init(cbor: CBOR) throws(WireDecodingError) {
         let fields = try CBORFields(cbor, type: "KeyReqContent")
         nodeIds = try fields.required("nodeIds", .texts)
+        pq = try fields.nullable("pq", .list(of: PqWant.self)).map { Array($0.prefix(Self.maxPqWants)) }
     }
 
-    /// The request as an item.
+    /// The request as an item, with the first ``maxPqWants`` of ``pq``.
     public var cbor: CBOR {
         var writer = CBORFieldWriter()
         writer.texts("nodeIds", nodeIds)
+        if let pq {
+            writer.list("pq", Array(pq.prefix(Self.maxPqWants)))
+        }
+        return writer.cbor
+    }
+}
+
+/// One `pqkeys` frame a key request wants (`PqWant`, the `pqxdh` contract, §5, revision 1): whose, and the lowest version
+/// that answers it. Both fields are required, in this order.
+public struct PqWant: CBORRepresentable, Equatable {
+    /// The node id whose `pqkeys` frame is wanted (wire key `n`).
+    public var nodeId: String
+    /// The lowest `pqkeys` version that answers the want (wire key `v`).
+    public var version: Int64
+
+    /// Makes a want.
+    public init(nodeId: String, version: Int64) {
+        self.nodeId = nodeId
+        self.version = version
+    }
+
+    /// Reads a want from a decoded item.
+    public init(cbor: CBOR) throws(WireDecodingError) {
+        let fields = try CBORFields(cbor, type: "PqWant")
+        nodeId = try fields.required("n", .text)
+        version = try fields.required("v", .int64)
+    }
+
+    /// The want as an item.
+    public var cbor: CBOR {
+        var writer = CBORFieldWriter()
+        writer.text("n", nodeId)
+        writer.long("v", version)
         return writer.cbor
     }
 }

@@ -29,6 +29,10 @@ public struct ProfileContent: CBORRepresentable, Equatable {
     public var loraNode: Int64?
     /// A bound Meshtastic board's public key, base64.
     public var loraKey: String?
+    /// The sender's newest `pqkeys` version (the `pqxdh` contract, §5): declared after every other field and written only
+    /// when present. A profile carries it exactly when it carries ``Capabilities/pq``; a peer whose pinned `pqkeys` is
+    /// older asks for the newer one. Absent reads as 0.
+    public var pqv: Int64?
 
     /// Makes profile content.
     public init(
@@ -43,7 +47,8 @@ public struct ProfileContent: CBORRepresentable, Equatable {
         version: Int64? = nil,
         openToChat: Bool = false,
         loraNode: Int64? = nil,
-        loraKey: String? = nil
+        loraKey: String? = nil,
+        pqv: Int64? = nil
     ) {
         self.name = name
         self.status = status
@@ -57,6 +62,7 @@ public struct ProfileContent: CBORRepresentable, Equatable {
         self.openToChat = openToChat
         self.loraNode = loraNode
         self.loraKey = loraKey
+        self.pqv = pqv
     }
 
     /// Reads profile content from a decoded item.
@@ -74,6 +80,7 @@ public struct ProfileContent: CBORRepresentable, Equatable {
         openToChat = try fields.optional("openToChat", .bool) ?? false
         loraNode = try fields.nullable("loraNode", .int64)
         loraKey = try fields.nullable("loraKey", .text)
+        pqv = try fields.nullable("pqv", .int64)
     }
 
     /// The content as an item, defaults omitted.
@@ -91,6 +98,7 @@ public struct ProfileContent: CBORRepresentable, Equatable {
         writer.bool("openToChat", openToChat, default: false)
         writer.long("loraNode", optional: loraNode)
         writer.text("loraKey", optional: loraKey)
+        writer.long("pqv", optional: pqv)
         return writer.cbor
     }
 }

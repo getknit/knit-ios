@@ -1,4 +1,4 @@
-/// A v2 or v3 DM ratchet header (`RatchetHeader` in knit-next's `Wire.kt`).
+/// A v2, v3 or v4 DM ratchet header (`RatchetHeader` in knit-next's `Wire.kt`). A v4 header's init carries ``PqInit``.
 ///
 /// This build decodes it so ratchet frames round-trip and can be carried; the ratchet itself is the milestone
 /// after the MVP (`.agents/context/crypto.md`).
@@ -61,12 +61,17 @@ public struct RatchetInit: CBORRepresentable, Equatable {
     public var pkid: Int
     /// When the initiator minted it, in epoch milliseconds.
     public var at: Int64
+    /// The post-quantum half of a v4 init (the `pqxdh` contract, §6): declared last, written only when present, and absent
+    /// on every v2 and v3 frame, so a shipped build reads the init as it always has. Read whatever the envelope's version:
+    /// a v4 init without it, or a v2 or v3 init with it, still decodes, and the engine refuses it as a bad header.
+    public var pq: PqInit?
 
     /// Makes a bootstrap record.
-    public init(eph: [UInt8], pkid: Int, at: Int64) {
+    public init(eph: [UInt8], pkid: Int, at: Int64, pq: PqInit? = nil) {
         self.eph = eph
         self.pkid = pkid
         self.at = at
+        self.pq = pq
     }
 
     /// Reads a bootstrap record from a decoded item.
@@ -75,6 +80,7 @@ public struct RatchetInit: CBORRepresentable, Equatable {
         eph = try fields.required("eph", .bytes)
         pkid = try fields.required("pkid", .int32)
         at = try fields.required("at", .int64)
+        pq = try fields.nullable("pq", .object(PqInit.self))
     }
 
     /// The record as an item.
@@ -83,6 +89,41 @@ public struct RatchetInit: CBORRepresentable, Equatable {
         writer.bytes("eph", eph)
         writer.int("pkid", pkid)
         writer.long("at", at)
+        writer.object("pq", optional: pq)
+        return writer.cbor
+    }
+}
+
+/// A v4 init's post-quantum half (`PqInit`, the `pqxdh` contract, §6): which of the responder's KEM prekeys the initiator
+/// encapsulated to, and the ciphertext. Both fields are required.
+///
+/// Read leniently: a `kct` of any length decodes, and `kpkid` is read as kotlinx reads a Kotlin `Int`, so a value up to
+/// 2³² − 1 wraps into it. The open path refuses a `kct` that is not 1,568 bytes and a `kpkid` below 1 before any key work
+/// (contract §4, step 3; §6), so a frame that decodes and relays today still does.
+public struct PqInit: CBORRepresentable, Equatable {
+    /// The responder's KEM prekey id, 1 or more.
+    public var kpkid: Int
+    /// The ML-KEM-1024 ciphertext, 1,568 bytes.
+    public var kct: [UInt8]
+
+    /// Makes a post-quantum init.
+    public init(kpkid: Int, kct: [UInt8]) {
+        self.kpkid = kpkid
+        self.kct = kct
+    }
+
+    /// Reads a post-quantum init from a decoded item.
+    public init(cbor: CBOR) throws(WireDecodingError) {
+        let fields = try CBORFields(cbor, type: "PqInit")
+        kpkid = try fields.required("kpkid", .int32)
+        kct = try fields.required("kct", .bytes)
+    }
+
+    /// The post-quantum init as an item.
+    public var cbor: CBOR {
+        var writer = CBORFieldWriter()
+        writer.int("kpkid", kpkid)
+        writer.bytes("kct", kct)
         return writer.cbor
     }
 }

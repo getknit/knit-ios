@@ -29,9 +29,9 @@ public struct PeerState: Sendable {
     }
 
     /// The ratchet prekeys `keys` keeps beside it in `identity`, read without writing anything: load the identity first
-    /// (ADR 2026-10.5sk9).
-    public func loadPrekeys(for keys: IdentityKeys) throws(SecretStoreError) -> PrekeyRing {
-        try PrekeyRing.load(for: keys, from: identity)
+    /// (ADR 2026-10.5sk9). Its KEM prekeys are read under `postQuantumGate`, the node's own.
+    public func loadPrekeys(for keys: IdentityKeys, postQuantumGate: PostQuantumGate = .system) throws(SecretStoreError) -> PrekeyRing {
+        try PrekeyRing.load(for: keys, from: identity, postQuantumGate: postQuantumGate)
     }
 
     /// Keeps `keys` as this peer's identity, and forgets the old identity's profile clocks with it. The name and the

@@ -54,6 +54,15 @@ public struct LaunchOptions: Sendable, Equatable {
     public var ratchet = true
     /// What this launch's `-ratchet` chose, for the app to keep, or `nil` when it chose nothing.
     public var ratchetChoice: Choice?
+    /// Whether a live launch turns post-quantum's switch on (`MeshConfiguration.postQuantum`, the `pqxdh` contract, §2):
+    /// `-pq on|off`, or the choice an earlier launch kept, else ``postQuantumDefault``. A release build reads no choice, so
+    /// it is always the default. The switch cannot turn post-quantum off once the identity has published or pinned a
+    /// post-quantum key; the engine decides that, not this.
+    public var postQuantum = Self.postQuantumDefault
+    /// Post-quantum's switch with no choice made or kept: off until the paired change's interop run passes.
+    public static let postQuantumDefault = false
+    /// What this launch's `-pq` chose, for the app to keep, or `nil` when it chose nothing.
+    public var postQuantumChoice: Choice?
     /// Whether a debug build's blinded advert starts with its runtime switch on (ADR 2026-11.prsp, "Two gates"): `-blind
     /// on|off`, or the choice an earlier launch or the bridge's `advert` kept, else on, the debug default since companion
     /// change A11 (``Choice``). It sets the writer's switch and the radio's expectation at construction, never the gate,
@@ -65,9 +74,10 @@ public struct LaunchOptions: Sendable, Equatable {
     /// What this launch's `-blind` chose, for the app to keep, or `nil` when it chose nothing.
     public var blindChoice: Choice?
 
-    /// The options in `arguments`, the process's own, with `storedRatchet` the choice an earlier `-ratchet` kept and
-    /// `storedBlind` the one an earlier `-blind` or `advert` kept, or `nil` for none. Anything unknown is left for the system.
-    public init(arguments: [String], storedRatchet: Choice? = nil, storedBlind: Choice? = nil) {
+    /// The options in `arguments`, the process's own, with `storedRatchet` the choice an earlier `-ratchet` kept,
+    /// `storedBlind` the one an earlier `-blind` or `advert` kept, and `storedPostQuantum` the one an earlier `-pq` kept, or
+    /// `nil` for none. Anything unknown is left for the system.
+    public init(arguments: [String], storedRatchet: Choice? = nil, storedBlind: Choice? = nil, storedPostQuantum: Choice? = nil) {
         seedDemo = arguments.contains("-seedDemo")
         if let flag = arguments.firstIndex(of: "-demoRadio"), arguments.indices.contains(flag + 1) {
             demoRadio = Self.radioStates[arguments[flag + 1]] ?? .on
@@ -92,6 +102,8 @@ public struct LaunchOptions: Sendable, Equatable {
         demoShare = arguments.firstIndex(of: "-demoShare").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
         ratchetChoice = Choice(after: "-ratchet", in: arguments)
         ratchet = (ratchetChoice ?? storedRatchet) != .off
+        postQuantumChoice = Choice(after: "-pq", in: arguments)
+        postQuantum = (postQuantumChoice ?? storedPostQuantum).map { $0 == .on } ?? Self.postQuantumDefault
         blindChoice = Choice(after: "-blind", in: arguments)
         blind = (blindChoice ?? storedBlind).map { $0 == .on } ?? Self.blindDefault
     }

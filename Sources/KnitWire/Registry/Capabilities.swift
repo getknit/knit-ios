@@ -61,6 +61,11 @@ public struct Capabilities: OptionSet, Hashable, Sendable, ExpressibleByIntegerL
     /// carries it as a bit of its flags byte instead (`AdvertPayload`'s `FLAG_LINK_SEAL`, `0x10`), and that flag alone
     /// decides which form a dial opens with (§2). The signed profile's copy is informational: nothing decides from it.
     public static let linkSeal: Self = 0x100000
+    /// "I seal and open post-quantum DM sessions, and have published my `pqkeys`" (`CAP_PQ`, bit 24; the `pqxdh` contract,
+    /// §1 and §5). It rides the signed profile alone, beside its `pqv`, and only once this node's post-quantum is on and it
+    /// has published a `pqkeys` frame: never a HELLO, an advert, ``local`` or ``ratchetSuite``. Sticky once a peer pins
+    /// it (§8). `0x200000`, `0x400000` and `0x800000` are taken by Android, unnamed here.
+    public static let pq: Self = 0x1000000
 
     /// What this build advertises: end-to-end DMs, groups, reactions and store-and-forward, with the ratchet's three bits,
     /// ``ratchet``, ``inlineAck`` and ``cryptoV3``, ``linkProof``, ``blindAdvert`` and ``linkSeal`` (`0x1C015F`, ADR

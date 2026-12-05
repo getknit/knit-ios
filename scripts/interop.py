@@ -662,6 +662,7 @@ class Peer(Node):
         gatt_payload: bool = True,
         gatt_reads: bool | None = None,
         ratchet: bool = True,
+        pq: bool | None = None,
         lying: bool = False,
         only_link: set[str] | None = None,
     ) -> None:
@@ -674,6 +675,9 @@ class Peer(Node):
         # knit-peer's forward-secrecy ratchet (ADR 2026-10.5sk9): on by default, as in the app, and passed as `--ratchet`;
         # False passes `--no-ratchet`, a peer from before the ratchet.
         self.ratchet = ratchet
+        # knit-peer's post-quantum switch (the pqxdh contract, §2): True passes `--pq`, False `--no-pq` (an iPhone on iOS 18
+        # to 25, trial T5), and None neither, the peer's own default.
+        self.pq = pq
         # knit-peer's test switches: nodes it never takes as sighted, so it never dials them and admits their dials
         # unsighted; in the `ios` profile, a doorbell served without the payload, so an A3 phone never sights it; and
         # GATT reads, with FLAG_DIALS_GATT_PEERS, on (`--gatt-reads`, a release Android's advert in the `android`
@@ -702,6 +706,8 @@ class Peer(Node):
         if self.gatt_reads is not None:
             arguments.append("--gatt-reads" if self.gatt_reads else "--no-gatt-reads")
         arguments.append("--ratchet" if self.ratchet else "--no-ratchet")
+        if self.pq is not None:
+            arguments.append("--pq" if self.pq else "--no-pq")
         if self.only_link:
             arguments += ["--only-link", ",".join(sorted(self.only_link))]
         if self.lying:

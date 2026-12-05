@@ -72,7 +72,7 @@
         }
 
         /// The launch's options, read as each try builds the environment, once protected data can be read: from the
-        /// process's own arguments in a debug build (`-seedDemo`, the `-demo…` flags, `-ratchet on|off` and `-blind on|off`),
+        /// process's own arguments in a debug build (`-seedDemo`, the `-demo…` flags, `-ratchet on|off`, `-pq on|off` and `-blind on|off`),
         /// and from none in a release one, which always runs live with the ratchet on and the blinded advert on (ADR 2026-10.8cy5,
         /// ADR 2026-11.prsp). A debug build also keeps `-ratchet`'s and `-blind`'s choices in its defaults for every launch
         /// after it that names none (ADR 2026-10.5sk9), the ones iOS makes by itself after an install or a reboot among them,
@@ -87,9 +87,20 @@
                 let stored = defaults.string(forKey: key).flatMap(LaunchOptions.Choice.init(word:))
                 let blindKey = AppEnvironment.blindSwitchKey
                 let storedBlind = defaults.string(forKey: blindKey).flatMap(LaunchOptions.Choice.init(word:))
-                let read = LaunchOptions(arguments: ProcessInfo.processInfo.arguments, storedRatchet: stored, storedBlind: storedBlind)
+                // The same gate holds `-pq`'s key (the `pqxdh` contract, §2).
+                let pqKey = "debug.launch.postQuantum"
+                let storedPostQuantum = defaults.string(forKey: pqKey).flatMap(LaunchOptions.Choice.init(word:))
+                let read = LaunchOptions(
+                    arguments: ProcessInfo.processInfo.arguments,
+                    storedRatchet: stored,
+                    storedBlind: storedBlind,
+                    storedPostQuantum: storedPostQuantum
+                )
                 if let choice = read.ratchetChoice {
                     defaults.set(choice.word, forKey: key)
+                }
+                if let choice = read.postQuantumChoice {
+                    defaults.set(choice.word, forKey: pqKey)
                 }
                 if let choice = read.blindChoice {
                     defaults.set(choice.word, forKey: blindKey)

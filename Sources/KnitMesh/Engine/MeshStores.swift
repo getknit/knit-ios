@@ -1,3 +1,4 @@
+public import KnitCrypto
 public import KnitStore
 public import KnitWire
 
@@ -174,6 +175,15 @@ public struct MeshConfiguration: Sendable {
     /// bits from the pinned profile alone (`CryptoScheme.kt:11-13`). Taking peers' prekeys runs either way, since it sends
     /// nothing.
     public var ratchet: Bool
+    /// Post-quantum's switch (the `pqxdh` contract, §2; ADR 2026-12.w2fp): off by default until the paired change's interop
+    /// run passes, and through a debug build's `-pq on|off` or knit-peer's `--pq` and `--no-pq`. It needs ``ratchet`` on
+    /// and ``postQuantumGate`` open, and once this identity has published a `pqkeys` frame or pinned a peer's ML-DSA key,
+    /// turning it off keeps post-quantum on (``PostQuantumMode``). Phase 1 of the change reads it into the engine's mode
+    /// and nothing else: no bit, frame or seal follows from it yet.
+    public var postQuantum: Bool
+    /// Whether this OS runs ML-KEM and ML-DSA: iOS 26 or macOS 26 and later, always on Linux, and shut by a test that plays
+    /// an iPhone on iOS 18 to 25.
+    public var postQuantumGate: PostQuantumGate
     /// Whether this build draws a link's preview card (ADR 2026-11.hcvg): on in the app's live mesh, in every build since
     /// link previews shipped (ADR 2026-11.j45a), and off in the sample chats, knit-peer and the tests. On, our signed
     /// profile carries ``Capabilities/linkPreview``, the promise Android reads from it alone before it attaches a card to a
@@ -226,6 +236,8 @@ public struct MeshConfiguration: Sendable {
         typingLifetimeMilliseconds: Int64 = 12_000,
         typingIntervalMilliseconds: Int64 = 8000,
         ratchet: Bool = false,
+        postQuantum: Bool = false,
+        postQuantumGate: PostQuantumGate = .system,
         linkPreviews: Bool = false,
         sendsOwnPresenceKeys: Bool = false,
         logsPresenceKeyTrail: Bool = false,
@@ -242,6 +254,8 @@ public struct MeshConfiguration: Sendable {
         self.typingLifetimeMilliseconds = typingLifetimeMilliseconds
         self.typingIntervalMilliseconds = typingIntervalMilliseconds
         self.ratchet = ratchet
+        self.postQuantum = postQuantum
+        self.postQuantumGate = postQuantumGate
         self.linkPreviews = linkPreviews
         self.sendsOwnPresenceKeys = sendsOwnPresenceKeys
         self.logsPresenceKeyTrail = logsPresenceKeyTrail

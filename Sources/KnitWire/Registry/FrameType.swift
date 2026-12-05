@@ -37,6 +37,10 @@ public struct FrameType: RawRepresentable, Hashable, Sendable {
     public static let talk = Self(rawValue: "talk")
     /// A post in a spool relay's commons room; not custodial, and never delivered from a radio.
     public static let commons = Self(rawValue: "commons")
+    /// A node's post-quantum keys (the `pqxdh` contract, §4): its ML-KEM-1024 prekey and its ML-DSA-87 identity key,
+    /// flooded with a canonical frame id. Not custodial and not replayable, as ``commons`` is not: never kept in custody,
+    /// in a digest or a custody round, and never parked for a missing key.
+    public static let pqkeys = Self(rawValue: "pqkeys")
 
     /// The raw type string.
     public let rawValue: String

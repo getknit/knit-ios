@@ -43,6 +43,10 @@ import KnitWire
 /// **Our presence keys' last generation** rides the same item as a fifth key, `presenceLast`, written the same way
 /// (``presenceLastGeneration()``, ``setPresenceLastGeneration(_:)``, ADR 2026-11.prsp): it survives a reinstall with the
 /// identity, so a generation number is never handed out twice under one identity.
+///
+/// **Its KEM prekeys and the last `pqkeys` version it published** ride the same item as `pqPrekeys` and `pqPublished`,
+/// read in the same read as the prekeys, and a rotation with post-quantum on writes both prekey lists in one write
+/// (``rotate(now:postQuantum:)``, the `pqxdh` contract, §3). Every write here keeps them as stored.
 public struct PrekeyRing: Sendable {
     /// How old the newest prekey grows before a new one is minted: a week (`SPK_ROTATE_MS`).
     public static let rotationMilliseconds: Int64 = 604_800_000
@@ -55,8 +59,8 @@ public struct PrekeyRing: Sendable {
     private static let privateKeyKey = "priv"
     private static let createdAtKey = "createdAt"
     private static let signatureKey = "sig"
-    /// The largest id the wire's `PrekeyInfo.id`, a Kotlin `Int`, carries.
-    private static let largestId = Int(Int32.max)
+    /// The largest id the wire's `PrekeyInfo.id`, a Kotlin `Int`, carries, and `PqPrekey.id`'s.
+    static let largestId = Int(Int32.max)
 
     /// Why a rotation kept nothing. The ring is as it was, and the next heal tries again.
     public enum Failure: Error, Sendable, Equatable {
@@ -80,6 +84,13 @@ public struct PrekeyRing: Sendable {
         case signing
         /// The next id would not fit the wire's 32-bit `id`.
         case idsExhausted
+        /// The store keeps its KEM prekeys in a form this build cannot read as a list, a newer build's: minting over them
+        /// would lose keys a peer's v4 init may name. The X25519 rotation goes on without a KEM prekey.
+        case unreadableKemPrekeys
+        /// The store keeps the last published `pqkeys` version as anything but one integer.
+        case unreadablePqPublished
+        /// ML-KEM refused, or this OS has none (``PostQuantumGate``).
+        case postQuantum(PostQuantumError)
     }
 
     /// The identity's item as stored: its map's entries, and its `prekeys` list entry by entry, in the order stored.
@@ -106,35 +117,66 @@ public struct PrekeyRing: Sendable {
     /// The inits this identity answered within ``answeredMilliseconds``, as the store held them when the ring loaded or
     /// last wrote them, oldest first (``keepAnswered(_:from:now:)``).
     public internal(set) var answeredInits: [AnsweredInit]
+    /// The KEM prekeys kept, newest first (``PrekeyRing/mintKemPrekeyIfNone(now:)``): read, verified and pruned only while
+    /// ``postQuantumGate`` is open, and empty below it, where the stored entries are written back as they were.
+    public internal(set) var kemPrekeys: [KemPrekey]
+    /// The last `pqkeys` version this identity published, as the store held it when the ring loaded or last wrote it.
+    public internal(set) var pqPublished: PqPublished
+    /// Whether this OS runs ML-KEM, asked before any KEM prekey is read or minted (``gated(by:)``).
+    var postQuantumGate: PostQuantumGate
     let store: any SecretStore
     private let keyPair: @Sendable () -> RatchetCrypto.KeyPair
+    /// Where a KEM prekey's seed comes from: the system's generator unless a test fixes one.
+    let kemSeed: @Sendable () -> [UInt8]
 
     private init(
         identity: IdentityKeys,
         prekeys: [SignedPrekey],
         answeredInits: [AnsweredInit],
+        kemPrekeys: [KemPrekey],
+        pqPublished: PqPublished,
         store: any SecretStore,
-        keyPair: @escaping @Sendable () -> RatchetCrypto.KeyPair
+        keyPair: @escaping @Sendable () -> RatchetCrypto.KeyPair,
+        postQuantumGate: PostQuantumGate,
+        kemSeed: @escaping @Sendable () -> [UInt8]
     ) {
         self.identity = identity
         self.prekeys = prekeys
         self.answeredInits = answeredInits
+        self.kemPrekeys = kemPrekeys
+        self.pqPublished = pqPublished
         self.store = store
         self.keyPair = keyPair
+        self.postQuantumGate = postQuantumGate
+        self.kemSeed = kemSeed
     }
 
-    /// The prekeys `identity` keeps in `store`, and the inits it answered, without writing anything. Load the identity
-    /// first, from the same store. A store that cannot answer throws, so neither is ever taken for empty then.
+    /// The prekeys `identity` keeps in `store`, the inits it answered, its KEM prekeys while `postQuantumGate` is open, and
+    /// the last `pqkeys` version it published, all in one read and without writing anything. Load the identity first, from
+    /// the same store. A store that cannot answer throws, so none of them is ever taken for empty then.
     @preconcurrency
     public static func load(
         for identity: IdentityKeys,
         from store: some SecretStore,
-        keyPair: @escaping @Sendable () -> RatchetCrypto.KeyPair = { RatchetCrypto.generateKeyPair() }
+        keyPair: @escaping @Sendable () -> RatchetCrypto.KeyPair = { RatchetCrypto.generateKeyPair() },
+        postQuantumGate: PostQuantumGate = .system,
+        kemSeed: @escaping @Sendable () -> [UInt8] = { PostQuantumCrypto.newKemSeed() }
     ) throws(SecretStoreError) -> Self {
         let stored = try store.read()
         let held = (try? item(stored, of: identity))?.prekeys ?? []
         let answered = (try? storedAnswers(stored, of: identity)) ?? []
-        return Self(identity: identity, prekeys: ring(of: held), answeredInits: answered, store: store, keyPair: keyPair)
+        let kem = postQuantumGate.isAvailable() ? (try? storedKemPrekeys(stored, of: identity)).map(kemRing(of:)) ?? [] : []
+        return Self(
+            identity: identity,
+            prekeys: ring(of: held),
+            answeredInits: answered,
+            kemPrekeys: kem,
+            pqPublished: storedPqPublished(stored, of: identity),
+            store: store,
+            keyPair: keyPair,
+            postQuantumGate: postQuantumGate,
+            kemSeed: kemSeed
+        )
     }
 
     /// The prekey a profile publishes, or `nil` before the first is minted (`currentPrekey`, `:84-94`).
@@ -163,6 +205,27 @@ public struct PrekeyRing: Sendable {
     /// `mint`, `:189-202`): a start over a database a reinstall emptied.
     @discardableResult
     public mutating func rotate(now: Int64) throws(Failure) -> SignedPrekey {
+        try rotate(now: now, postQuantum: false).prekey
+    }
+
+    /// ``rotateIfDue(now:)``, with a KEM prekey minted in the same write while `postQuantum` is on
+    /// (``rotate(now:postQuantum:)``).
+    public mutating func rotateIfDue(now: Int64, postQuantum: Bool) throws(Failure) -> Rotation? {
+        if let newest {
+            let (age, overflow) = now.subtractingReportingOverflow(newest.createdAt)
+            if !overflow, age < Self.rotationMilliseconds {
+                return nil
+            }
+        }
+        return try rotate(now: now, postQuantum: postQuantum)
+    }
+
+    /// Mints and keeps a new prekey whatever the newest one's age, and with `postQuantum` on a KEM prekey beside it in the
+    /// same write, the two in lockstep (the `pqxdh` contract, §3). A KEM mint that fails, or a `pqPrekeys` entry this build
+    /// cannot read, never stalls the X25519 rotation: the prekey rotates alone, the `pqPrekeys` entry stays as stored, and
+    /// the failure comes back in ``Rotation/kemFailure``. With `postQuantum` off nothing post-quantum is minted, and every
+    /// such entry is written back as it was.
+    public mutating func rotate(now: Int64, postQuantum: Bool) throws(Failure) -> Rotation {
         let held = try Self.item(read(), of: identity)
         // Above every id stored, read or not, and every id this ring holds, in case the store lost one since it loaded.
         let id = ((held.prekeys.compactMap(\.id) + prekeys.map(\.id)).max() ?? 0) + 1
@@ -179,20 +242,44 @@ public struct PrekeyRing: Sendable {
         let keptIds = Set(kept.map(\.id))
         // Only an entry this build reads is ever pruned; every other one is written back as it was, in the order stored.
         let list = [Self.cbor(fresh)] + held.prekeys.filter { entry in entry.prekey.map { keptIds.contains($0.id) } ?? true }.map(\.item)
-        try persist(.array(list), as: Self.prekeysKey, beside: held.entries)
+        var replacements = [(key: Self.prekeysKey, value: CBOR.array(list))]
+        var kem: KemMint?
+        var kemFailure: Failure?
+        if postQuantum {
+            do {
+                let minted = try kemMint(now: now, beside: held.entries)
+                replacements.append((key: Self.kemPrekeysKey, value: .array(minted.list)))
+                kem = minted
+            } catch {
+                kemFailure = error
+            }
+        }
+        try persist(replacements, beside: held.entries)
         prekeys = kept
-        return fresh
+        if let kem {
+            kemPrekeys = kem.kept
+        }
+        return Rotation(prekey: fresh, kemPrekey: kem?.fresh, kemFailure: kemFailure)
     }
 
     // MARK: The store
 
     /// Writes `value` as the item's `key`, beside every other entry of `entries`, and proves it reads back.
     func persist(_ value: CBOR, as key: String, beside entries: [CBOR.Entry]) throws(Failure) {
-        let replaced = CBOR.Entry(key: .text(key), value: value)
-        let grown = CBOR.map(
-            entries.contains { $0.key == replaced.key } ? entries.map { $0.key == replaced.key ? replaced : $0 } : entries + [replaced]
-        )
-        .encoded
+        try persist([(key: key, value: value)], beside: entries)
+    }
+
+    /// Writes each of `replacements` as the item's entry under its key, in one write, beside every other entry of
+    /// `entries`, and proves the whole item reads back: the lockstep rotation's write of both prekey lists. Each key
+    /// replaces its entry where it stands, or joins the end, in the order given.
+    func persist(_ replacements: [(key: String, value: CBOR)], beside entries: [CBOR.Entry]) throws(Failure) {
+        var written = entries
+        for replacement in replacements {
+            let replaced = CBOR.Entry(key: .text(replacement.key), value: replacement.value)
+            written =
+                written.contains { $0.key == replaced.key } ? written.map { $0.key == replaced.key ? replaced : $0 } : written + [replaced]
+        }
+        let grown = CBOR.map(written).encoded
         do {
             try store.write(grown)
         } catch {
@@ -258,7 +345,7 @@ public struct PrekeyRing: Sendable {
     }
 
     /// The id `item` names, or `nil` unless it is an integer that fits the wire, from 1 up.
-    private static func storedId(of item: CBOR) -> Int? {
+    static func storedId(of item: CBOR) -> Int? {
         guard let id = field(idKey, of: item)?.int64, (1...Int64(largestId)).contains(id) else {
             return nil
         }

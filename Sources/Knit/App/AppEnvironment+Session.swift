@@ -6,6 +6,9 @@
     import UIKit
 
     extension AppEnvironment {
+        /// The one gate the app's ring and mesh both read: the OS's (the `pqxdh` contract, §2).
+        static let postQuantumGate = PostQuantumGate.system
+
         /// The mesh `parts` make, on `clock`, with the ratchet's switch and link previews' as they say. Only a debug build's
         /// live launch hands it a relay socket factory, and every mesh starts with its spool paused, so only the scene's own
         /// `.active` runs relays (ADR 2026-11.adrq, P6).
@@ -26,6 +29,8 @@
                 configuration: MeshConfiguration(
                     queriesBlobHolders: true,
                     ratchet: ratchet,
+                    postQuantum: parts.postQuantum,
+                    postQuantumGate: postQuantumGate,
                     linkPreviews: linkPreviews,
                     sendsOwnPresenceKeys: true,
                     logsPresenceKeyTrail: logsPresenceKeyTrail,

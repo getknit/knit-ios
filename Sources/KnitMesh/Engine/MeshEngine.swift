@@ -15,6 +15,9 @@ public final class MeshEngine {
     /// This node's ratchet prekeys, kept beside ``identity`` in its store, or `nil` for a node that keeps none, which then
     /// publishes none whatever the switch says (ADR 2026-10.5sk9).
     var prekeyRing: PrekeyRing?
+    /// Whether this build's post-quantum is on, decided once, at its first read, from the configuration and the ring
+    /// (``PostQuantumMode``). Phase 1 reads it nowhere; phase 2 reads the pins before anything reads it.
+    lazy var postQuantum = Self.postQuantumMode(configuration, ring: prekeyRing, log: log)
     /// This node's key-independent device tag, published in its profile.
     let deviceTag: String?
     /// The repositories.
@@ -136,7 +139,7 @@ public final class MeshEngine {
         partials: any PartialBlobStore
     ) {
         self.identity = identity
-        prekeyRing = prekeys.flatMap { $0.identity.bundle == identity.bundle ? $0 : nil }
+        prekeyRing = prekeys.flatMap { $0.identity.bundle == identity.bundle ? $0.gated(by: configuration.postQuantumGate) : nil }
         self.deviceTag = deviceTag
         self.stores = stores
         ratchet = RatchetSessions(identity: identity, store: stores.ratchet, transactor: stores.transactor, engine: ratchetEngine, log: log)
