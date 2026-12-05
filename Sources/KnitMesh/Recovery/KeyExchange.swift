@@ -1,3 +1,4 @@
+import KnitStore
 public import KnitWire
 
 /// Recovers a missing sender's key, its profile, hop by hop (`KeyExchange.kt`).
@@ -33,9 +34,9 @@ public struct KeyExchange: Sendable {
     /// The most ids read from one request we receive (`MAX_REQUEST_IDS`).
     public static let maxRequestIds = 128
     /// The profile bytes a neighbour may be served in a burst (ADR 2026-10.f5zs); Android has no such bound.
-    public static let answerBurstBytes = Int(KeyAnswerBudget.burstBytes)
+    public static let answerBurstBytes = Int(KeyAnswerBudget.profiles.burstBytes)
     /// The bytes a second a neighbour's answer budget refills by.
-    public static let answerRefillBytesPerSecond = Int(KeyAnswerBudget.refillBytesPerSecond)
+    public static let answerRefillBytesPerSecond = Int(KeyAnswerBudget.profiles.refillBytesPerSecond)
     /// The most neighbours whose answer budgets are remembered.
     public static let maxAnswerPeers = KeyAnswerBudget.maxPeers
     /// The most signed profiles cached; past it the least recently used is dropped, and read back from the pin store when
@@ -66,10 +67,20 @@ public struct KeyExchange: Sendable {
     /// Ids we are fetching for neighbours, oldest first, each with the neighbours waiting.
     private var wanters: [(id: NodeId, neighbors: Set<NodeId>)] = []
     /// What each neighbour may still be served.
-    private var answerBudget = KeyAnswerBudget()
+    private var answerBudget = KeyAnswerBudget.profiles
+    /// The `pqkeys` frames we want, apart from ``missing`` and ``wanters`` (``PqKeyWants``, the `pqxdh` contract, §5).
+    var pqWants = PqKeyWants()
+    /// What the `pqkeys` frames we serve on request may still cost (``PqKeyAnswerBudget``).
+    private var pqAnswerBudget = PqKeyAnswerBudget()
 
     /// Profiles held but not served, their asker over its budget, on request and at pin time: a count only.
     public private(set) var skippedAnswers = 0
+    /// `pqkeys` wants we asked for, one per want per neighbour asked.
+    var pqAsked = 0
+    /// `pqkeys` frames we served on request.
+    var pqServed = 0
+    /// `pqkeys` frames held at the version asked for but not served, the asker's bucket spent.
+    var pqSkipped = 0
 
     /// An empty exchange over `storedProfile`, the pin store's signed profiles. The default holds none.
     @preconcurrency
@@ -182,12 +193,73 @@ public struct KeyExchange: Sendable {
         return admitted
     }
 
-    /// Drops wants nobody refreshed for ``missingMilliseconds``. Hygiene only: the caps are the bound.
+    /// Drops wants nobody refreshed for ``missingMilliseconds``, and the `pqkeys` wants nothing raised for as long
+    /// (``PqKeyWants/sweep(now:)``). Hygiene only: the caps are the bound. Answers how many profile wants went.
     @discardableResult
     public mutating func sweep(now: Int64) -> Int {
         let before = missing.count
         missing.removeAll { now - $0.askedAt > Self.missingMilliseconds }
+        pqWants.sweep(now: now)
         return before - missing.count
+    }
+
+    // MARK: Post-quantum keys
+
+    /// What a `keyreq`'s `pq` drew from us.
+    struct PqAnswer: Equatable {
+        /// The frames to send back to the asker, each in its `relay = false` wrapper, byte for byte.
+        var serve: [WireEnvelope] = []
+        /// Frames held at the version wanted but not served, the asker's bucket spent.
+        var skipped = 0
+        /// Frames held but not served because they already crossed the asker's link, which would not write them again:
+        /// neither charged nor counted as skipped.
+        var crossed = 0
+        /// Frames held whose `signed` is over ``PqKeysContent/maxSignedBytes``: never served (the door's cap).
+        var oversize = 0
+    }
+
+    /// The wants a `keyreq`'s `pq` names that a holder looks up: the first ``KeyRequestContent/maxPqWants`` of them, each
+    /// node id once, at the first version named for it, those that are not node ids left out.
+    static func pqWanted(_ wants: [PqWant]) -> [(id: NodeId, version: Int64)] {
+        var seen: Set<NodeId> = []
+        return wants.prefix(KeyRequestContent.maxPqWants).compactMap { want in
+            guard let id = NodeId(want.nodeId), seen.insert(id).inserted else {
+                return nil
+            }
+            return (id, want.version)
+        }
+    }
+
+    /// A neighbour asked us for `pqkeys` frames (the `pqxdh` contract, §5, revision 1): answers each of
+    /// ``pqWanted(_:)`` from what `held` holds for it, our own frame for our own id, only when that frame's version is the
+    /// one wanted or more and its `signed` within the cap. Each answer is the frame byte for byte in a `relay = false`
+    /// wrapper (``served(_:)``), charged to `requester`'s bucket when it is `kept`, in our keep set, and to the strangers'
+    /// shared one otherwise (``PqKeyAnswerBudget``). A frame whose `FrameKey` `crossed` says already crossed the
+    /// requester's link is neither sent nor charged. Nothing is forwarded, wanted or remembered for one we cannot answer, so
+    /// a `pq` list buys at most what we hold, within the budget.
+    mutating func onPqRequest( // swiftlint:disable:this function_parameter_count - one request's facts and the two reads
+        _ wants: [PqWant], from requester: NodeId, kept: Bool, now: Int64, held: (NodeId) -> StoredPqKeysFrame?,
+        crossed: (String) -> Bool
+    ) -> PqAnswer {
+        var answer = PqAnswer()
+        for (id, version) in Self.pqWanted(wants) {
+            guard let frame = held(id), frame.version >= version else {
+                continue
+            }
+            guard frame.frame.signed.count <= PqKeysContent.maxSignedBytes else {
+                answer.oversize += 1
+                continue
+            }
+            let served = Self.served(frame.frame)
+            if let key = FrameKey.ofSigned(frame.frame), crossed(key) {
+                answer.crossed += 1
+            } else if pqAnswerBudget.charge(served.encoded.count, to: requester, kept: kept, now: now) {
+                answer.serve.append(served)
+            } else {
+                answer.skipped += 1
+            }
+        }
+        return answer
     }
 
     /// `ids` in requests of at most ``maxIdsPerRequest``, so no request can outgrow a link record.

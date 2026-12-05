@@ -35,7 +35,8 @@ extension SchemaPins {
             signed BLOB NOT NULL,
             wrapperSig BLOB,
             wrapperSigned BLOB,
-            wrapperSentAt INTEGER
+            wrapperSentAt INTEGER,
+            floodPending INTEGER NOT NULL DEFAULT 0
         ) STRICT;
 
 

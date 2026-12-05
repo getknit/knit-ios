@@ -15,9 +15,9 @@ internal struct PostQuantumEngineState {
     var unpinnedVersions = PqKeysWatermarks()
     /// Our ML-DSA-87 identity key, derived from the Ed25519 seed at its first use (contract §3).
     var identityKey: PostQuantumIdentity?
-    /// The version of our kept `pqkeys` frame this process sent again, so a profile that keeps failing to save never makes
-    /// every heal flood it again.
-    var resentVersion: Int64?
+    /// The version of our kept `pqkeys` frame this process flooded, so a pending flag whose clear failed never floods it
+    /// twice in one process (the `pqxdh` contract, §4, revision 9).
+    var floodedVersion: Int64?
 
     /// The state of an engine whose mode is `mode`, nothing counted or derived yet.
     init(mode: PostQuantumMode) {
@@ -38,8 +38,19 @@ public struct PostQuantumCounts: Sendable, Equatable {
     /// `pqkeys` frames from a sender outside the keep set refused by the churn limit (``PqKeysChurn``): its own interval,
     /// or the bucket every such sender shares.
     public internal(set) var pqKeysChurnRefused = 0
+    /// `pqkeys` frames refused at step 4 for their version: more than 5 minutes ahead of our clock, or older than 28 days
+    /// behind it (the `pqxdh` contract, §4, revisions 1 and 8).
+    public internal(set) var pqKeysVersionRefused = 0
     /// `pqkeys` frames admitted to the signature checks, `kem.sig` and on: what the churn limit bounds.
     public internal(set) var pqKeysChecked = 0
+    /// `pqkeys` wants asked for, one per want per neighbour asked (phase 2b, ``PqKeyWants``).
+    public internal(set) var pqKeysAsked = 0
+    /// `pqkeys` frames served on request (phase 2b).
+    public internal(set) var pqKeysServed = 0
+    /// `pqkeys` frames held at the version asked for and not served, the asker's bucket spent (``PqKeyAnswerBudget``).
+    public internal(set) var pqKeysAnswersSkipped = 0
+    /// `pqkeys` wants refused because the want table, or its share for strangers, was full.
+    public internal(set) var pqKeysWantsRefused = 0
 
     /// No counts yet.
     public init() {

@@ -2,7 +2,8 @@ import KnitMesh
 
 extension ControlLines {
     /// Post-quantum's counts as flat status keys (the `pqxdh` contract, §10): `pqKeysPinned` and `pqPinRefused` under the
-    /// names Android's `metricsJson` reports, and this port's door and churn refusals and its checks beside them.
+    /// names Android's `metricsJson` reports, and beside them this port's door and churn refusals, its checks, and its key
+    /// recovery's asks, answers and refusals.
     static func fields(of counts: PostQuantumCounts) -> [String: JSONValue] {
         [
             "pqKeysPinned": .int(Int64(counts.pqKeysPinned)),
@@ -10,6 +11,11 @@ extension ControlLines {
             "pqKeysDoorRefused": .int(Int64(counts.pqKeysDoorRefused)),
             "pqKeysChurnRefused": .int(Int64(counts.pqKeysChurnRefused)),
             "pqKeysChecked": .int(Int64(counts.pqKeysChecked)),
+            "pqKeysVersionRefused": .int(Int64(counts.pqKeysVersionRefused)),
+            "pqKeysAsked": .int(Int64(counts.pqKeysAsked)),
+            "pqKeysServed": .int(Int64(counts.pqKeysServed)),
+            "pqKeysAnswersSkipped": .int(Int64(counts.pqKeysAnswersSkipped)),
+            "pqKeysWantsRefused": .int(Int64(counts.pqKeysWantsRefused)),
         ]
     }
 }

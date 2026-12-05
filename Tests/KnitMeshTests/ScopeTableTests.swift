@@ -38,7 +38,7 @@ import Testing
         from current: ScopeTable = ScopeTable()
     ) -> ScopeTable.Update {
         current.updated(
-            dmScopes: dmScopes, accepted: accepted, blocked: blocked, recent: recent, relays: relays)
+            dmScopes: dmScopes, accepted: accepted, blocked: blocked, recent: recent, relays: relays, pqPeers: [])
     }
 
     private func peers(_ update: ScopeTable.Update) -> [NodeId] {
@@ -46,6 +46,27 @@ import Testing
             return []
         }
         return table.scopes.map(\.peer)
+    }
+
+    /// The `pqxdh` contract, §5: a peer whose pinned profile carries `CAP_PQ` marks both its scopes, gaining the bit moves
+    /// the table, and a read of the bit that failed keeps it.
+    @Test func thePeersBitReachesBothItsScopesAndAFailedReadKeepsTheTable() throws {
+        let entries = [scopes(peer(1), 1, retiring: true, reset: [1]), scopes(peer(2), 2)]
+        let accepted = Set([peer(1), peer(2)])
+        guard case .table(let plain) = table(entries, accepted: accepted) else {
+            Issue.record("a table")
+            return
+        }
+        #expect(plain.scopes.allSatisfy { !$0.peerCarriesPq })
+        let gained = plain.updated(dmScopes: entries, accepted: accepted, blocked: [], recent: [:], relays: relays, pqPeers: [peer(1)])
+        guard case .table(let next) = gained else {
+            Issue.record("gaining the bit moves the table")
+            return
+        }
+        #expect(next.scopes.filter(\.peerCarriesPq).map(\.peer) == [peer(1), peer(1)], "both of its scopes")
+        #expect(next.scopes.first { $0.peer == peer(1) }?.reshaped(from: try #require(plain.scopes.first { $0.peer == peer(1) })) == true)
+        let failed = next.updated(dmScopes: entries, accepted: accepted, blocked: [], recent: [:], relays: relays, pqPeers: nil)
+        #expect(failed == .unchanged)
     }
 
     @Test func aConfirmedButUnacceptedPeerHasNoScope() {

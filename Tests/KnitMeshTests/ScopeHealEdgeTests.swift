@@ -166,7 +166,7 @@ import Testing
         let relays = [3, 1, 2, 1].map(SpoolRelayHandle.init(number:))
         guard
             case .table(let table) = ScopeTable().updated(
-                dmScopes: [scopes], accepted: [Fixture.bob.nodeId], blocked: [], recent: [:], relays: relays)
+                dmScopes: [scopes], accepted: [Fixture.bob.nodeId], blocked: [], recent: [:], relays: relays, pqPeers: [])
         else {
             Issue.record("a table")
             return

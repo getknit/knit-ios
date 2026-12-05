@@ -36,7 +36,8 @@ extension SpoolPlane {
         let generation = engine.ratchet.generation
         let inputs = engine.spoolTableInputs(now: wall)
         reconcileAt = SpoolSession.later(now, by: Self.reconcileMilliseconds)
-        guard let dmScopes = inputs.dmScopes, let accepted = inputs.accepted, let blocked = inputs.blocked, let recent = inputs.recent
+        guard let dmScopes = inputs.dmScopes, let accepted = inputs.accepted, let blocked = inputs.blocked, let recent = inputs.recent,
+            let pqPeers = inputs.pqPeers
         else {
             // A store that could not answer keeps the table, and the next input tries again.
             unreadableTables += 1
@@ -46,7 +47,8 @@ extension SpoolPlane {
         tableDirty = false
         readGeneration = generation
         drainEndAt = dmScopes.compactMap(\.retiringUntil).min()
-        let update = table.updated(dmScopes: dmScopes, accepted: accepted, blocked: blocked, recent: recent, relays: Array(relays.keys))
+        let update = table.updated(
+            dmScopes: dmScopes, accepted: accepted, blocked: blocked, recent: recent, relays: Array(relays.keys), pqPeers: pqPeers)
         guard case .table(let next) = update else {
             return
         }

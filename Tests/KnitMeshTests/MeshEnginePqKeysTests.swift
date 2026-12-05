@@ -20,7 +20,7 @@ import Testing
         let alices = try EngineFixture.postQuantum(alice, keychain: aliceKeys, seed: 7)
         let bobs = try EngineFixture.postQuantum(bob, keychain: KeptSecretStore(bob.keys.storedForm), seed: 8)
         for (fixture, peer) in [(alices, alice), (bobs, bob)] {
-            #expect(fixture.transport.written(.pqkeys).count == 1, "published once, at start")
+            #expect(fixture.transport.written(.pqkeys).isEmpty && fixture.stores.ownProfile.pqKeysFloodPending(), "kept, pending a link")
             let frame = try fixture.ownPqKeys()
             let content = try PqKeysContent(decoding: frame.envelope.payload)
             let identityKey = try peer.pqIdentityKey()

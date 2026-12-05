@@ -262,6 +262,18 @@ publish it honestly.
   longer than the profile cap (8,192 bytes, ADR 2026-10.r88m) and keeps the pin, which is then in the state a
   contact card's pin is: no proof to serve until a profile under the cap arrives. The cache in memory holds at
   most 1,024 proofs and refills from the store.
+- **`pqkeys` frames** (the `pqxdh` contract, §5; ADR 2026-12.w2fp, phase 2b): never custodial, never in a digest.
+  With post-quantum on, a phone wants a peer's frame when the peer is in its keep set (accepted, never blocked), its
+  pinned profile carries `CAP_PQ` (the sticky `pqCapable`) and the pin columns say it holds none, one below the `pqv`,
+  or one older than 28 days; a `pqv` more than 5 minutes ahead waits. The table (`PqKeyWants`) is apart from the
+  profile wants: 64 wants, 16 of them for strangers (a refused classical init's one want, revision 8, never for a
+  blocked peer), full refuses and evicts nothing, the 30-minute life, which only a raise renews. A want ends at a pin,
+  its expiry, or once none of its reasons holds (a block, an un-accept, a group left). The first ask waits 30 s for the
+  flood, the next a cooldown doubling from 30 s to 15 minutes; the author while linked, joined after two asks (or
+  alone when it is unlinked) by one `CAP_PQ` neighbour more per ask, keep-set ones first, never a blocked one. The ask is a `keyreq`
+  with `nodeIds` empty and at most 32 `pq` wants. Any build answers from what it holds, the author for its own id,
+  only at the version asked or above, byte for byte and `relay = false`, never forwarded or remembered, within a
+  40 KiB bucket refilling 1 KiB/s per keep-set asker and one such bucket all strangers share (`PqKeyAnswerBudget`).
 
 ## Profiles
 
@@ -288,7 +300,8 @@ publish it honestly.
   owes the room and group ticks: `AckSync` and its holds, its seams in `TickSealing`, and the engine's wiring in
   `MeshEngine+Ticks.swift`. The seams' seals and the
   sealed DM receipt are the ratchet's, in `KnitMesh/Ratchet/MeshEngine+RatchetReceipts.swift`. `KnitMesh/Recovery/`
-  holds key requests and parked frames (ADR 2026-09.p6nb).
+  holds key requests and parked frames (ADR 2026-09.p6nb), and the `pqkeys` wants and answers (`PqKeyWants`,
+  `PqKeyAnswerBudget`, `KeyExchange.onPqRequest`), wired in `Engine/MeshEngine+PqKeyWants.swift` (ADR 2026-12.w2fp).
 - **Two stores apply them:** `MemoryCustodyStore` for the Linux peer and the tests, and `SQLCustodyStore`
   (`KnitStoreSQL`) for the app. Both run `CustodyRules` over their live rows and the same `CustodyStoreTests`
   (ADR 2026-09.nyya), and both replay knit-next's `vectors/custody-v1.json` (`CustodyVectorTests`).

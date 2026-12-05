@@ -86,10 +86,54 @@ public protocol OwnProfileStore: AnyObject, Sendable {
     /// a reason to sign a new one (the `pqxdh` contract, §4; ADR 2026-12.w2fp). Never evicted, as our profile frame is not.
     func keptPqKeys() -> KeptPqKeys
 
-    /// Keeps `frame`, our `pqkeys` frame at `version`, byte for byte, in place of the one kept before, and answers whether
-    /// the write landed. Kept before the frame goes out, so every retry sends these bytes and never signs the id again.
+    /// Keeps `frame`, our `pqkeys` frame at `version`, byte for byte, in place of the one kept before, pending its first
+    /// flood (``pqKeysFloodPending()``), and answers whether the write landed. Kept before the frame goes out, so every retry
+    /// sends these bytes and never signs the id again.
     @discardableResult
     func keepPqKeys(_ frame: WireEnvelope, version: Int64) -> Bool
+
+    /// Whether our kept `pqkeys` frame still waits for its first flood (the `pqxdh` contract, §4, revision 9): set by
+    /// ``keepPqKeys(_:version:)``, cleared by ``clearPqKeysFloodPending(ofVersion:)``, and kept across a restart. `false`
+    /// with none kept, or when the store cannot be read now, which the next link-up reads again.
+    func pqKeysFloodPending() -> Bool
+
+    /// Clears the pending flood of our kept frame, only while the frame kept is still at `version`, once it has gone out.
+    /// Answers whether the write landed.
+    @discardableResult
+    func clearPqKeysFloodPending(ofVersion version: Int64) -> Bool
+
+    /// The spool's one wrapper of our kept `pqkeys` frame (the `pqxdh` contract, §5, revision 5), none, or a store that
+    /// cannot be read now. It belongs to the frame ``keptPqKeys()`` answers: a new frame kept drops it.
+    func keptPqKeysWrapper() -> KeptPqKeysWrapper
+
+    /// Keeps `wrapper`, our kept frame's content in a fresh frame sent at `sentAt`, as the spool's one wrapper, in place of
+    /// the one kept before, only while the frame kept is still at `version`; answers whether the write landed. Kept before
+    /// any spool takes it, so every push sends these bytes and its id is never signed again.
+    @discardableResult
+    func keepPqKeysWrapper(_ wrapper: WireEnvelope, sentAt: Int64, ofVersion version: Int64) -> Bool
+}
+
+extension OwnProfileStore {
+    /// None: a store that keeps no wrapper never lets our `pqkeys` frame ride a spool (knit-peer's, which runs none).
+    public func keptPqKeysWrapper() -> KeptPqKeysWrapper {
+        .absent
+    }
+
+    /// Refused: a store that keeps no wrapper never lets our `pqkeys` frame ride a spool.
+    @discardableResult
+    public func keepPqKeysWrapper(_: WireEnvelope, sentAt _: Int64, ofVersion _: Int64) -> Bool {
+        false
+    }
+}
+
+/// What ``OwnProfileStore/keptPqKeysWrapper()`` read.
+public enum KeptPqKeysWrapper: Sendable, Equatable {
+    /// The wrapper kept, flooded, and its `sentAt`.
+    case kept(WireEnvelope, sentAt: Int64)
+    /// None is kept for the frame kept now, or no frame is.
+    case absent
+    /// The store could not be read now.
+    case unreadable
 }
 
 /// What ``OwnProfileStore/keptPqKeys()`` read.
@@ -121,6 +165,8 @@ public final class MemoryOwnProfileStore: OwnProfileStore {
     private let profile: Lock<OwnProfile>
     private let frame = Lock<WireEnvelope?>(nil)
     private let pqKeys = Lock<(frame: WireEnvelope, version: Int64)?>(nil)
+    private let pqFloodPending = Lock(false)
+    private let pqWrapper = Lock<(frame: WireEnvelope, sentAt: Int64)?>(nil)
 
     /// A store holding `profile`, and no kept frame.
     public init(_ profile: OwnProfile = OwnProfile()) {
@@ -159,20 +205,54 @@ public final class MemoryOwnProfileStore: OwnProfileStore {
     @discardableResult
     public func keepPqKeys(_ frame: WireEnvelope, version: Int64) -> Bool {
         pqKeys.withLock { $0 = (WireEnvelope(sig: frame.sig, signed: frame.signed), version) }
+        pqFloodPending.withLock { $0 = true }
+        pqWrapper.withLock { $0 = nil }
+        return true
+    }
+
+    /// The flag held: memory never fails to read.
+    public func pqKeysFloodPending() -> Bool {
+        pqKeys.withLock { $0 } != nil && pqFloodPending.withLock { $0 }
+    }
+
+    @discardableResult
+    public func clearPqKeysFloodPending(ofVersion version: Int64) -> Bool {
+        guard pqKeys.withLock({ $0?.version }) == version else {
+            return false
+        }
+        pqFloodPending.withLock { $0 = false }
+        return true
+    }
+
+    /// The wrapper held: memory never fails to read.
+    public func keptPqKeysWrapper() -> KeptPqKeysWrapper {
+        pqWrapper.withLock { $0 }.map { KeptPqKeysWrapper.kept($0.frame, sentAt: $0.sentAt) } ?? .absent
+    }
+
+    @discardableResult
+    public func keepPqKeysWrapper(_ wrapper: WireEnvelope, sentAt: Int64, ofVersion version: Int64) -> Bool {
+        guard pqKeys.withLock({ $0?.version }) == version else {
+            return false
+        }
+        pqWrapper.withLock { $0 = (WireEnvelope(sig: wrapper.sig, signed: wrapper.signed), sentAt) }
         return true
     }
 }
 
 extension MemoryOwnProfileStore: Checkpointing {
-    /// The profile held, the kept frame and our kept `pqkeys` frame.
+    /// The profile held, the kept frame, and our kept `pqkeys` frame and its wrapper.
     public func checkpoint() -> StoreCheckpoint {
         let held = load()
         let kept = frame.withLock { $0 }
         let keptPq = pqKeys.withLock { $0 }
+        let pending = pqFloodPending.withLock { $0 }
+        let keptWrapper = pqWrapper.withLock { $0 }
         return StoreCheckpoint { [self] in
             save(held)
             frame.withLock { $0 = kept }
             pqKeys.withLock { $0 = keptPq }
+            pqFloodPending.withLock { $0 = pending }
+            pqWrapper.withLock { $0 = keptWrapper }
         }
     }
 }

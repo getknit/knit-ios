@@ -2,7 +2,7 @@ import KnitWire
 
 /// Which DM scopes the plane spends on, and at which relays (ADR 2026-11.adrq, amended 2026-11-16; Kotlin's
 /// `ScopeRegistry.reconcile`, `ScopeRegistry.kt` at `0832b8462`, the DM half, which has neither gate nor cap). Pure: the
-/// engine reads its stores and calls ``updated(dmScopes:accepted:blocked:recent:relays:)``.
+/// engine reads its stores and calls ``updated(dmScopes:accepted:blocked:recent:relays:pqPeers:)``.
 ///
 /// - **Consent.** A peer is in only when the person accepted it (`accepted`: an accepted or authored DM thread, or a
 ///   verified contact, as the stores persist them) and has not blocked it. Group membership, a confirmed session and a
@@ -16,7 +16,7 @@ import KnitWire
 ///   Kotlin has no cap). A spool's `maxScopes` is not read here: each session holds its own `sub`s to its own spool's
 ///   cap, in this order, the pending pair both or neither (``ScopeHeal/syncSubscriptions(_:now:)``), so one spool's cap
 ///   costs no other relay a scope.
-/// - **No change on a failed read.** `nil` for `dmScopes`, `accepted` or `blocked` keeps the table as it stands
+/// - **No change on a failed read.** `nil` for `dmScopes`, `accepted`, `blocked` or `pqPeers` keeps the table as it stands
 ///   (``Update/unchanged``), never an empty one that would drop every subscription on a passing store error.
 ///
 /// Relays are named by ``SpoolRelayHandle``, never by URL. Every relay carries every scope: this port has no homes.
@@ -47,15 +47,17 @@ internal struct ScopeTable: Sendable, Equatable {
     /// reads: accepted and authored DM threads and verified peers), the set the presence keys already read; it is never
     /// `Conversations.isAccepted`, whose group branch counts a group's senders. `blocked` holds every blocked node id,
     /// the device-tag blocks resolved to ids. `recent` is this phone's last activity with each peer (a message sent or
-    /// received, by our clock); a peer with none ranks last, ties broken by node id.
-    func updated(
+    /// received, by our clock); a peer with none ranks last, ties broken by node id. `pqPeers` are the peers whose pinned
+    /// profile carries `CAP_PQ` (``SpoolScope/peerCarriesPq``, the `pqxdh` contract, §5), `nil` when its read failed.
+    func updated( // swiftlint:disable:this function_parameter_count - the table's every input, each read on its own
         dmScopes: [RatchetSessions.DMScopes]?,
         accepted: Set<NodeId>?,
         blocked: Set<NodeId>?,
         recent: [NodeId: Int64],
-        relays: [SpoolRelayHandle]
+        relays: [SpoolRelayHandle],
+        pqPeers: Set<NodeId>?
     ) -> Update {
-        guard let dmScopes, let accepted, let blocked else {
+        guard let dmScopes, let accepted, let blocked, let pqPeers else {
             return .unchanged
         }
         let consented = dmScopes.filter { accepted.contains($0.peerId) && !blocked.contains($0.peerId) }
@@ -70,11 +72,13 @@ internal struct ScopeTable: Sendable, Equatable {
         for entry in kept {
             // Both of the peer's scopes carry our pending reset's init (`ScopeRegistry.kt:205-206`).
             let reset = entry.pendingResetInit
+            let carriesPq = pqPeers.contains(entry.peerId)
             if let scope = SpoolScope.of(entry.live, peer: entry.peerId, retiring: false, retiringUntil: nil, resetInit: reset) {
-                live.append(scope)
+                live.append(scope.carryingPq(carriesPq))
             }
             guard let keys = entry.retiring,
-                let scope = SpoolScope.of(keys, peer: entry.peerId, retiring: true, retiringUntil: entry.retiringUntil, resetInit: reset)
+                let scope = SpoolScope.of(keys, peer: entry.peerId, retiring: true, retiringUntil: entry.retiringUntil, resetInit: reset)?
+                    .carryingPq(carriesPq)
             else {
                 continue
             }

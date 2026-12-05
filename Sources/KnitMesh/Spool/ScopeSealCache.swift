@@ -36,10 +36,13 @@ internal struct ScopeSealCache: Sendable {
     var count: Int { entries.count } // swiftlint:disable:this unused_declaration
 
     /// Every frame of `frames` that may ride `scope`, sealed, in custody's order: what `ScopeSync.held` builds, keyed by
-    /// blob id there and in order here.
+    /// blob id there and in order here. A `pqkeys` frame rides only when it is our own and the scope's peer carries
+    /// `CAP_PQ` (``SpoolScope/peerCarriesPq``, the `pqxdh` contract, §5), checked before the cached verdict, since a shipped
+    /// build quarantines it and the verdict is per (scope, frame) whatever the bit says.
     mutating func held(_ frames: [CarriedFrame], in scope: SpoolScope, me: NodeId) -> [HeldBlob] {
         frames.compactMap { carried in
-            guard ScopeFrames.addressedWithin(carried.envelope, me: me, peer: scope.peer),
+            guard carried.envelope.type != .pqkeys || (scope.peerCarriesPq && carried.envelope.senderId.utf8.elementsEqual(me.string.utf8)),
+                ScopeFrames.addressedWithin(carried.envelope, me: me, peer: scope.peer),
                 let sealed = verdict(carried, scope: scope, me: me)
             else {
                 return nil

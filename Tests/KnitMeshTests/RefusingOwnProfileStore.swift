@@ -110,6 +110,11 @@ final class RefusingOwnProfileStore: OwnProfileStore, Checkpointing, @unchecked 
         return held.keepPqKeys(frame, version: version)
     }
 
+    func pqKeysFloodPending() -> Bool { held.pqKeysFloodPending() }
+
+    @discardableResult
+    func clearPqKeysFloodPending(ofVersion version: Int64) -> Bool { held.clearPqKeysFloodPending(ofVersion: version) }
+
     func checkpoint() -> StoreCheckpoint { held.checkpoint() }
 }
 

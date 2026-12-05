@@ -71,6 +71,7 @@ extension SchemaTests {
                 "INSERT INTO own_pqkeys_frame (slot, version, sig, signed) VALUES (1, 1, x'01', x'02')",
                 "INSERT INTO own_pqkeys_frame (slot, version, sig, signed) VALUES (0, 'v', x'01', x'02')",
                 "INSERT INTO own_pqkeys_frame (slot, version, sig, signed, wrapperSentAt) VALUES (0, 1, x'01', x'02', 'now')",
+                "INSERT INTO own_pqkeys_frame (slot, version, sig, signed, floodPending) VALUES (0, 1, x'01', x'02', NULL)",
                 "INSERT INTO peers (nodeId, name, status, publicKey, updatedAt, verified, openToChat, pqIdentityKey) "
                     + "VALUES (x'01', x'', x'', x'', 1, 0, 0, 'key')",
                 "INSERT INTO peers (nodeId, name, status, publicKey, updatedAt, verified, openToChat, pqKeysVersion) "

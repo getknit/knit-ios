@@ -6,9 +6,9 @@ import KnitWire
 /// `sweepExpired` and `heal` in knit-next), the blob re-arm the re-offer, a start and a link-up run, and the blob
 /// collection a start and the sweep run (`BlobRepository.deleteOrphans`), with the reads it shares with a photo's replacement.
 extension MeshEngine {
-    /// The 60-second re-offer to every linked neighbour (`MeshManager.reofferToNeighborsPeriodically`): the blobs and
-    /// keys we still lack, our digest, any ticks owed, and with the ratchet's switch on the group seeds it never acknowledged
-    /// and the resets our floor refused whose floor has ended.
+    /// The 60-second re-offer to every linked neighbour (`MeshManager.reofferToNeighborsPeriodically`): the blobs, keys
+    /// and `pqkeys` frames we still lack, our digest, any ticks owed, and with the ratchet's switch on the group seeds it
+    /// never acknowledged and the resets our floor refused whose floor has ended.
     /// A Bluetooth link stays up, so this is what reconciles custody that drifts after link-up, and what opens a blob's next
     /// cycle, which moves it one hop nearer.
     ///
@@ -26,6 +26,8 @@ extension MeshEngine {
         rewantMissingBlobs(sparing: [])
         stepBlobs()
         askForMissingKeys(to: neighbors)
+        // The `pqkeys` asks due, each want at most once a cooldown (the `pqxdh` contract, §5).
+        askDuePqKeys()
         let ids = stores.custody.liveIds(now: clock.wallMilliseconds())
         for peer in neighbors {
             if reoffers.isDue(peer, now: now) {
@@ -89,8 +91,9 @@ extension MeshEngine {
         flushAllHeldTicks()
         retryOwedTicks()
         syncPrekey(atStart: false)
-        // The `pqkeys` frames our peers' profiles say we lack (the `pqxdh` contract, §5; phase 2b's wants).
+        // The `pqkeys` frames our peers' profiles say we lack (the `pqxdh` contract, §5), and the asks then due.
         wantPqKeysAtHeal()
+        askDuePqKeys()
         republishIfStale()
         broadcastSealedProfile()
         // Our intros: settled, withdrawn, or sent again past their 20 h floor (`retry`, `IntroSync.kt:246-265`; ADR

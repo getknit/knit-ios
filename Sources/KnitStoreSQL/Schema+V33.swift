@@ -13,8 +13,9 @@ extension Schema {
     /// - `pqkeys_frames`: per peer, the newest `pqkeys` frame kept to serve, its signed bytes and signature as they came,
     ///   its version and when it was kept, which the pool's eviction orders by.
     /// - `own_pqkeys_frame`: our own `pqkeys` frame, one row, never evicted, as `own_profile_frame` keeps our profile's (v25),
-    ///   with three nullable columns for the spool's one re-wrap of it (contract §5, revision 5). Every write of a new frame
-    ///   replaces the row whole, which drops a wrapper of the old one.
+    ///   with three nullable columns for the spool's one re-wrap of it (contract §5, revision 5), and `floodPending`, set while
+    ///   the frame waits for its first flood (contract §4, revision 9). Every write of a new frame replaces the row whole,
+    ///   which drops a wrapper of the old one and marks the new one pending.
     /// - `own_profile.pqv`: the `pqv` our last publish carried, as `prekeyId` records its prekey.
     /// - `ratchet_sessions` gains `postQuantum`, `previousPostQuantum`, `kpkid` and `kct`, which phase 3 writes, and
     ///   `lastUnreadableResetAt`, the stamp of our own 6 h undecryptable floor, filled from `lastResetSentAt` on every row:
@@ -47,7 +48,8 @@ extension Schema {
             signed BLOB NOT NULL,
             wrapperSig BLOB,
             wrapperSigned BLOB,
-            wrapperSentAt INTEGER
+            wrapperSentAt INTEGER,
+            floodPending INTEGER NOT NULL DEFAULT 0
         ) STRICT
         """,
         "ALTER TABLE own_profile ADD COLUMN pqv INTEGER",

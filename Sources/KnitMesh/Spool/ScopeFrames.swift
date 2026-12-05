@@ -18,15 +18,22 @@ internal enum ScopeFrames {
     static let maxBlob = SpoolRecordLayer.defaultMaxBlob
     /// The bounds every DM `sub` declares (`DEFAULT_BOUNDS`, `:300-301`).
     static let bounds = ScopeBounds(maxFrames: maxFrames, ttlMs: ttlMilliseconds, maxBlob: maxBlob)
+    /// How long our one spool wrapper of our `pqkeys` frame stays current: half the scope's `ttlMs`, 24 h (the `pqxdh`
+    /// contract, §5, revision 5). A round re-wraps it once its `sentAt` is at or before `now` less this, so the copy a
+    /// scope lists is always live, at one 9 kB blob a scope a period. A relay that never lists it is pushed it again as any
+    /// frame is, at most once an hour (``SpoolUpload``, contract §5: "again whenever the listing lacks it").
+    static let pqWrapperMilliseconds: Int64 = 86_400_000
 
-    /// The cheap half of ``eligible(_:me:peer:)``, read from the envelope alone: no group, and a `profile` from either
-    /// member or a `chat` between exactly the two. A seal cache filters custody with it before it decodes a payload.
+    /// The cheap half of ``eligible(_:me:peer:)``, read from the envelope alone: no group, and a `profile` or a `pqkeys`
+    /// frame from either member, or a `chat` between exactly the two. A seal cache filters custody with it before it
+    /// decodes a payload. A `pqkeys` frame is admitted from a member, matched by its sender's bytes (the `pqxdh` contract,
+    /// §5, "The spool"): this port pushes only its own (``ScopeSealCache/held(_:in:me:)``), and pulls the peer's.
     static func addressedWithin(_ envelope: RelayEnvelope, me: NodeId, peer: NodeId) -> Bool {
         guard envelope.group == nil else {
             return false
         }
         let sender = envelope.senderId.utf8
-        if envelope.type == .profile {
+        if envelope.type == .profile || envelope.type == .pqkeys {
             return sender.elementsEqual(me.string.utf8) || sender.elementsEqual(peer.string.utf8)
         }
         guard envelope.type == .chat, let recipient = envelope.recipientId?.utf8 else {
@@ -37,14 +44,15 @@ internal enum ScopeFrames {
     }
 
     /// The DM half of the §4.4 frame-set rule (`eligibleForDm`, `ScopeFrames.kt:256-271`), on push and on pull alike: a
-    /// `profile` from either member, matched on the sender alone since a profile addresses nobody, or a `chat` between
-    /// exactly the two whose payload is sealed v2 or v3 with the ratchet header `r`. The spec's C-4.4-7 says v2 alone;
-    /// the Kotlin's `isDmRatchetVersion` takes v3 as well, and the Kotlin wins (knit/knit-next#339).
+    /// `profile` or a `pqkeys` frame from either member, matched on the sender alone since neither addresses anybody (the
+    /// `pqxdh` contract, §5, revision 1, a DM scope admits a member's `pqkeys`), or a `chat` between exactly the two whose
+    /// payload is sealed v2 or v3 with the ratchet header `r`. The spec's C-4.4-7 says v2 alone; the Kotlin's
+    /// `isDmRatchetVersion` takes v3 as well, and the Kotlin wins (knit/knit-next#339).
     static func eligible(_ envelope: RelayEnvelope, me: NodeId, peer: NodeId) -> Bool {
         guard addressedWithin(envelope, me: me, peer: peer) else {
             return false
         }
-        if envelope.type == .profile {
+        if envelope.type == .profile || envelope.type == .pqkeys {
             return true
         }
         guard let enc = (try? ChatContent(decoding: envelope.payload))?.enc else {
@@ -69,7 +77,8 @@ internal enum ScopeFrames {
     }
 
     /// Whether a frame the rule admits may be pushed into `scope` (`mayRefill`, `ScopeFrames.kt:134-141` at knit-next
-    /// `989abec66`; C-3.1-3, C-3.1-5; knit-next ADR 2026-10.j67x rule 1). Our own flagged reset goes only into a scope
+    /// `989abec66`; C-3.1-3, C-3.1-5; knit-next ADR 2026-10.j67x rule 1). Our `pqkeys` wrapper is such a frame, so it goes
+    /// into a live scope alone. Our own flagged reset goes only into a scope
     /// whose ``SpoolScope/resetInit`` is its init's ephemeral, by the bytes: the unanswered reset into both of the peer's
     /// scopes, the retiring one the peer still reads among them, and a reset of ours that is no longer the unanswered one
     /// (a race lost on it, or superseded) into none. Every other frame goes into a live scope alone. So a retiring scope
@@ -219,8 +228,10 @@ internal struct ScopeFrame: Sendable, Equatable, CustomStringConvertible, Custom
     let envelope: RelayEnvelope
     let isLate: Bool
 
-    /// Whether it may go onto the radios: a late frame is delivered here and never bridged (ADR 2026-11.adrq, amended).
-    var bridges: Bool { !isLate }
+    /// Whether it may go onto the radios: a late frame is delivered here and never bridged (ADR 2026-11.adrq, amended), and
+    /// a `pqkeys` frame never is, whatever its age (the `pqxdh` contract, §5: one pulled from a spool is never re-flooded).
+    /// The door hands a `pqkeys` frame to its handler before any bridge; this is the second guard.
+    var bridges: Bool { !isLate && envelope.type != .pqkeys }
 
     /// The frame as custody would carry it.
     var carried: CarriedFrame { CarriedFrame(envelope: envelope, sig: wire.sig, signed: wire.signed) }

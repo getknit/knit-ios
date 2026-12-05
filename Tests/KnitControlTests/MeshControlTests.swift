@@ -135,7 +135,11 @@ import Testing
         #expect(status["profileOversizeRefused"] as? Int == 0, "Android's name for the profile cap's refusals, door and custody")
         // Post-quantum's pins and refusals, one name each on both phones, and this port's door and churn refusals (the
         // `pqxdh` contract, §10).
-        for key in ["pqKeysPinned", "pqPinRefused", "pqKeysDoorRefused", "pqKeysChurnRefused", "pqKeysChecked"] {
+        for key in [
+            "pqKeysPinned", "pqPinRefused", "pqKeysDoorRefused", "pqKeysChurnRefused", "pqKeysChecked", "pqKeysVersionRefused",
+            "pqKeysAsked", "pqKeysServed",
+            "pqKeysAnswersSkipped", "pqKeysWantsRefused",
+        ] {
             #expect(status[key] as? Int == 0, "\(key)")
         }
         // The paced answers' four, under the keys Android's `metricsJson` reports (the `custody-carry-policy` contract, §8).

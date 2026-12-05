@@ -41,8 +41,9 @@ extension MeshEngine {
     }
 
     /// Verifies, delivers and settles one candidate `relay`'s heal loop raised, in one synchronous turn, in this order:
-    /// 1. A profile over custody's profile cap is refused before anything reads it (``refusesOversizeProfile(type:id:signedCount:)``):
-    ///    `.delivered(keptLive: false)`, so the heal accounts it, with nothing marked seen, pinned or bridged.
+    /// 1. A profile over custody's profile cap, or a `pqkeys` frame over its own, is refused before anything reads it
+    ///    (``refusesOversize(type:id:signedCount:)``): `.delivered(keptLive: false)`, so the heal accounts it, with nothing
+    ///    marked seen, pinned or bridged, and counted once, as an oversize profile or in `pqKeysDoorRefused`.
     /// 2. The signature, against ``verifierBundle(for:)``'s key (ours, a profile's own, the pinned one) read in a store unit
     ///    of its own, never through ``verify(_:)``: no key or a bad signature is `.unopenable`, with nothing marked seen, no
     ///    key request and nothing held in ``PendingInbound``; a unit that did not commit is `.notTaken`.
@@ -68,8 +69,10 @@ extension MeshEngine {
     ///    held before, custody changed, held after) and that is not late (``ScopeFrame/bridges``), and only while the
     ///    engine's one bridge budget has a token (``SpoolBridgeBudget``). Otherwise ``Router`` schedules nothing.
     ///
+    /// A `pqkeys` frame leaves after step 2 (``pulledPqKeys(_:)``): handled, never carried, marked or bridged.
+    ///
     /// No presence is recorded from a spool frame, and nothing link-only (a key request, the blob controls, a hand-on) is
-    /// reachable from here: the frame rule admits a DM-form chat and a profile alone.
+    /// reachable from here: the frame rule admits a DM-form chat, a profile and a `pqkeys` frame alone.
     /// Its lines say `spool` and name neither the relay nor the scope (P4b1).
     func receiveFromSpool(_ candidate: ScopeCandidate, relay _: SpoolRelayHandle) -> ScopeHeal.Settlement {
         let settlement = spoolSettlement(candidate)
@@ -79,8 +82,7 @@ extension MeshEngine {
 
     private func spoolSettlement(_ candidate: ScopeCandidate) -> ScopeHeal.Settlement {
         let id = candidate.frameId
-        guard !refusesOversize(type: candidate.claimedType, id: id, signedCount: candidate.signedByteCount) else {
-            spoolInbound.noteOversizeProfile()
+        guard !refusesOversizeAtDoor(candidate) else {
             return .delivered(keptLive: false)
         }
         guard let verified = verifiedInUnit(candidate) else {
@@ -93,6 +95,9 @@ extension MeshEngine {
         // Outside the verdict's unit, before the admission: the same signed frame and `sentAt` the radio would stamp, and
         // the bank keeps the newest, so a copy the router already saw costs nothing (knit-next ADR 2026-10.k8ge).
         noteHeard(frame.wire, frame.envelope, sender: candidate.claimedSender)
+        if frame.envelope.type == .pqkeys {
+            return pulledPqKeys(frame)
+        }
         let wall = clock.wallMilliseconds()
         guard let held = custodyCopy(id, now: wall) else {
             return .notTaken
@@ -190,6 +195,28 @@ extension MeshEngine {
             return .notTaken
         }
         return .delivered(keptLive: keptLive)
+    }
+
+    /// Whether `candidate` is a profile or a `pqkeys` frame over its type's cap (``refusesOversize(type:id:signedCount:)``),
+    /// counted once: a profile as an oversize profile, and a `pqkeys` frame in `pqKeysDoorRefused` alone.
+    private func refusesOversizeAtDoor(_ candidate: ScopeCandidate) -> Bool {
+        guard refusesOversize(type: candidate.claimedType, id: candidate.frameId, signedCount: candidate.signedByteCount) else {
+            return false
+        }
+        if candidate.claimedType == .profile {
+            spoolInbound.noteOversizeProfile()
+        }
+        return true
+    }
+
+    /// A `pqkeys` frame a spool served, its signature verified (the `pqxdh` contract, §5, "The spool"): handed to its handler
+    /// as the radio's copy is, which keeps or pins it by its version, and nothing else. It is not custodial, so it is never
+    /// carried; it is never marked seen, so a radio copy under the same id is still judged by its version; and it is never
+    /// bridged onto the radios (``ScopeFrame/bridges`` says the same). Settled `.delivered(keptLive: false)`, which accounts
+    /// it: our own old wrapper, served back, settles so too, unread by the handler, and so does a refusal, the churn
+    /// limit's included. A store unit that failed is `.notTaken`, so a later pull may bring it again.
+    private func pulledPqKeys(_ frame: ScopeFrame) -> ScopeHeal.Settlement {
+        handlePqKeys(frame.wire, frame.envelope) ? .delivered(keptLive: false) : .notTaken
     }
 
     /// Tells the spool's door that `envelope`, along `route`, delivered nothing: a typed failure, or a unit left for the

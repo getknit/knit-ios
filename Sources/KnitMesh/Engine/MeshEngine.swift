@@ -259,6 +259,11 @@ public final class MeshEngine {
         stepBlobs()
         sendLinkUpDigest(to: peer)
         askForMissingKeys(to: [peer])
+        // Our own `pqkeys` frame if it still waits for its flood (§4), its own if its pinned profile names one we lack, then
+        // every post-quantum ask now due, the newcomer among the candidates (the `pqxdh` contract, §5).
+        floodPendingPqKeys()
+        wantPqKeys(of: peer)
+        askDuePqKeys()
         sendOwedTicks(to: peer)
         // A partition's merge: the seeds it never acknowledged, with the switch on (`MeshManager.kt:2521`, phase P6b).
         flushPendingGroupKeys(for: peer, force: false)

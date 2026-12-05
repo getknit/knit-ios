@@ -106,7 +106,7 @@ extension MeshEngine {
         }
         // After the KEM prekey's rotation, which a new frame publishes, and nil leaves our `pqv` as it is. One edit carries
         // both, so a rotation moves our profile once (ADR 2026-12.w2fp).
-        let pqv = ensurePqKeysPublished(own: own) ?? own.pqv
+        let pqv = ensurePqKeysPublished() ?? own.pqv
         guard own.prekeyId != wanted || own.pqv != pqv else {
             return
         }

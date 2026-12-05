@@ -58,14 +58,13 @@ extension MeshEngine {
     /// none could be settled, which leaves our profile's `pqv` as it was. With post-quantum off, always `nil`.
     ///
     /// - A frame kept for the newest KEM prekey at the version the identity's item records is current: nothing is signed.
-    ///   If our profile does not name it yet, the frame may never have aired, so its stored bytes go out again under the
-    ///   same id.
     /// - Otherwise a new frame: the version is reserved in the identity's item (``PrekeyRing/reservePqVersion(atLeast:)``,
-    ///   `max(now, published + 1, kept + 1)`), then signed under a fresh canonical id, kept in the database, and only then
-    ///   flooded. A failure at any step airs nothing, and the next heal signs the next version under another id, so no id
-    ///   is ever signed twice. Custody refuses the frame by its type.
+    ///   `max(now, published + 1, kept + 1)`), then signed under a fresh canonical id, kept in the database pending its
+    ///   flood, and only then flooded, at once if a neighbour is linked and otherwise at the first link-up
+    ///   (``floodPendingPqKeys()``). A failure at any step airs nothing, and the next heal signs the next version under
+    ///   another id, so no id is ever signed twice. Custody refuses the frame by its type.
     /// - A store that cannot say what we kept or published publishes nothing.
-    func ensurePqKeysPublished(own: OwnProfile) -> Int64? {
+    func ensurePqKeysPublished() -> Int64? {
         guard postQuantum.isOn, configuration.ratchet, let kem = prekeyRing?.newestKemPrekey, let published = prekeyRing?.pqPublished
         else {
             return nil
@@ -76,13 +75,6 @@ extension MeshEngine {
             return nil
         }
         if case .kept(let frame, let version) = kept, published == .version(version), Self.kemId(of: frame) == kem.id {
-            // Once per process and version: a profile that keeps failing to save must not flood 9 kB at every heal.
-            let resend = (own.pqv ?? 0) < version && postQuantumState.resentVersion != version
-            if resend, let envelope = try? RelayEnvelope(decoding: frame.signed) {
-                postQuantumState.resentVersion = version
-                originate(SignedFrame(wire: WireEnvelope(relay: true, sig: frame.sig, signed: frame.signed), envelope: envelope))
-                log.log(.info, "mesh sent pqkeys version \(version) again")
-            }
             return version
         }
         let keptVersion = if case .kept(_, let version) = kept { version } else { Int64(0) }
@@ -120,9 +112,27 @@ extension MeshEngine {
             log.log(.warning, "mesh published no pqkeys: the frame could not be kept")
             return nil
         }
-        originate(SignedFrame(wire: wire, envelope: envelope))
         log.log(.info, "mesh published pqkeys version \(version) with kem prekey \(kem.id)")
+        floodPendingPqKeys()
         return version
+    }
+
+    /// Floods our kept `pqkeys` frame while it is pending (the `pqxdh` contract, §4, revision 9): once a neighbour is linked,
+    /// as the stored bytes under the same id, never signed again, then clears the flag. Run at the publish and at every
+    /// link-up, so a frame published with nothing linked, or before a restart, goes out at the first link-up after. Once
+    /// per process and version: a flag whose clear failed waits for the next process.
+    func floodPendingPqKeys() {
+        guard postQuantum.isOn, !transport.neighbors.isEmpty, stores.ownProfile.pqKeysFloodPending(),
+            case .kept(let frame, let version) = stores.ownProfile.keptPqKeys(), postQuantumState.floodedVersion != version,
+            let envelope = try? RelayEnvelope(decoding: frame.signed)
+        else {
+            return
+        }
+        postQuantumState.floodedVersion = version
+        originate(SignedFrame(wire: WireEnvelope(relay: true, sig: frame.sig, signed: frame.signed), envelope: envelope))
+        if !stores.ownProfile.clearPqKeysFloodPending(ofVersion: version) {
+            log.log(.warning, "mesh flooded pqkeys version \(version) and could not mark it sent")
+        }
     }
 
     /// Our ML-DSA-87 identity key, derived once from the Ed25519 seed under the configuration's gate (contract §3), or `nil`

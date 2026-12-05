@@ -64,6 +64,8 @@ import Testing
         let ours = WireEnvelope(relay: true, sig: fixtureBytes(64, seed: 5), signed: envelope.encoded)
         #expect(state.profileStore().keepPqKeys(ours, version: 42))
         #expect(state.profileStore().keptPqKeys() == .kept(ours, version: 42), "a later run reads it back")
+        #expect(state.profileStore().pqKeysFloodPending(), "pending its flood across a restart")
+        #expect(state.profileStore().clearPqKeysFloodPending(ofVersion: 42) && !state.profileStore().pqKeysFloodPending())
         let attributes = try FileManager.default.attributesOfItem(atPath: state.directory + "/pqkeys-frame")
         #expect((attributes[.posixPermissions] as? Int) == 0o600)
         let path = state.directory + "/pqkeys-frame"

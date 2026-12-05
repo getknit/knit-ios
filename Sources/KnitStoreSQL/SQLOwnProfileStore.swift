@@ -110,16 +110,66 @@ public final class SQLOwnProfileStore: OwnProfileStore {
         }
     }
 
-    /// Writes our `pqkeys` frame's row whole, so a spool wrapper of the frame it replaces goes with it (schema
-    /// `v33-post-quantum`).
+    /// Writes our `pqkeys` frame's row whole, pending its flood, so a spool wrapper of the frame it replaces goes with it
+    /// (schema `v33-post-quantum`).
     @discardableResult
     public func keepPqKeys(_ frame: WireEnvelope, version: Int64) -> Bool {
         database.write(or: false) { db in
             try db.execute(
-                sql: "INSERT OR REPLACE INTO own_pqkeys_frame (slot, version, sig, signed) VALUES (0, ?, ?, ?)",
+                sql: "INSERT OR REPLACE INTO own_pqkeys_frame (slot, version, sig, signed, floodPending) VALUES (0, ?, ?, ?, 1)",
                 arguments: [version, Data(frame.sig), Data(frame.signed)]
             )
             return true
+        }
+    }
+
+    /// The row's `floodPending`, `false` with no row or when the read failed, which ``KnitDatabase`` has reported.
+    public func pqKeysFloodPending() -> Bool {
+        database.read(or: false) { db in
+            try Bool.fetchOne(db, sql: "SELECT floodPending FROM own_pqkeys_frame WHERE slot = 0") ?? false
+        }
+    }
+
+    /// Clears `floodPending`, only while the row is at `version`.
+    @discardableResult
+    public func clearPqKeysFloodPending(ofVersion version: Int64) -> Bool {
+        database.write(or: false) { db in
+            try db.execute(sql: "UPDATE own_pqkeys_frame SET floodPending = 0 WHERE slot = 0 AND version = ?", arguments: [version])
+            return db.changesCount > 0
+        }
+    }
+
+    /// The spool's wrapper of our `pqkeys` frame, none, or ``KeptPqKeysWrapper/unreadable`` when the read failed, which
+    /// ``KnitDatabase`` has reported. Inside a store unit the failure fails the unit too.
+    public func keptPqKeysWrapper() -> KeptPqKeysWrapper {
+        database.read(or: KeptPqKeysWrapper.unreadable) { db -> KeptPqKeysWrapper in
+            guard
+                let row = try Row.fetchOne(
+                    db,
+                    sql: """
+                        SELECT wrapperSig, wrapperSigned, wrapperSentAt FROM own_pqkeys_frame
+                        WHERE slot = 0 AND wrapperSig IS NOT NULL AND wrapperSigned IS NOT NULL AND wrapperSentAt IS NOT NULL
+                        """)
+            else {
+                return .absent
+            }
+            let wrapper = WireEnvelope(sig: try row.bytes("wrapperSig"), signed: try row.bytes("wrapperSigned"))
+            return .kept(wrapper, sentAt: try row.decode(Int64.self, forColumn: "wrapperSentAt"))
+        }
+    }
+
+    /// Writes the wrapper's three columns onto our `pqkeys` frame's row, only while that row is at `version`.
+    @discardableResult
+    public func keepPqKeysWrapper(_ wrapper: WireEnvelope, sentAt: Int64, ofVersion version: Int64) -> Bool {
+        database.write(or: false) { db in
+            try db.execute(
+                sql: """
+                    UPDATE own_pqkeys_frame SET wrapperSig = ?, wrapperSigned = ?, wrapperSentAt = ?
+                    WHERE slot = 0 AND version = ?
+                    """,
+                arguments: [Data(wrapper.sig), Data(wrapper.signed), sentAt, version]
+            )
+            return db.changesCount > 0
         }
     }
 }

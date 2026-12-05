@@ -145,6 +145,7 @@ extension MeshEngine {
             return false
         }
         events.append(.groupChanged(groupId))
+        prunePqWantsNow() // A co-member we no longer accept is wanted no more (the `pqxdh` contract, §5).
         return true
     }
 

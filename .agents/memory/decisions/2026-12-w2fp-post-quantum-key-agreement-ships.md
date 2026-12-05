@@ -206,11 +206,16 @@ and the lock settled on this port.
   store cannot say may be one peers locked. What was published or pinned is read before the ratchet's switch. knit-peer
   refuses `--pq --no-ratchet`, and `--no-ratchet` once its identity has published; it pins nothing past a run.
 - **The publish** reserves `max(now, published + 1, kept + 1)` in the identity's item (`PrekeyRing.reservePqVersion`),
-  then signs, keeps the frame in the database, and floods it. A failure airs nothing, and the next heal signs the next
-  version under a new id, so no id is signed twice. One profile edit carries `prekeyId` and `pqv`; a publish that could
+  then signs, keeps the frame in the database with a pending flag (`own_pqkeys_frame.floodPending`), and floods it at
+  once if a neighbour is linked, else once at the first link-up, the stored bytes under the same id; the flag clears as
+  it goes out, so a restart in between floods at the next session's first link-up (revision 9). A failure airs nothing,
+  and the next heal signs the next version under a new id, so no id is signed twice. There is no 12 h republish. One profile edit carries `prekeyId` and `pqv`; a publish that could
   not settle leaves `pqv` as it was. `CAP_PQ` rides exactly while the profile carries `pqv` beside the ratchet's bits,
   so an undecided mode drops it from our next profile, and peers keep it, sticky. The heal mints a KEM prekey that
   missed its rotation (`mintKemPrekeyIfDue`), and a ring opened by `gated(by:)` reads the store, so no mint is needless.
+- **Step 4's age bound** (revision 8): a `version` older than `PQ_PREKEY_MAX_AGE`, 28 days, before now is refused in
+  every mode, beside the 5-minute skew, counted as `pqKeysVersionRefused`: never pinned or kept, so a peer whose clock
+  runs that slow stays classical rather than locked and never ready, and no want for its next version loops.
 - **The keep set** is `isAccepted(peer, Acquaintances, blocked:)` and never blocked (revision 4). The pool outside it
   holds 256 KiB, flood-only strangers evicted first, then peers linked now or on a roster we hold, oldest first; all
   kept frames together hold 2 MiB, and the keep set's go only once no other frame is left. Nothing is ranked until the
@@ -227,6 +232,44 @@ and the lock settled on this port.
   (`MeshEngine+ReopenGuard.swift`), so a `pqkeys` copy under it would be dropped as unverified and never relayed until
   the guard lapsed. A want's answer swallowed by the seen set is asked for again once the 10-minute window passes,
   inside the want's 30-minute life.
+
+**Amended 2026-12-04, phase 2b (draft, the `pqxdh` contract at revision 9):** fetching `pqkeys` on demand and keeping
+ours live on the spool, this port's numbers where the contract leaves them to each port.
+
+- **The wants** (`PqKeyWants`, held in `KeyExchange` apart from the profile wants): raised from the pin columns alone
+  after a profile or a `pqkeys` frame pins, at heal over the keep set's candidates, and at link-up. 64 wants, 16 of them
+  for peers outside the keep set (revision 8's refused classical init, `wantPqKeys(of:reason: .refusedClassicalInit)`,
+  which phase 3 calls, never for a blocked peer). A full table refuses and evicts nothing; the heal raises a refused want
+  again. A want holds its reasons as a set and goes when none still holds: every ask's pass, a block and a group left
+  prune it, so a block drops it and an un-accept drops only the keep set's reason. Otherwise it ends at a pin or at its
+  30-minute life, which only a raise renews, never at an ask or an answer.
+- **The asks:** the first 30 s after the want was raised, so the flood beside the `pqv` has its time, then after a
+  cooldown doubling from 30 s to 15 minutes at each ask, as Android's `PqAskPlanner` does, reset only by a raise naming a
+  higher version; driven by link-up, the 60 s re-offer and the heal. An unanswerable want costs one `keyreq` per 15
+  minutes, and an answer the seen set swallowed is asked again 10 to 30 minutes later (17 in the lab, not 11). The author
+  while linked; after two asks, or at once when the author is unlinked, one `CAP_PQ` neighbour more per ask
+  (`pqCapable`), never a blocked one, those in our keep set first and a stranger only once they are used up, each in an
+  order spread by FNV-1a over (us, the author, the neighbour). Android widens two at a time with a 60 s grace.
+- **The answers:** any build answers a `keyreq`'s first 32 `pq` wants from what it holds, the author for its own id, at
+  the version asked or above, byte for byte and `relay = false`, within `MAX_PQKEYS_SIGNED_BYTES`, never over a link the
+  frame already crossed, and never forwarded or remembered. Each keep-set asker has a 40 KiB bucket refilling 1 KiB/s,
+  on debt as the profiles' (about five frames a burst, then one every 9 s), and every other asker draws on one such
+  bucket they share. The profiles' budget keeps its numbers. Counted in `status` as `pqKeysAsked`, `pqKeysServed`,
+  `pqKeysAnswersSkipped` and `pqKeysWantsRefused`.
+- **The spool:** one wrapper of our frame, in `own_pqkeys_frame`'s three columns, shared by every scope and relay, chosen
+  in the round's custody unit and re-wrapped there once its `sentAt` is 24 h old (half the DM scope's 48 h), stored
+  before any push. It rides only a live scope whose peer carries `CAP_PQ`, and is pushed again whenever the listing lacks
+  it, at most once an hour as any frame is (9 kB a scope an hour). A pulled `pqkeys` frame goes to `handlePqKeys` alone,
+  never carried, marked seen or bridged, and is left `.notTaken` only when a store unit failed under it. Accepted cost:
+  each cold launch, every scope pays a LIST and a 9 kB pull of our previous wrapper.
+- **What stays disclosed** (accepted consequences, for `SECURITY.md` in phase 4): a `keyreq` names the contacts we want
+  frames of to the holders asked, keep-set neighbours first, within the backoff; and a holder's answers to a stranger's
+  probe hint at which ids it holds. Answering strangers for our own id alone would change contract §5's serving rule and
+  needs a paired decision.
+- **Kept true by** `PqKeyWantsTests`, `PqKeyAnswerTests`, `MeshEnginePqKeyRecoveryTests` (a missed rotation answered by
+  the author, an absent author's clique, a flood relayed before the pin fetched once the seen window lapses),
+  `MeshEnginePqWantWithdrawalTests`, `SpoolPqKeysTests`
+  and `SpoolPqKeysLabTests`.
 
 **Sources:**
 

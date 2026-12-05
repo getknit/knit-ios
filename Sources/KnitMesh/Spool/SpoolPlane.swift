@@ -224,7 +224,8 @@ internal struct SpoolPlane: CustomStringConvertible, CustomReflectable {
         dialDue(engine: engine)
     }
 
-    /// Starts `relay`'s round when one is due, over one custody read in a unit of its own.
+    /// Starts `relay`'s round when one is due, over one custody read in a unit of its own, our `pqkeys` frame's spool wrapper
+    /// read, and re-wrapped first when due, in the same unit (``MeshEngine/spoolPqKeysWrapper(now:)``).
     private mutating func startRoundIfDue(_ relay: SpoolRelayHandle, engine: MeshEngine) {
         guard let state = relays[relay], let session = state.session else {
             return
@@ -233,7 +234,9 @@ internal struct SpoolPlane: CustomStringConvertible, CustomReflectable {
         guard state.heal.wantsRound(sessionReady: session.isReady, now: now) else {
             return
         }
-        let read = engine.stores.transactor.atomically { () -> [CarriedFrame]? in engine.stores.custody.liveFrames(now: now.wall) }
+        let read = engine.stores.transactor.atomically { () -> [CarriedFrame]? in
+            engine.stores.custody.liveFrames(now: now.wall) + [engine.spoolPqKeysWrapper(now: now.wall)].compactMap(\.self)
+        }
         let custody: ScopeHeal.Custody =
             if case .committed(let frames) = read {
                 .frames(frames)

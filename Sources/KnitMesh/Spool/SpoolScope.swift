@@ -28,32 +28,55 @@ internal struct SpoolScope: Sendable, Equatable, CustomStringConvertible, Custom
     /// table, and with ``retiring`` it is the scope's push shape (`pushShape`, `ScopeSync.kt:1402`), which
     /// ``ScopeHeal/adopt(_:)`` heals at once when it moves.
     let resetInit: [UInt8]?
+    /// Whether ``peer``'s pinned profile carries `CAP_PQ`, read from its sticky `pqCapable` (the `pqxdh` contract, §5): only
+    /// then does our own `pqkeys` frame ride the scope (``ScopeSealCache/held(_:in:me:)``), since a build without the bit
+    /// quarantines it. Compared in `==` and part of the push shape, so a peer gaining the bit heals the scope at once.
+    let peerCarriesPq: Bool
 
-    /// The scope, or `nil` for keys whose id is not 32 bytes, which ``ScopeKeys`` never holds.
+    /// The scope, or `nil` for keys whose id is not 32 bytes, which ``ScopeKeys`` never holds. Its peer carries no `CAP_PQ`
+    /// until ``carryingPq(_:)`` says it does.
     static func of(_ keys: ScopeKeys, peer: NodeId, retiring: Bool, retiringUntil: Int64?, resetInit: [UInt8]?) -> Self? {
         SpoolID(keys.id).map { id in
-            Self(keys: keys, id: id, peer: peer, retiring: retiring, retiringUntil: retiringUntil, resetInit: resetInit)
+            Self(
+                keys: keys, id: id, peer: peer, retiring: retiring, retiringUntil: retiringUntil, resetInit: resetInit, peerCarriesPq: false
+            )
         }
     }
 
-    private init(keys: ScopeKeys, id: SpoolID, peer: NodeId, retiring: Bool, retiringUntil: Int64?, resetInit: [UInt8]?) {
+    /// This scope, its peer carrying `CAP_PQ` as `carries` says.
+    func carryingPq(_ carries: Bool) -> Self {
+        Self(
+            keys: keys,
+            id: id,
+            peer: peer,
+            retiring: retiring,
+            retiringUntil: retiringUntil,
+            resetInit: resetInit,
+            peerCarriesPq: carries
+        )
+    }
+
+    private init(
+        keys: ScopeKeys, id: SpoolID, peer: NodeId, retiring: Bool, retiringUntil: Int64?, resetInit: [UInt8]?, peerCarriesPq: Bool
+    ) {
         self.keys = keys
         self.id = id
         self.peer = peer
         self.retiring = retiring
         self.retiringUntil = retiringUntil
         self.resetInit = resetInit
+        self.peerCarriesPq = peerCarriesPq
     }
 
     /// Whether `other` takes a different push set than this scope (`pushShape`): it retires where this does not, or it
-    /// carries another pending reset, or none where this carries one.
+    /// carries another pending reset, or none where this carries one, or its peer gained or lost `CAP_PQ`.
     func reshaped(from other: Self) -> Bool {
-        retiring != other.retiring || resetInit != other.resetInit
+        retiring != other.retiring || resetInit != other.resetInit || peerCarriesPq != other.peerCarriesPq
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.id == rhs.id && lhs.peer == rhs.peer && lhs.retiring == rhs.retiring && lhs.retiringUntil == rhs.retiringUntil
-            && lhs.resetInit == rhs.resetInit
+            && lhs.resetInit == rhs.resetInit && lhs.peerCarriesPq == rhs.peerCarriesPq
     }
 
     var description: String { retiring ? "\(id) (retiring)" : "\(id)" }

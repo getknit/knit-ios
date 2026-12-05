@@ -364,8 +364,8 @@ extension MeshEngine {
         return message.recipientId == nil || message.recipientId == NodeId(sender)
     }
 
-    /// A neighbour asked for keys (`KeyExchange.onRequest`): serve what we hold, and ask on its behalf for the rest. What
-    /// is served is charged to the link peer's budget, never the request's signer (ADR 2026-10.f5zs).
+    /// A neighbour asked for keys (`KeyExchange.onRequest`): serve what we hold, ask on its behalf for the rest, and serve its `pqkeys`
+    /// wants (``finishKeyRequest(asking:pqWants:from:)``). What is served is charged to the link peer's, never the signer's (f5zs).
     func handleKeyRequest(_ envelope: RelayEnvelope, from neighbor: NodeId) {
         guard let request = try? KeyRequestContent(decoding: envelope.payload) else {
             drop(.undecodable, envelope)
@@ -382,7 +382,7 @@ extension MeshEngine {
                 "mesh keyreq from \(neighbor): \(answer.serve.count) keys served, \(answer.skipped) skipped over its budget, "
                     + "\(answer.crossed) already crossed")
         }
-        sendKeyRequests(for: answer.ask, to: neighborIds)
+        finishKeyRequest(asking: answer.ask, pqWants: request.pq, from: neighbor)
     }
 }
 

@@ -28,6 +28,7 @@ extension MeshEngine {
         stores.contactRequests.clear(peer)
         presentation.answers.forgive(peer)
         cancelIntro(peer)
+        prunePqWantsNow() // No `pqkeys` want asks for them again (the `pqxdh` contract, §5).
     }
 
     /// Unblocks `peer`, and the device tag their profile carried (`SettingsStore.unblock`). What they sent before the

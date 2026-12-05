@@ -12,6 +12,7 @@ final class LockedOwnProfileStore: OwnProfileStore {
         var profile: OwnProfile
         var frame: WireEnvelope?
         var pqKeys: (frame: WireEnvelope, version: Int64)?
+        var pqPending = false
         var locked = true
         /// Whether a write is refused while locked too; a damaged row fails its reads while writes still land.
         var refusesWrites: Bool
@@ -77,6 +78,22 @@ final class LockedOwnProfileStore: OwnProfileStore {
                 return false
             }
             state.pqKeys = (frame, version)
+            state.pqPending = true
+            return true
+        }
+    }
+
+    func pqKeysFloodPending() -> Bool {
+        state.withLock { !$0.locked && $0.pqKeys != nil && $0.pqPending }
+    }
+
+    @discardableResult
+    func clearPqKeysFloodPending(ofVersion version: Int64) -> Bool {
+        state.withLock { state in
+            guard !state.locked || !state.refusesWrites, state.pqKeys?.version == version else {
+                return false
+            }
+            state.pqPending = false
             return true
         }
     }

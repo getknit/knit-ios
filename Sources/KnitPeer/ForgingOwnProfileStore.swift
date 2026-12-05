@@ -74,6 +74,28 @@ public final class ForgingOwnProfileStore: OwnProfileStore, Checkpointing {
         inner.keepPqKeys(frame, version: version)
     }
 
+    /// The inner store's pending flood, unchanged.
+    public func pqKeysFloodPending() -> Bool {
+        inner.pqKeysFloodPending()
+    }
+
+    /// Clears the inner store's pending flood.
+    @discardableResult
+    public func clearPqKeysFloodPending(ofVersion version: Int64) -> Bool {
+        inner.clearPqKeysFloodPending(ofVersion: version)
+    }
+
+    /// The inner store's spool wrapper, unchanged.
+    public func keptPqKeysWrapper() -> KeptPqKeysWrapper {
+        inner.keptPqKeysWrapper()
+    }
+
+    /// Keeps the spool wrapper in the inner store.
+    @discardableResult
+    public func keepPqKeysWrapper(_ wrapper: WireEnvelope, sentAt: Int64, ofVersion version: Int64) -> Bool {
+        inner.keepPqKeysWrapper(wrapper, sentAt: sentAt, ofVersion: version)
+    }
+
     // MARK: Checkpointing
 
     public func checkpoint() -> StoreCheckpoint {

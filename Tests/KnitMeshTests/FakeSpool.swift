@@ -87,6 +87,8 @@ final class FakeSpool {
     /// Modes of P4b1's tests: a stored push is acked and then forgotten, with a fresh `digest` to every subscriber, so the
     /// digests churn; and every socket is closed right after the client's `hello`.
     var forgetsAfterPush = false
+    /// The same for the stored pushes this names alone: a spool that acks a blob and never lists it, the rest kept.
+    var forgetsPush: ((SpoolPush) -> Bool)?
     var closesAfterHello = false
     /// At each clock step, every socket whose `sub` was answered is closed 1000: a session that ends right after its first
     /// round.
@@ -312,7 +314,7 @@ final class FakeSpool {
         for (other, socket) in sockets where other != connection && socket.open && socket.subscribed.contains(scope) {
             emit(.record(event), to: other)
         }
-        if forgetsAfterPush {
+        if forgetsAfterPush || forgetsPush?(push) == true {
             scopes[scope]?.live.removeAll { $0.id == blobId }
             broadcastDigest(scope)
         } else if evicted || overflowed {

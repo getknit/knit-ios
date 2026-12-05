@@ -165,6 +165,10 @@ import Testing
             return
         }
         #expect(kept.sig == mine.sig && kept.signed == mine.signed && kept.relay && version == 42)
+        #expect(store.pqKeysFloodPending(), "kept pending its flood")
+        #expect(!store.clearPqKeysFloodPending(ofVersion: 41) && store.pqKeysFloodPending(), "another version's clear is refused")
+        #expect(store.clearPqKeysFloodPending(ofVersion: 42) && !store.pqKeysFloodPending())
+        #expect(store.keepPqKeys(mine, version: 43) && store.pqKeysFloodPending(), "a new frame waits for its own flood")
         var profile = store.load()
         profile.pqv = 42
         store.save(profile)
@@ -172,5 +176,25 @@ import Testing
         profile.pqv = nil
         store.save(profile)
         #expect(store.load().pqv == nil)
+    }
+
+    /// The spool's one wrapper of our frame (the `pqxdh` contract, §5, revision 5): written only onto the frame at the
+    /// version named, read back byte for byte with its `sentAt`, and dropped by the next frame kept.
+    @Test(arguments: kinds)
+    func theSpoolWrapperBelongsToTheFrameKept(kind: RepositoryKind) throws {
+        let store = try kind.make().ownProfile
+        let wrapper = frame(9000, seed: 11)
+        #expect(!store.keepPqKeysWrapper(wrapper, sentAt: 5, ofVersion: 42), "no frame kept, no wrapper")
+        #expect(store.keptPqKeysWrapper() == .absent)
+        #expect(store.keepPqKeys(frame(9000), version: 42))
+        #expect(!store.keepPqKeysWrapper(wrapper, sentAt: 5, ofVersion: 41), "another version's frame")
+        #expect(store.keptPqKeysWrapper() == .absent)
+        #expect(store.keepPqKeysWrapper(wrapper, sentAt: 5, ofVersion: 42))
+        #expect(store.keptPqKeysWrapper() == .kept(WireEnvelope(relay: true, sig: wrapper.sig, signed: wrapper.signed), sentAt: 5))
+        let next = frame(9000, seed: 13)
+        #expect(store.keepPqKeysWrapper(next, sentAt: 9, ofVersion: 42), "replaced in place")
+        #expect(store.keptPqKeysWrapper() == .kept(WireEnvelope(relay: true, sig: next.sig, signed: next.signed), sentAt: 9))
+        #expect(store.keepPqKeys(frame(9000, seed: 20), version: 43))
+        #expect(store.keptPqKeysWrapper() == .absent, "a new frame drops the old frame's wrapper")
     }
 }

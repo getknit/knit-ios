@@ -4,8 +4,9 @@ import KnitWire
 /// queue and the hour's upload budget (P4b1).
 extension ScopeHeal {
     /// The frames this spool lacks and will take (`pushMissing`, `ScopeSync.kt:2446-2456` at knit-next `989abec66`), in
-    /// custody's order. A retiring scope takes none (C-3.1-3) unless our own unanswered reset rides it
-    /// (``SpoolScope/resetInit``, C-3.1-5), and then only what ``pushable(_:_:session:now:)``'s refill admits: that reset.
+    /// custody's order, our `pqkeys` wrapper last. A retiring scope takes none (C-3.1-3) unless our own unanswered reset
+    /// rides it (``SpoolScope/resetInit``, C-3.1-5), and then only what ``pushable(_:_:session:now:)``'s refill admits:
+    /// that reset. A frame the relay stored from us, our wrapper among them, is not pushed again inside the hour.
     mutating func beginPushes(_ session: inout SpoolSession, now: SpoolNow) {
         // Every caller holds a step.
         if var current = step, let state = states[current.scope.id] {

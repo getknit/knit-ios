@@ -124,6 +124,8 @@ public final class FileOwnProfileStore: OwnProfileStore {
     /// Our `pqkeys` frame's file, or `nil` for a store that holds it in memory alone (the `pqxdh` contract, §4).
     public let pqKeysPath: String?
     private let pqKeys = Lock<KeptPqKeys>(.absent)
+    /// Whether our `pqkeys` frame waits for its first flood, mirrored by a `.pending` file beside it so a restart keeps it.
+    private let pqPending = Lock(false)
     /// Why the last save failed, if it did; the peer logs it.
     public var lastError: String? { failure.withLock { $0 } }
     private let failure = Lock<String?>(nil)
@@ -156,6 +158,8 @@ public final class FileOwnProfileStore: OwnProfileStore {
         if let pqKeysPath {
             let read = readPqKeys(at: pqKeysPath)
             pqKeys.withLock { $0 = read }
+            let pending = FileManager.default.fileExists(atPath: pqKeysPath + Self.pendingSuffix)
+            pqPending.withLock { $0 = pending }
         }
     }
 
@@ -253,12 +257,43 @@ public final class FileOwnProfileStore: OwnProfileStore {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try Data(wire.encoded).write(to: url, options: .atomic)
                 try FileManager.default.setAttributes([.posixPermissions: Self.fileMode], ofItemAtPath: pqKeysPath)
+                try Data().write(to: URL(fileURLWithPath: pqKeysPath + Self.pendingSuffix), options: .atomic)
             } catch {
                 failure.withLock { $0 = "cannot write \(pqKeysPath): \(error)" }
                 return false
             }
         }
         pqKeys.withLock { $0 = .kept(wire, version: version) }
+        pqPending.withLock { $0 = true }
+        return true
+    }
+
+    /// The `.pending` file's suffix, beside our `pqkeys` frame's.
+    private static let pendingSuffix = ".pending"
+
+    /// Whether our kept `pqkeys` frame waits for its first flood.
+    public func pqKeysFloodPending() -> Bool {
+        guard case .kept = keptPqKeys() else {
+            return false
+        }
+        return pqPending.withLock { $0 }
+    }
+
+    /// Removes the `.pending` file, only while the frame kept is at `version`, and only then clears the flag in memory.
+    @discardableResult
+    public func clearPqKeysFloodPending(ofVersion version: Int64) -> Bool {
+        guard case .kept(_, version) = keptPqKeys() else {
+            return false
+        }
+        if let pqKeysPath, FileManager.default.fileExists(atPath: pqKeysPath + Self.pendingSuffix) {
+            do {
+                try FileManager.default.removeItem(atPath: pqKeysPath + Self.pendingSuffix)
+            } catch {
+                failure.withLock { $0 = "cannot write \(pqKeysPath): \(error)" }
+                return false
+            }
+        }
+        pqPending.withLock { $0 = false }
         return true
     }
 

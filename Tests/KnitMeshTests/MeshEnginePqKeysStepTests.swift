@@ -145,17 +145,32 @@ import Testing
         #expect(stores.peers.peer(bob.nodeId) == before)
     }
 
-    /// Our kept frame goes out again at most once per process while our profile cannot be saved to name it (the blobs
-    /// review): a persistent write fault never floods 9 kB at every heal.
-    @Test func ourKeptFrameIsSentAgainOncePerProcess() throws {
-        let (stores, profiles) = MeshStores.refusingOwnProfile()
-        profiles.refusesSaves = true
-        let alices = try EngineFixture.postQuantum(alice, stores: stores, keychain: KeptSecretStore(alice.keys.storedForm), seed: 7)
-        #expect(alices.transport.written(.pqkeys).count == 1 && stores.ownProfile.load().pqv == nil)
-        let heal = MeshConfiguration().healMilliseconds
-        alices.advance(heal)
-        alices.advance(heal)
-        let sent = alices.transport.written(.pqkeys)
-        #expect(sent.count == 2 && sent[1].wire.signed == sent[0].wire.signed, "the stored bytes once more, and no more")
+    /// Step 4's age bound (revision 8), both sides of 28 days, and of the 5-minute skew.
+    @Test func theVersionMustLieWithinTheSkewAndTheMaxAge() {
+        let now = EngineFixture.start
+        let age = PqKeyWants.prekeyMaxAgeMilliseconds
+        #expect(MeshEngine.versionInRange(now - age, now: now) && !MeshEngine.versionInRange(now - age - 1, now: now))
+        let skew = WireProtocol.maxFutureSkewMilliseconds
+        #expect(MeshEngine.versionInRange(now + skew, now: now) && !MeshEngine.versionInRange(now + skew + 1, now: now))
+        #expect(MeshEngine.versionInRange(Int64.min, now: Int64.min) && MeshEngine.versionInRange(Int64.max, now: Int64.max))
+    }
+
+    /// A frame older than 28 days, from a peer whose clock runs slow, is refused in every mode: never pinned or kept, and it
+    /// raises no want, so no ask for the next version loops (revision 8).
+    @Test(arguments: [true, false])
+    func anAgedFrameNeitherPinsNorRaisesAWant(on: Bool) throws {
+        let configuration = on ? MeshConfiguration.postQuantumOn : MeshConfiguration(ratchet: true)
+        let alices = try EngineFixture.postQuantum(
+            alice, keychain: KeptSecretStore(alice.keys.storedForm), configuration: configuration, seed: 7)
+        try alices.pin(bob)
+        alices.stores.conversations.accept(bob.nodeId.string)
+        alices.link(bob)
+        let now = alices.clock.wallMilliseconds()
+        let aged = now - PqKeyWants.prekeyMaxAgeMilliseconds - 1
+        alices.deliver(try bob.pqKeys(version: aged, id: frameIdOf("aged"), sentAt: now), from: bob)
+        alices.advance(PqKeyWants.cooldownMilliseconds * 4)
+        let counts = alices.engine.postQuantumCounts
+        #expect(counts.pqKeysVersionRefused == 1 && counts.pqKeysPinned == 0 && counts.pqKeysChecked == 0 && counts.pqKeysAsked == 0)
+        #expect(alices.stores.peers.pqKeysFrame(of: bob.nodeId) == nil && alices.postQuantum(of: bob)?.version == 0)
     }
 }

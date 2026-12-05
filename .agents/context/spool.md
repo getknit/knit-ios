@@ -61,7 +61,8 @@ commons, attachments, TURN, tickets, casts and signals stay out.
   Deterministic, so two members pushing one frame push one blob. The `WireEnvelope` (ttl, hops, relay) is never sealed.
 - **The frame-set rule** (§4.4, `ScopeFrames.eligibleForDm`), on push and on pull: the envelope names no group, and it
   is either a `chat` between exactly the scope's two members, sealed v2 or v3 with the ratchet header `r`, or a
-  `profile` from either. The id has its minted shape (C-4.4-14). On a pull, in order: the blob's hash, the AEAD, the
+  `profile` or a `pqkeys` frame from either (the `pqxdh` contract, §5, the sender matched by its bytes). The id has
+  its minted shape (C-4.4-14). On a pull, in order: the blob's hash, the AEAD, the
   envelope's decode, the id, the rule, then the signature against the pinned key. The spec's C-4.4-7 says v2 alone;
   the Kotlin takes v3 as well, and the Kotlin wins (knit/knit-next#339).
 - **The heal loop** (§9): the digest is the XOR of FNV-1a-64 over the raw blob ids, 0 for none. On a mismatch with the
@@ -70,6 +71,16 @@ commons, attachments, TURN, tickets, casts and signals stay out.
   1024)` tombstones, is refused whole. Never push a frame past `sentAt + ttlMs` (C-9.2-1), nor into a retiring scope
   except our own flagged reset, the one whose init the scope carries (C-3.1-5, `ScopeFrames.mayRefill`, bytes compared;
   P9b). A push queued before the pair's shape changed is judged again before it leaves (`nextPush`, this port's own rule).
+- **Our `pqkeys` frame** (the `pqxdh` contract, §5, revisions 3 and 5; ADR 2026-12.w2fp, phase 2b): with post-quantum
+  on, each round carries one wrapper of it, our frame's content in a fresh frame under a new id, `sentAt` and Ed25519
+  signature, kept in `own_pqkeys_frame` beside the frame and shared by every scope and relay. It is re-wrapped at the
+  start of a round once its `sentAt` is 24 h old (half the scope's 48 h), stored before anything pushes it, and goes
+  only into a live scope whose peer's pinned profile carries `CAP_PQ` (`SpoolScope.peerCarriesPq`, from `pqCapable`).
+  The outward guard keeps no exemption. It is pushed again whenever the listing lacks it, at most once an hour, as any
+  frame is. A pulled `pqkeys` frame goes to `handlePqKeys` alone: never carried, marked seen or bridged
+  (`ScopeFrame.bridges` is false for it too), and `.notTaken` only when a store unit failed; our own old wrapper served
+  back is accounted. Each cold launch costs a scope one LIST and a
+  9 kB pull of that old wrapper.
 - **The sets**, all in memory: per connection, the ids already handled (512 a scope, so a pull and an `event` never
   deliver one blob twice); per spool and scope, the invalid set (512, pulled blobs that failed, never an `event`) and
   the accounted set (512, delivered ids custody did not keep, which outlives a connection).
