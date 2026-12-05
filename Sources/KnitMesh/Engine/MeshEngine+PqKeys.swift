@@ -140,7 +140,9 @@ extension MeshEngine {
             }
             let kept = max(stores.peers.pqKeysFrame(of: sender)?.version ?? 0, postQuantumState.unpinnedVersions.highest(of: sender))
             let watermark = on ? quantum.version : kept
-            return content.version > watermark ? .fresh(bundle: bundle, quantum: quantum) : .stale
+            // Equal to the watermark is taken when no KEM prekey is held for the sender, a re-pin (revision 10).
+            let repin = on && quantum.kem == nil && content.version == watermark
+            return content.version > watermark || repin ? .fresh(bundle: bundle, quantum: quantum) : .stale
         }
         guard case .committed(let found) = read else {
             return nil

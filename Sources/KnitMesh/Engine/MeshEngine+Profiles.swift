@@ -234,7 +234,7 @@ extension MeshEngine {
             return
         }
         // The row and its lock in one unit: a read that fails writes nothing, so no fresh row goes over a lock unseen.
-        guard let (existing, locked) = readProfileRow(of: sender) else {
+        guard let existing = readProfileRow(of: sender) else {
             return
         }
         let version = clampFuture(content.version ?? envelope.sentAt)
@@ -258,7 +258,7 @@ extension MeshEngine {
         // pin is never born quiet (`storeProfileRow`'s `lastSeenAt = maxOf(base.lastSeenAt, seenAt)`, `InboundPipeline.kt:5725`;
         // knit-next ADR 2026-10.k8ge). A profile stale on both watermarks returned above, and was noted by ``noteHeard``.
         drawn.lastSeenAt = max(base.lastSeenAt, HeardFrom.heardAt(envelope, now: clock.wallMilliseconds()))
-        guard let record = writeProfileRow(drawn, was: existing, carrying: content, locked: locked) else {
+        guard let record = writeProfileRow(drawn, was: existing, carrying: content) else {
             return
         }
         if continued || record != existing {
@@ -307,7 +307,7 @@ extension MeshEngine {
     /// capabilities the presentation's watermark, blocked or not (knit-ios #25): a node edits when they change
     /// (``republishIfCapabilitiesChanged()``), so an older profile is from before and must not take a bit back.
     ///
-    /// A locked sender's row keeps its ratchet bits and prekey as it is written (``writeProfileRow(_:was:carrying:locked:)``).
+    /// A locked sender's row keeps its ratchet bits and prekey as it is written (``writeProfileRow(_:was:carrying:)``).
     private func profileRecord(
         _ content: ProfileContent,
         onto base: PeerRecord,

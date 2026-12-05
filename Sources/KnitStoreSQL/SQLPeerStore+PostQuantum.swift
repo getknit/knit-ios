@@ -48,7 +48,8 @@ extension SQLPeerStore {
         let id = StoredText.bytes(nodeId.string)
         return database.write(or: PqPinOutcome.failed) { db -> PqPinOutcome in
             guard
-                let held = try Row.fetchOne(db, sql: "SELECT pqIdentityKey, pqKeysVersion FROM peers WHERE nodeId = ?", arguments: [id])
+                let held = try Row.fetchOne(
+                    db, sql: "SELECT pqIdentityKey, pqKeysVersion, \(Self.noKemHeld) AS noKem FROM peers WHERE nodeId = ?", arguments: [id])
             else {
                 return .absent
             }
@@ -56,16 +57,20 @@ extension SQLPeerStore {
             if let pinned, pinned != identityKey {
                 return .keyDiffers
             }
-            guard try held.decode(Int64.self, forColumn: "pqKeysVersion") < version else {
+            // Above the watermark, or at it with no KEM prekey held: a re-pin (the `pqxdh` contract, §4 step 4, revision 10).
+            let watermark = try held.decode(Int64.self, forColumn: "pqKeysVersion")
+            let noKem = try held.decode(Bool.self, forColumn: "noKem")
+            guard watermark < version || (watermark == version && noKem) else {
                 return .stale
             }
             try db.execute(
                 sql: """
                     UPDATE peers SET pqIdentityKey = COALESCE(pqIdentityKey, ?), pqPinnedAt = COALESCE(pqPinnedAt, ?),
                         pqKemId = ?, pqKemPub = ?, pqKeysVersion = ?
-                    WHERE nodeId = ? AND pqKeysVersion < ? AND (pqIdentityKey IS NULL OR pqIdentityKey = ?)
+                    WHERE nodeId = ? AND (pqKeysVersion < ? OR (pqKeysVersion = ? AND \(Self.noKemHeld)))
+                        AND (pqIdentityKey IS NULL OR pqIdentityKey = ?)
                     """,
-                arguments: [Data(identityKey), at, kem.id, Data(kem.pub), version, id, version, Data(identityKey)]
+                arguments: [Data(identityKey), at, kem.id, Data(kem.pub), version, id, version, version, Data(identityKey)]
             )
             guard db.changesCount > 0 else {
                 return .stale
@@ -73,6 +78,9 @@ extension SQLPeerStore {
             return pinned == nil ? .firstPin : .renewed
         }
     }
+
+    /// Whether a row holds no KEM prekey, as ``postQuantum(of:)`` reads one: both its columns, or none.
+    private static let noKemHeld = "(pqKemId IS NULL OR pqKemPub IS NULL)"
 
     /// ``PeerStore/pqKeysFrame(of:)``.
     public func pqKeysFrame(of nodeId: NodeId) -> StoredPqKeysFrame? {

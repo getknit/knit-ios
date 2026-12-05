@@ -32,6 +32,7 @@ final class RefusingPeerReads: PeerStore {
     }
 
     func upsert(_ peer: PeerRecord) { held.upsert(peer) }
+    func upsertUnlocked(_ peer: PeerRecord) { held.upsertUnlocked(peer) }
     func verifiedNodeIds() -> Set<NodeId> { held.verifiedNodeIds() }
     func allPeers() -> [PeerRecord] { held.allPeers() }
     func recordProfileFrame(_ frame: WireEnvelope, of nodeId: NodeId, sentAt: Int64) {

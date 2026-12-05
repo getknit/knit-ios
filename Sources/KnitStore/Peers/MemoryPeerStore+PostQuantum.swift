@@ -28,7 +28,7 @@ extension MemoryPeerStore {
 
     /// ``PeerStore/holdsPostQuantumPin()``.
     public func holdsPostQuantumPin() -> Bool {
-        postQuantum.withLock { $0.rows.values.contains(where: \.isLocked) }
+        postQuantum.withLock { $0.rows.values.contains(where: \.isPinned) }
     }
 
     /// ``PeerStore/notePostQuantumProfile(_:pqv:)``.
@@ -54,7 +54,7 @@ extension MemoryPeerStore {
             if let pinned = row.identityKey, pinned != identityKey {
                 return .keyDiffers
             }
-            guard row.version < version else {
+            guard row.version < version || (row.version == version && row.kem == nil) else {
                 return .stale
             }
             let first = row.identityKey == nil

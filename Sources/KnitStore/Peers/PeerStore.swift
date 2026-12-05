@@ -107,6 +107,11 @@ public protocol PeerStore: AnyObject, Sendable {
     /// writes it back, and a copy read before a ``markSeen(_:gate:)`` must not take its stamp back.
     func upsert(_ peer: PeerRecord)
 
+    /// ``upsert(_:)`` with the pinned-row guard aside: the row lands whole, its ratchet bits and prekey included, even over a
+    /// pinned row. Only for the profile path, which read in its own unit that the peer is pinned but outside the keep set,
+    /// so not locked (the `pqxdh` contract, §8, revision 10). Every other writer keeps the guard, which fails closed.
+    func upsertUnlocked(_ peer: PeerRecord)
+
     /// Raises each row's ``PeerRecord/lastSeenAt`` to its stamp in `stamps` where the row's is older than the stamp by more
     /// than `gate` (`PeerDao.markSeen`, `lastSeenAt < at - gate`), in one write, and answers the ids whose row changed, or
     /// `nil` when the write failed, which changed nothing. A stamp for a node with no row writes nothing.
@@ -211,7 +216,15 @@ public final class MemoryPeerStore: PeerStore {
     }
 
     public func upsert(_ peer: PeerRecord) {
-        let locked = postQuantum.withLock { $0.rows[peer.nodeId]?.isLocked ?? false }
+        write(peer, guarded: true)
+    }
+
+    public func upsertUnlocked(_ peer: PeerRecord) {
+        write(peer, guarded: false)
+    }
+
+    private func write(_ peer: PeerRecord, guarded: Bool) {
+        let locked = guarded && postQuantum.withLock { $0.rows[peer.nodeId]?.isPinned ?? false }
         peers.withLock { peers in
             var row = peer
             let held = peers[peer.nodeId]
@@ -223,7 +236,7 @@ public final class MemoryPeerStore: PeerStore {
         }
     }
 
-    /// `row` written over `held`, a locked peer's row (contract §8), as `SQLPeerStore`'s upsert guard writes it: the
+    /// `row` written over `held`, a pinned peer's row (contract §8), as `SQLPeerStore`'s upsert guard writes it: the
     /// ratchet's bits stay, the prekey stays when `row` carries none, and its watermark never moves back.
     static func keepingLock(_ row: PeerRecord, over held: PeerRecord) -> PeerRecord {
         var kept = row

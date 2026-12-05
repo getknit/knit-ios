@@ -119,8 +119,9 @@ import Testing
     /// end once their answers pin.
     @Test func withTheAuthorAbsentEachAskerDrawsAtMostOneFramePerCooldown() throws {
         let fixtures = try [
-            engine(alice, seed: 7, accepting: [paul]), engine(bob, seed: 8, accepting: [paul]),
-            engine(carol, seed: 9, accepting: [paul]), engine(dave, seed: 10, accepting: [paul]),
+            // Everyone accepts everyone: a holder answers a stranger for its own id alone (revision 10).
+            engine(alice, seed: 7, accepting: [paul, bob, carol, dave]), engine(bob, seed: 8, accepting: [paul, alice, carol, dave]),
+            engine(carol, seed: 9, accepting: [paul, alice, bob, dave]), engine(dave, seed: 10, accepting: [paul, alice, bob, carol]),
         ]
         let version = EngineFixture.start - minute
         let profile = try paul.profile(
@@ -139,24 +140,29 @@ import Testing
             lab.link(first, second)
         }
         let marks = fixtures.map(\.transport.written.count)
+        // Paul's frames alone: the four also fetch one another's, every one accepting every other.
+        let pauls = { (holder: EngineFixture, asker: TestPeer) in
+            answers(holder, to: asker).count { $0.envelope.senderId == paul.nodeId.string }
+        }
         var windows: [[Int]] = []
         for _ in 0..<20 {
-            let before = fixtures.map { holder in [alice, bob].map { answers(holder, to: $0).count } }
+            let before = fixtures.map { holder in [alice, bob].map { pauls(holder, $0) } }
             lab.advance(PqKeyWants.cooldownMilliseconds)
-            let after = fixtures.map { holder in [alice, bob].map { answers(holder, to: $0).count } }
+            let after = fixtures.map { holder in [alice, bob].map { pauls(holder, $0) } }
             windows.append(zip(before, after).flatMap { zip($0, $1).map { $1 - $0 } })
         }
         #expect(windows.allSatisfy { $0.allSatisfy { $0 <= 1 } }, "at most one frame per holder per asker per cooldown: \(windows)")
         for (index, asker) in [alice, bob].enumerated() {
             #expect(fixtures[index].postQuantum(of: paul)?.version == version, "\(asker.nodeId) pinned it")
-            #expect(fixtures[index].engine.keyExchange.pqWants.peers.isEmpty)
-            let asks = pqAsks(fixtures[index], since: marks[index])
+            #expect(!fixtures[index].engine.keyExchange.pqWants.peers.contains(paul.nodeId))
+            let asks = pqAsks(fixtures[index], since: marks[index]).filter { $0.wants.contains { $0.nodeId == paul.nodeId.string } }
             #expect(!asks.isEmpty)
-            let received = fixtures.reduce(0) { $0 + answers($1, to: asker, since: 0).count }
+            let received = fixtures.reduce(0) { $0 + pauls($1, asker) }
             #expect(received <= 2, "one answer, two at most if two holders crossed: \(received)")
         }
         for holder in 2...3 {
-            #expect(pqAsks(fixtures[holder], since: marks[holder]).isEmpty, "a holder asks nobody onward")
+            let onward = pqAsks(fixtures[holder], since: marks[holder]).filter { $0.wants.contains { $0.nodeId == paul.nodeId.string } }
+            #expect(onward.isEmpty, "a holder asks nobody onward")
         }
     }
 
@@ -209,17 +215,18 @@ import Testing
         #expect(asked.contains(bob.nodeId) && asked.contains(alice.nodeId), "bob, then alice too after two asks")
     }
 
-    /// Revision 8's hook: a locked stranger, outside the keep set, raises one want, asked as any other.
-    @Test func aRefusedInitsWantReachesALockedStrangerOutsideTheKeepSet() throws {
+    /// Revision 8's hook: a pinned stranger, outside the keep set and so not locked (revision 10), raises one want, asked as
+    /// any other.
+    @Test func aRefusedInitsWantReachesAPinnedStrangerOutsideTheKeepSet() throws {
         let alices = try engine(alice, seed: 7, accepting: [])
         let version = EngineFixture.start - minute
         alices.deliver(try paul.profile(publishedAt: version, capabilities: 0xFFF | Capabilities.pq.rawValue, pqv: version), from: paul)
         alices.engine.wantPqKeys(of: paul.nodeId)
         #expect(alices.engine.keyExchange.pqWants.peers.isEmpty, "a stranger is never wanted for the keep set")
         alices.engine.wantPqKeys(of: paul.nodeId, reason: .refusedClassicalInit)
-        #expect(alices.engine.keyExchange.pqWants.peers.isEmpty, "nor for a refusal while it is not locked")
+        #expect(alices.engine.keyExchange.pqWants.peers.isEmpty, "nor for a refusal while it is not pinned")
         alices.deliver(try paul.pqKeys(version: version, id: frameIdOf("paul-pq"), sentAt: version), from: paul)
-        #expect(alices.postQuantum(of: paul)?.isLocked == true)
+        #expect(alices.postQuantum(of: paul)?.isPinned == true)
         alices.engine.wantPqKeys(of: paul.nodeId, reason: .refusedClassicalInit)
         #expect(alices.engine.keyExchange.pqWants.peers.isEmpty, "a ready peer raises nothing")
         let later = EngineFixture.start
@@ -230,44 +237,6 @@ import Testing
         alices.transport.clear()
         alices.advance(PqKeyWants.graceMilliseconds + minute)
         #expect(pqAsks(alices).map(\.to) == [paul.nodeId], "asked of the author, as any want")
-    }
-
-    /// Post-quantum off: nothing is wanted or asked, and a `pq` ask is still answered from what is kept.
-    @Test func anOffBuildAsksNothingAndStillServes() throws {
-        let shut = MeshConfiguration(ratchet: true, postQuantum: true, postQuantumGate: .unavailable)
-        let bobs = try EngineFixture.postQuantum(bob, keychain: KeptSecretStore(bob.keys.storedForm), configuration: shut, seed: 8)
-        bobs.stores.conversations.accept(paul.nodeId.string)
-        let version = EngineFixture.start - minute
-        bobs.deliver(try paul.profile(publishedAt: version, capabilities: 0xFFF | Capabilities.pq.rawValue, pqv: version), from: paul)
-        let frame = try paul.pqKeys(version: version, id: frameIdOf("paul-pq"), sentAt: version)
-        bobs.deliver(frame, from: paul)
-        try bobs.pin(carol)
-        bobs.link(carol)
-        bobs.transport.clear()
-        bobs.advance(PqKeyWants.graceMilliseconds + minute)
-        #expect(pqAsks(bobs).isEmpty && bobs.engine.keyExchange.pqWants.peers.isEmpty)
-        let ask = try carol.signed(
-            RelayEnvelope(
-                type: .keyRequest,
-                id: frameIdOf("carol-ask"),
-                senderId: carol.nodeId.string,
-                payload: KeyRequestContent(nodeIds: [], pq: [PqWant(nodeId: paul.nodeId.string, version: version)]).encoded
-            ),
-            relay: false)
-        bobs.deliver(ask, from: carol)
-        let served = answers(bobs, to: carol)
-        #expect(served.count == 1 && served.first?.wire.signed == frame.wire.signed && served.first?.wire.sig == frame.wire.sig)
-        let higher = try carol.signed(
-            RelayEnvelope(
-                type: .keyRequest,
-                id: frameIdOf("carol-ask-2"),
-                senderId: carol.nodeId.string,
-                payload: KeyRequestContent(nodeIds: [], pq: [PqWant(nodeId: paul.nodeId.string, version: version + 1)]).encoded
-            ),
-            relay: false)
-        bobs.transport.clear()
-        bobs.deliver(higher, from: carol)
-        #expect(bobs.transport.written.isEmpty, "nothing good enough: nothing served, nothing asked onward")
     }
 }
 

@@ -126,6 +126,47 @@ import Testing
         #expect(lab.lists(0) == 0 && lab.lists(1) == 0, "and the rounds compare without a LIST once re-anchored")
     }
 
+    /// Revision 10: the wrapper counts in the scope's digest as a frame Alice holds there, and its push is accounted as it
+    /// lands. After a re-wrap the spool still lists the old one; Alice never pulls it back, and her fold equals the spool's
+    /// digest once the new push lands.
+    @Test func afterARewrapTheOldWrapperIsNeverPulledBackAndTheDigestsAgree() throws {
+        let lab = try Self.greeted()
+        SpoolEngineLabTests.online(lab, [0, 1])
+        let scope = try #require(lab.scopes(0).first)
+        let old = Self.wrapperBlobs(lab, scope, from: Self.alice)
+        #expect(old.count == 1)
+        lab.forgetSent(0)
+        Self.run(lab, for: ScopeFrames.pqWrapperMilliseconds + Self.hour, nodes: [0, 1])
+        let now = Self.wrapperBlobs(lab, scope, from: Self.alice)
+        #expect(now.count == 2 && now.isSuperset(of: old), "the old one still listed beside the new")
+        let pulled = Set(
+            lab.sent[0].flatMap { record -> [[UInt8]] in
+                guard case .pull(let pull) = record, pull.scope == scope.id.bytes else {
+                    return []
+                }
+                return pull.blobIds
+            })
+        #expect(pulled.isDisjoint(with: Set(old.map(\.bytes))), "the old wrapper is never pulled back")
+        #expect(lab.heal(0)?.localFold(scope.id) == lab.spoolDigest(scope.id), "alice's fold is the spool's digest")
+        lab.forgetSent(0)
+        lab.advance(ScopeHeal.tickMilliseconds)
+        #expect(lab.lists(0) == 0, "and no LIST follows")
+    }
+
+    /// The blob ids of `sender`'s `pqkeys` frames the spool holds in `scope`.
+    static func wrapperBlobs(_ lab: SpoolLab, _ scope: SpoolScope, from sender: TestPeer) -> Set<SpoolID> {
+        Set(
+            (lab.spool.scopes[scope.id]?.live ?? []).compactMap { blob in
+                guard let opened = ScopeCrypto.open(scope.keys, blobId: blob.id.bytes, blob: blob.data),
+                    let envelope = try? RelayEnvelope(decoding: opened.signed), envelope.type == .pqkeys,
+                    envelope.senderId == sender.nodeId.string
+                else {
+                    return nil
+                }
+                return blob.id
+            })
+    }
+
     /// Alice rotates while apart from Bob: Bob pins her new frame from the relay alone, and never floods it onto his radio
     /// link to Carol.
     @Test func aPulledFramePinsAndIsNeverBridged() throws {

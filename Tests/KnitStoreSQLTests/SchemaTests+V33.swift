@@ -124,6 +124,25 @@ extension SchemaTests {
         )
     }
 
+    /// A pinned row that holds no KEM prekey re-pins at its watermark (the `pqxdh` contract, §4 step 4, revision 10), and one
+    /// that holds one does not.
+    @Test func aRowWithNoKemPrekeyRepinsAtItsWatermark() throws {
+        let database = try KnitDatabase.inMemory(failures: recordFailure)
+        let peers = SQLPeerStore(database)
+        let bob = fixtureNodeId(2)
+        let key = fixtureBytes(2592, seed: 1)
+        peers.upsert(PeerRecord(nodeId: bob, name: "", status: "", publicKey: "key", updatedAt: 1))
+        try database.writer.write { db in
+            try db.execute(
+                sql: "UPDATE peers SET pqIdentityKey = ?, pqKeysVersion = 5 WHERE nodeId = ?",
+                arguments: [Data(key), StoredText.bytes(bob.string)])
+        }
+        let kem = PeerKemPrekey(id: 1, pub: fixtureBytes(1568, seed: 2))
+        #expect(peers.pinPostQuantum(bob, identityKey: key, kem: kem, version: 4, at: 1) == .stale)
+        #expect(peers.pinPostQuantum(bob, identityKey: key, kem: kem, version: 5, at: 1) == .renewed)
+        #expect(peers.pinPostQuantum(bob, identityKey: key, kem: kem, version: 5, at: 1) == .stale, "a prekey is held now")
+    }
+
     /// A database in memory migrated up to `identifier`.
     private static func migratedV33(upTo identifier: String) throws -> DatabaseQueue {
         let queue = try DatabaseQueue()

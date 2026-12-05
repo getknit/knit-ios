@@ -117,6 +117,13 @@ final class RefusingPeerStore: PeerStore, @unchecked Sendable {
         }
         held.upsert(peer)
     }
+    func upsertUnlocked(_ peer: PeerRecord) {
+        guard !failsUpserts else {
+            fail()
+            return
+        }
+        held.upsertUnlocked(peer)
+    }
     func verifiedNodeIds() -> Set<NodeId> { held.verifiedNodeIds() }
     func allPeers() -> [PeerRecord] { held.allPeers() }
     func recordProfileFrame(_ frame: WireEnvelope, of nodeId: NodeId, sentAt: Int64) {

@@ -135,6 +135,16 @@ import Testing
         #expect(!flooded.contains(first.envelope.id) && !flooded.contains(next.envelope.id), "a wrapper is never flooded")
     }
 
+    /// Revision 10: a wrapper dated more than 5 minutes ahead, as after the clock stepped back, is wrapped again.
+    @Test func aWrapperDatedAheadIsWrappedAgain() throws {
+        let node = try EngineFixture.postQuantum(alice, keychain: KeptSecretStore(alice.keys.storedForm), seed: 7)
+        let now = node.clock.wallMilliseconds()
+        let ahead = try #require(node.engine.spoolPqKeysWrapper(now: now + WireProtocol.maxFutureSkewMilliseconds + 1))
+        #expect(node.engine.spoolPqKeysWrapper(now: now + 1) == ahead, "five minutes ahead or less is still current")
+        let stepped = try #require(node.engine.spoolPqKeysWrapper(now: now))
+        #expect(stepped.envelope.id != ahead.envelope.id && stepped.envelope.sentAt == now, "past five minutes it is wrapped again")
+    }
+
     @Test func anOffBuildWrapsNothing() throws {
         let shut = MeshConfiguration(ratchet: true, postQuantum: true, postQuantumGate: .unavailable)
         let node = try EngineFixture.postQuantum(alice, keychain: KeptSecretStore(alice.keys.storedForm), configuration: shut, seed: 7)

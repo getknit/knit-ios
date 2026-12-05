@@ -13,9 +13,10 @@ extension MeshEngine {
     /// raise. With post-quantum on, a want is held for a peer in the keep set whose pinned profile carries `CAP_PQ`
     /// (`pqCapable`, never `capabilities & .pq`) when ``wantedPqVersion(_:now:)`` names a version.
     ///
-    /// ``PqKeyWants/Reason/refusedClassicalInit`` is revision 8's one exception, which phase 3's refusal raises: a locked
-    /// peer we are not ready toward, stranger or not, under the same table, cap, cooldown and expiry, its share of the
-    /// table bounded (``PqKeyWants/maxStrangerWants``).
+    /// ``PqKeyWants/Reason/refusedClassicalInit`` is revision 8's one exception, which phase 3's refusal raises: a pinned
+    /// peer we are not ready toward, whether or not it is in the keep set (outside it, a pinned stranger is not locked under
+    /// revision 10, yet its want is held), under the same table, cap, cooldown and expiry, its share of the table bounded
+    /// (``PqKeyWants/maxStrangerWants``).
     ///
     /// Reads the pin columns alone, in a unit of its own, never whether a frame is kept to serve, so the pool's eviction
     /// cannot start a want loop (the blobs design pass). A read that fails raises nothing; the next hook tries again. The
@@ -40,7 +41,7 @@ extension MeshEngine {
                     return .some(nil)
                 }
             case .refusedClassicalInit:
-                guard quantum.isLocked, !stores.blocks.blockedNodeIds().contains(peer) else {
+                guard quantum.isPinned, !stores.blocks.blockedNodeIds().contains(peer) else {
                     return .some(nil)
                 }
             }
@@ -240,17 +241,24 @@ extension MeshEngine {
     /// A neighbour's `keyreq` asked for `pqkeys` frames (contract §5, "The answer"), in every mode: our own for our own id
     /// from ``OwnProfileStore/keptPqKeys()`` (the author is the one certain holder), anyone else's from
     /// ``PeerStore/pqKeysFrame(of:)``, each only at the version wanted or more, read in one unit with whether `neighbor` is
-    /// in our keep set, which picks its budget (``PqKeyAnswerBudget``). Served byte for byte in a `relay = false` wrapper
-    /// to `neighbor`, the link peer and never the request's signer, within the door's cap and its budget, and not again over a
-    /// link it already crossed. Nothing is forwarded, recorded or remembered. A unit that fails serves nothing.
+    /// in our keep set, which picks its budget (``PqKeyAnswerBudget``). An asker outside our keep set is answered for our
+    /// own id alone (revision 10, the maintainer's decision), so a stranger probing guessed ids learns nothing of whose
+    /// frames we keep; so is an asker whose link never proved its id (revision 12), whose HELLO id is only a claim. Served
+    /// byte for byte in a `relay = false` wrapper to `neighbor`, the link peer and never the request's signer, within the
+    /// door's cap and its budget, and not again over a link it already crossed. Nothing is forwarded, recorded or
+    /// remembered. A unit that fails serves nothing.
     func servePqKeys(_ wants: [PqWant], to neighbor: NodeId) {
         let wanted = KeyExchange.pqWanted(wants)
         guard !wanted.isEmpty else {
             return
         }
+        // On a link that never proved its id, the HELLO's id is a claim alone: a stranger here (revision 12, knit-ios #25).
+        let proven = transport.hasProvenLink(to: neighbor)
         let read = stores.transactor.atomically { () -> (held: [NodeId: StoredPqKeysFrame], kept: Bool)? in
+            let kept = proven && inPqKeepSet(neighbor, blocked: stores.blocks.blockedNodeIds())
             var held: [NodeId: StoredPqKeysFrame] = [:]
-            for (id, version) in wanted {
+            // A stranger is answered for our own id alone (revision 10): what else we hold would sketch our keep set.
+            for (id, version) in wanted where kept || id == nodeId {
                 let frame: StoredPqKeysFrame? =
                     if id == nodeId {
                         if case .kept(let own, let ownVersion) = stores.ownProfile.keptPqKeys() {
@@ -265,10 +273,7 @@ extension MeshEngine {
                     held[id] = frame
                 }
             }
-            guard !held.isEmpty else {
-                return (held, false)
-            }
-            return (held, inPqKeepSet(neighbor, blocked: stores.blocks.blockedNodeIds()))
+            return (held, kept)
         }
         guard case .committed(let found) = read, !found.held.isEmpty else {
             return

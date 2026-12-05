@@ -15,9 +15,9 @@ extension MeshEngine {
     /// Our `pqkeys` frame's current spool wrapper as a carried frame, for a round that starts at `now` on the wall clock,
     /// or `nil` when none rides: post-quantum is off, or we keep no frame, or the wrapper could not be kept. Run inside the
     /// round's custody unit, before anything pushes. The wrapper kept is current while its `sentAt` is after `now` less
-    /// ``ScopeFrames/pqWrapperMilliseconds`` and it wraps the frame kept now; otherwise a new one is signed once and kept,
-    /// only while the frame kept is still the one wrapped, before it is answered. A read or a write that fails here fails
-    /// the unit, so the round is skipped, never run without what custody holds.
+    /// ``ScopeFrames/pqWrapperMilliseconds`` and not dated ahead, and it wraps the frame kept now; otherwise a new one is
+    /// signed once and kept, only while the frame kept is still the one wrapped, before it is answered. A read or a write
+    /// that fails here fails the unit, so the round is skipped, never run without what custody holds.
     func spoolPqKeysWrapper(now: Int64) -> CarriedFrame? {
         guard postQuantum.isOn, case .kept(let frame, let version) = stores.ownProfile.keptPqKeys(),
             let original = try? RelayEnvelope(decoding: frame.signed), original.type == .pqkeys
@@ -38,7 +38,8 @@ extension MeshEngine {
         return CarriedFrame(envelope: envelope, sig: wire.sig, signed: wire.signed)
     }
 
-    /// The wrapper kept, while it is current at `now`: sent after `now` less ``ScopeFrames/pqWrapperMilliseconds``, and
+    /// The wrapper kept, while it is current at `now`: sent after `now` less ``ScopeFrames/pqWrapperMilliseconds`` and no
+    /// more than 5 minutes past `now` (revision 10: one dated ahead, as after the clock stepped back, is wrapped again), and
     /// wrapping `original`'s content byte for byte. `nil` otherwise, or when none is kept.
     private func currentPqKeysWrapper(of original: RelayEnvelope, now: Int64) -> CarriedFrame? {
         guard case .kept(let wrapper, let sentAt) = stores.ownProfile.keptPqKeysWrapper(),
@@ -47,6 +48,8 @@ extension MeshEngine {
             return nil
         }
         let (due, overflow) = now.subtractingReportingOverflow(ScopeFrames.pqWrapperMilliseconds)
-        return overflow || sentAt > due ? CarriedFrame(envelope: envelope, sig: wrapper.sig, signed: wrapper.signed) : nil
+        let (ahead, past) = now.addingReportingOverflow(WireProtocol.maxFutureSkewMilliseconds)
+        let current = (overflow || sentAt > due) && (past || sentAt <= ahead)
+        return current ? CarriedFrame(envelope: envelope, sig: wrapper.sig, signed: wrapper.signed) : nil
     }
 }

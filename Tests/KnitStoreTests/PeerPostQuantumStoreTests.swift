@@ -93,6 +93,20 @@ import Testing
         #expect(moved.prekey == newer && moved.prekeyProfileAt == 60 && moved.capabilities == 0x40000 | suite)
     }
 
+    /// The profile path's write for a pinned stranger, which the store cannot tell from a keep-set peer: the row lands whole
+    /// past the guard (revision 10), while a plain upsert still keeps the pin's bits and prekey.
+    @Test(arguments: kinds)
+    func anUnlockedUpsertWritesAPinnedRowWhole(kind: RepositoryKind) throws {
+        let store = try kind.make().peers
+        let prekey = PrekeyInfo(id: 7, pub: fixtureBytes(32, seed: 4), sig: fixtureBytes(64, seed: 5))
+        store.upsert(row(bob, capabilities: 0x1C015F, prekey: prekey, prekeyAt: 50))
+        #expect(store.pinPostQuantum(bob, identityKey: key, kem: kem, version: 1, at: 1) == .firstPin)
+        store.upsertUnlocked(row(bob, capabilities: 0xF, prekey: nil, prekeyAt: 60))
+        let written = try #require(store.peer(bob))
+        #expect(written.capabilities == 0xF && written.prekey == nil && written.prekeyProfileAt == 60)
+        #expect(store.postQuantum(of: bob) != .absent && store.holdsPostQuantumPin(), "the pin itself stays")
+    }
+
     @Test(arguments: kinds)
     func aKeptFrameMovesOnlyForwardAndNeverPastTheCap(kind: RepositoryKind) throws {
         let store = try kind.make().peers

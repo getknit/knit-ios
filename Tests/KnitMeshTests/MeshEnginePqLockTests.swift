@@ -6,23 +6,28 @@ import Testing
 
 @testable import KnitMesh
 
-/// The downgrade lock's profile half and the keep set (the `pqxdh` contract, §5 and §8, revisions 1 and 4; ADR 2026-12.w2fp):
-/// once a peer's ML-DSA key is pinned, no profile, contact card or failed read clears its ratchet bits or its prekey; the
-/// sticky `CAP_PQ` is recorded in every mode; and a session alone never puts a stranger in the keep set.
+/// The downgrade lock's profile half and the keep set (the `pqxdh` contract, §5 and §8, revisions 1, 4 and 10; ADR
+/// 2026-12.w2fp): once a peer in the keep set has its ML-DSA key pinned, no profile, contact card or failed read clears its
+/// ratchet bits or its prekey; a pinned stranger's profile still clears them, until the stranger is accepted; the sticky
+/// `CAP_PQ` is recorded in every mode; and a session alone never puts a stranger in the keep set.
 @Suite struct MeshEnginePqLockTests {
     private let alice = TestPeer(seed: 1)
     private let bob = TestPeer(seed: 2)
     private let carol = TestPeer(seed: 3)
     private let pqBits = Capabilities.local.union(.pq).rawValue
 
-    /// Alice, post-quantum on, holding `peer`'s profile with its prekey, the ratchet's bits and `CAP_PQ`, and its `pqkeys`.
-    private func locked(_ peer: TestPeer, stores: MeshStores = .inMemory()) throws -> EngineFixture {
+    /// Alice, post-quantum on, holding `peer`'s profile with its prekey, the ratchet's bits and `CAP_PQ`, and its `pqkeys`,
+    /// and with `peer` accepted, so in her keep set, unless `accepted` says not.
+    private func locked(_ peer: TestPeer, stores: MeshStores = .inMemory(), accepted: Bool = true) throws -> EngineFixture {
         let alices = try EngineFixture.postQuantum(alice, stores: stores, keychain: KeptSecretStore(alice.keys.storedForm), seed: 7)
+        if accepted {
+            alices.stores.conversations.accept(peer.nodeId.string)
+        }
         let now = alices.clock.wallMilliseconds()
         let profile = try peer.profile(version: now, publishedAt: now, capabilities: pqBits, prekey: try peer.prekey(id: 1), pqv: now)
         alices.deliver(profile, from: peer)
         alices.deliver(try peer.pqKeys(version: now, id: frameIdOf("pq-\(peer.nodeId)"), sentAt: now), from: peer)
-        #expect(alices.postQuantum(of: peer)?.isLocked == true)
+        #expect(alices.postQuantum(of: peer)?.isPinned == true)
         return alices
     }
 
@@ -45,6 +50,23 @@ import Testing
         alices.deliver(
             try bob.profile(version: now + 20, publishedAt: now + 20, capabilities: 0xF, prekey: try bob.prekey(id: 2)), from: bob)
         #expect(alices.stores.peers.peer(bob.nodeId)?.prekey?.id == 2)
+    }
+
+    /// A pinned stranger is not locked (revision 10): its profile without the bits or a prekey clears them, as FSR §2.1 has
+    /// it. Once the user accepts it, it is locked, and a later such profile clears nothing; `CAP_PQ` stays sticky throughout.
+    @Test func aPinnedStrangerIsLockedOnlyOnceAccepted() throws {
+        let alices = try locked(bob, accepted: false)
+        let now = alices.clock.wallMilliseconds()
+        alices.deliver(try bob.profile(version: now + 10, publishedAt: now + 10, capabilities: 0xF), from: bob)
+        let cleared = try #require(alices.stores.peers.peer(bob.nodeId))
+        #expect(cleared.capabilities == 0xF && cleared.prekey == nil, "a stranger's profile clears its pins")
+        #expect(alices.postQuantum(of: bob)?.isPinned == true && alices.postQuantum(of: bob)?.capable == true)
+        alices.deliver(
+            try bob.profile(version: now + 20, publishedAt: now + 20, capabilities: pqBits, prekey: try bob.prekey(id: 2)), from: bob)
+        alices.stores.conversations.accept(bob.nodeId.string)
+        alices.deliver(try bob.profile(version: now + 30, publishedAt: now + 30, capabilities: 0xF), from: bob)
+        let kept = try #require(alices.stores.peers.peer(bob.nodeId))
+        #expect(Capabilities(rawValue: kept.capabilities ?? 0).isSuperset(of: .ratchetSuite) && kept.prekey?.id == 2, "now locked")
     }
 
     /// A profile whose row or lock cannot be read writes nothing: no fresh row over a lock it could not see.
@@ -72,7 +94,7 @@ import Testing
         peers.failsPeerReads = false
         let row = try #require(stores.peers.peer(bob.nodeId))
         #expect(Capabilities(rawValue: row.capabilities ?? 0).isSuperset(of: .ratchetSuite) && row.prekey?.id == 1)
-        #expect(alices.postQuantum(of: bob)?.isLocked == true)
+        #expect(alices.postQuantum(of: bob)?.isPinned == true)
     }
 
     /// The keep set is acceptance alone (revision 4): 33 strangers who each opened a session and carry `CAP_PQ` with a `pqv`

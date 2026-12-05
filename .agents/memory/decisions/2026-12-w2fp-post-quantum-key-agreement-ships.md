@@ -199,8 +199,15 @@ and the lock settled on this port.
 - **Schema `v33-post-quantum`** adds the peers' post-quantum columns, `pqkeys_frames`, `own_pqkeys_frame` (with three
   nullable columns for the spool's one persisted wrapper, revision 5, so 2b needs no v34), `own_profile.pqv` and the
   sessions' five columns, and fills `lastUnreadableResetAt` from `lastResetSentAt` on every row. Android's v42 matches
-  the backfill (contract §9, revision 3). No upsert names a post-quantum column, and the peers' upsert keeps a locked
+  the backfill (contract §9, revision 3). No upsert names a post-quantum column, and the peers' upsert keeps a pinned
   row's ratchet bits, its prekey when the row written has none, and that prekey's watermark at the larger, `NULL`-safe.
+- **The lock binds the keep set alone** (revision 10, the maintainer's decision): a peer is locked once its ML-DSA key is
+  pinned and it is accepted, never blocked. The profile path reads both in one unit (`readProfileRow`): a locked row
+  keeps its bits and prekey; a pinned stranger's profile clears them as any unlocked peer's does, written through
+  `PeerStore.upsertUnlocked`, the one writer past the store's guard. The write reads the pin and the keep set again in
+  its own unit, so an acceptance landing between the read and the write can never let a contact's bits be cleared. The guard stays on every pinned row, since the store
+  cannot read the keep set, so a fresh-row writer that read nothing, a contact card's, still fails closed. `CAP_PQ`
+  stays sticky for every pin, and the switch stays kept on once any key is pinned.
 - **The mode is decided in the engine's `init`,** the pins read from the store in a unit, before the configuration is
   kept. Every mode but off runs the ratchet whatever its switch says: on, kept, and undecided, since a phone whose
   store cannot say may be one peers locked. What was published or pinned is read before the ratchet's switch. knit-peer
@@ -213,6 +220,9 @@ and the lock settled on this port.
   not settle leaves `pqv` as it was. `CAP_PQ` rides exactly while the profile carries `pqv` beside the ratchet's bits,
   so an undecided mode drops it from our next profile, and peers keep it, sticky. The heal mints a KEM prekey that
   missed its rotation (`mintKemPrekeyIfDue`), and a ring opened by `gated(by:)` reads the store, so no mint is needless.
+- **Step 4's re-pin** (revision 10): a frame at the watermark is taken when no KEM prekey is held for the sender, in the
+  engine's read and in both stores' pin guards; with one held it is still ignored. Dormant on iOS: nothing here leaves a
+  pinned row with no KEM prekey. It serves a row Android's state or a later change leaves so.
 - **Step 4's age bound** (revision 8): a `version` older than `PQ_PREKEY_MAX_AGE`, 28 days, before now is refused in
   every mode, beside the 5-minute skew, counted as `pqKeysVersionRefused`: never pinned or kept, so a peer whose clock
   runs that slow stays classical rather than locked and never ready, and no want for its next version loops.
@@ -270,6 +280,22 @@ ours live on the spool, this port's numbers where the contract leaves them to ea
   the author, an absent author's clique, a flood relayed before the pin fetched once the seen window lapses),
   `MeshEnginePqWantWithdrawalTests`, `SpoolPqKeysTests`
   and `SpoolPqKeysLabTests`.
+
+**Amended 2026-12-04, phase 2c (draft, the `pqxdh` contract at revision 10):**
+
+- **Strangers are answered for our own id alone.** A holder serves an asker outside its keep set its own `pqkeys` frame
+  and nothing else (the maintainer's decision), which closes the probe that hinted at whose frames it keeps. The phase
+  2b note that answering strangers so would need a paired decision is settled by this revision.
+- **An asker on an unproven link is a stranger** (revision 12, knit-ios #25): with no PROOF its HELLO id is a claim, so
+  the keep set is judged only for a link `hasProvenLink` reports proven.
+- **Accepted trade-off** (the blobs review): under revisions 10 and 12 the holders outside our keep set rarely answer,
+  since we are usually strangers to them too, and each fruitless ask still doubles the want's cooldown. A contact whose
+  prekey aged out may therefore wait up to the 15-minute ceiling longer when only strangers are linked, until the author,
+  a shared contact or a co-member links.
+- **A wrapper dated more than 5 minutes ahead is wrapped again,** as after the clock stepped back.
+- **The wrapper counts in each eligible scope's digest** as a frame held there, which it already did here, and its push is
+  now accounted as it lands (SPOOL_PROTOCOL §9.6), which it was not: before, a re-wrap left the old wrapper listed and
+  unaccounted, so it was pulled back once. The accounted set lives in memory, so a cold launch still pulls it once.
 
 **Sources:**
 

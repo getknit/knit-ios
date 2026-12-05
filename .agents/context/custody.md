@@ -271,7 +271,8 @@ publish it honestly.
   its expiry, or once none of its reasons holds (a block, an un-accept, a group left). The first ask waits 30 s for the
   flood, the next a cooldown doubling from 30 s to 15 minutes; the author while linked, joined after two asks (or
   alone when it is unlinked) by one `CAP_PQ` neighbour more per ask, keep-set ones first, never a blocked one. The ask is a `keyreq`
-  with `nodeIds` empty and at most 32 `pq` wants. Any build answers from what it holds, the author for its own id,
+  with `nodeIds` empty and at most 32 `pq` wants. Any build answers from what it holds, the author for its own id, a
+  stranger for that alone (revision 10),
   only at the version asked or above, byte for byte and `relay = false`, never forwarded or remembered, within a
   40 KiB bucket refilling 1 KiB/s per keep-set asker and one such bucket all strangers share (`PqKeyAnswerBudget`).
 

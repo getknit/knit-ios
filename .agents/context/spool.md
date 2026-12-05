@@ -76,6 +76,8 @@ commons, attachments, TURN, tickets, casts and signals stay out.
   signature, kept in `own_pqkeys_frame` beside the frame and shared by every scope and relay. It is re-wrapped at the
   start of a round once its `sentAt` is 24 h old (half the scope's 48 h), stored before anything pushes it, and goes
   only into a live scope whose peer's pinned profile carries `CAP_PQ` (`SpoolScope.peerCarriesPq`, from `pqCapable`).
+  One dated more than 5 minutes ahead is wrapped again too. It counts in the scope's fold as a frame held, and its push
+  is accounted as it lands, so an old wrapper is never pulled back after a re-wrap within a process (revision 10).
   The outward guard keeps no exemption. It is pushed again whenever the listing lacks it, at most once an hour, as any
   frame is. A pulled `pqkeys` frame goes to `handlePqKeys` alone: never carried, marked seen or bridged
   (`ScopeFrame.bridges` is false for it too), and `.notTaken` only when a store unit failed; our own old wrapper served

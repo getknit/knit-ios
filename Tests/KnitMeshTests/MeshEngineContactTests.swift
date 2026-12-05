@@ -326,6 +326,9 @@ private final class DroppingPeerWrites: PeerStore {
     func upsert(_: PeerRecord) {
         // Dropped.
     }
+    func upsertUnlocked(_: PeerRecord) {
+        // Dropped.
+    }
     func verifiedNodeIds() -> Set<NodeId> { held.verifiedNodeIds() }
     func allPeers() -> [PeerRecord] { held.allPeers() }
     func recordProfileFrame(_ frame: WireEnvelope, of nodeId: NodeId, sentAt: Int64) {

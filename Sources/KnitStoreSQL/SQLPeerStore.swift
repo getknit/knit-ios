@@ -20,9 +20,11 @@ public final class SQLPeerStore: PeerStore {
     /// as `PeerDao.upsertRow` merges it (knit-next ADR 2026-10.k8ge), so a read-copy-write never takes back a stamp
     /// ``markSeen(_:gate:)`` banked after the read. An upsert, not `INSERT OR REPLACE`, which deletes the row first.
     ///
-    /// A locked row, one whose ML-DSA key is pinned (`pqIdentityKey`, schema `v33-post-quantum`), keeps its ratchet bits, its
+    /// A pinned row, one whose ML-DSA key is pinned (`pqIdentityKey`, schema `v33-post-quantum`), keeps its ratchet bits, its
     /// prekey when the row written carries none, and its prekey's watermark at the larger of the two (the `pqxdh` contract,
-    /// §8): a writer that built its row fresh after a failed read, a contact card's or a profile's, can never clear a lock.
+    /// §8): a writer that built its row fresh after a failed read, a contact card's, can never clear a lock. The store cannot
+    /// read the keep set, so it keeps every pin so, failing closed; the profile path, which reads it, writes a pinned
+    /// stranger's row through ``upsertUnlocked(_:)`` (revision 10).
     /// `COALESCE` keeps the bits' arithmetic off `NULL`. ``MemoryPeerStore`` writes the same (`keepingLock`). The
     /// post-quantum columns themselves are named nowhere here, so no upsert writes them.
     private static let upsertSQL =
@@ -40,7 +42,19 @@ public final class SQLPeerStore: PeerStore {
         + "ELSE MAX(peers.prekeyProfileAt, excluded.prekeyProfileAt) END, "
         + "lastSeenAt = MAX(peers.lastSeenAt, excluded.lastSeenAt)"
 
-    /// A prekey column's update: the row held's on a locked row when the row written carries no prekey, else the written.
+    /// The upsert with the pinned-row guard aside (``upsertUnlocked(_:)``): every column but the key takes the row written,
+    /// and `lastSeenAt` the larger of the two.
+    private static let unlockedUpsertSQL =
+        "INSERT INTO peers (\(columns)) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        + "ON CONFLICT (nodeId) DO UPDATE SET "
+        + "name = excluded.name, status = excluded.status, publicKey = excluded.publicKey, deviceTag = excluded.deviceTag, "
+        + "protocolVersion = excluded.protocolVersion, capabilities = excluded.capabilities, updatedAt = excluded.updatedAt, "
+        + "verified = excluded.verified, openToChat = excluded.openToChat, avatarHash = excluded.avatarHash, "
+        + "advertisedAvatarHash = excluded.advertisedAvatarHash, prekeyId = excluded.prekeyId, prekeyPub = excluded.prekeyPub, "
+        + "prekeySig = excluded.prekeySig, prekeyProfileAt = excluded.prekeyProfileAt, "
+        + "lastSeenAt = MAX(peers.lastSeenAt, excluded.lastSeenAt)"
+
+    /// A prekey column's update: the row held's on a pinned row when the row written carries no prekey, else the written.
     private static func keptByLock(_ column: String) -> String {
         "CASE WHEN peers.pqIdentityKey IS NOT NULL AND excluded.prekeyId IS NULL THEN peers.\(column) ELSE excluded.\(column) END"
     }
@@ -63,9 +77,18 @@ public final class SQLPeerStore: PeerStore {
     }
 
     public func upsert(_ peer: PeerRecord) {
+        write(peer, sql: Self.upsertSQL)
+    }
+
+    /// The whole row, the pinned-row guard aside: only for the profile path, which read the peer as pinned and unlocked.
+    public func upsertUnlocked(_ peer: PeerRecord) {
+        write(peer, sql: Self.unlockedUpsertSQL)
+    }
+
+    private func write(_ peer: PeerRecord, sql: String) {
         database.write(or: ()) { db in
             try db.execute(
-                sql: Self.upsertSQL,
+                sql: sql,
                 arguments: [
                     StoredText.bytes(peer.nodeId.string), StoredText.bytes(peer.name), StoredText.bytes(peer.status),
                     StoredText.bytes(peer.publicKey), StoredText.bytes(peer.deviceTag), peer.protocolVersion, peer.capabilities,

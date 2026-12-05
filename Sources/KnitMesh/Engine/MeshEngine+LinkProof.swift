@@ -83,20 +83,28 @@ extension MeshEngine {
     ///
     /// The row and, when `content` carries ``Capabilities/pq``, its sticky bit and `pqv` are written in one unit, whatever
     /// post-quantum's mode, since recording them sends nothing (the `pqxdh` contract, §8); the transport hears only once it
-    /// commits. A `locked` row keeps its ratchet bits and prekey (``keepingLock(_:over:)``). Answers the row as written, or
-    /// `nil` when the unit failed, which wrote nothing.
-    func writeProfileRow(_ drawn: PeerRecord, was before: PeerRecord?, carrying content: ProfileContent, locked: Bool) -> PeerRecord? {
-        let record = locked ? Self.keepingLock(drawn, over: before) : drawn
+    /// commits. The lock is read in the same unit (``profileLock(of:)``, revision 10): a locked row keeps its ratchet bits
+    /// and prekey over the row held then (``keepingLock(_:over:)``); a pinned stranger's is written whole, past the store's
+    /// guard, so its profile clears them as any unlocked peer's does. A lock that reads as unreadable writes nothing. Answers
+    /// the row as written, or `nil` when the unit failed or was abandoned, which wrote nothing.
+    func writeProfileRow(_ drawn: PeerRecord, was before: PeerRecord?, carrying content: ProfileContent) -> PeerRecord? {
         let carriesPq = Capabilities(rawValue: content.capabilities ?? 0).contains(.pq)
-        // swiftlint:disable:next discouraged_optional_boolean - a unit's body answers nil to abandon; this one never does
-        let wrote = stores.transactor.atomically { () -> Bool? in
-            stores.peers.upsert(record)
+        let wrote = stores.transactor.atomically { () -> PeerRecord? in
+            guard let lock = profileLock(of: drawn.nodeId) else {
+                return nil
+            }
+            let record = lock == .locked ? Self.keepingLock(drawn, over: stores.peers.peer(drawn.nodeId)) : drawn
+            if lock == .pinnedStranger {
+                stores.peers.upsertUnlocked(record)
+            } else {
+                stores.peers.upsert(record)
+            }
             if carriesPq {
                 stores.peers.notePostQuantumProfile(record.nodeId, pqv: content.pqv ?? 0)
             }
-            return true
+            return record
         }
-        guard case .committed = wrote else {
+        guard case .committed(let record) = wrote else {
             log.log(.warning, "mesh left a profile unwritten: the store refused it")
             return nil
         }

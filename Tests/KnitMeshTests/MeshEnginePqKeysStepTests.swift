@@ -1,10 +1,11 @@
 import KnitCrypto
-import KnitStore
+import KnitSync
 import KnitTestSupport
 import KnitWire
 import Testing
 
 @testable import KnitMesh
+@testable import KnitStore
 
 /// Each receive step that can refuse a `pqkeys` frame, one defect at a time, with post-quantum on and off (the `pqxdh`
 /// contract, §4; the phase 2a crypto review); our own frame coming back; and the bounds on what frames cost: the churn
@@ -129,7 +130,7 @@ import Testing
         #expect(alices.postQuantum(of: bob)?.identityKey == nil)
         peers.failsPins = false
         alices.deliver(try bob.pqKeys(version: now, id: frameIdOf("again"), sentAt: now), from: bob)
-        #expect(alices.postQuantum(of: bob)?.isLocked == true && alices.engine.postQuantumCounts.pqKeysChurnRefused == 0)
+        #expect(alices.postQuantum(of: bob)?.isPinned == true && alices.engine.postQuantumCounts.pqKeysChurnRefused == 0)
     }
 
     /// A lock the store reads as unreadable is never taken for none: the profile writes nothing (the security review).
@@ -172,5 +173,23 @@ import Testing
         let counts = alices.engine.postQuantumCounts
         #expect(counts.pqKeysVersionRefused == 1 && counts.pqKeysPinned == 0 && counts.pqKeysChecked == 0 && counts.pqKeysAsked == 0)
         #expect(alices.stores.peers.pqKeysFrame(of: bob.nodeId) == nil && alices.postQuantum(of: bob)?.version == 0)
+    }
+
+    /// Step 4's re-pin (revision 10): a frame at the watermark is taken when no KEM prekey is held for the sender, and still
+    /// ignored when one is.
+    @Test func aFrameAtTheWatermarkRepinsOnlyWithNoKemPrekeyHeld() throws {
+        let alices = try EngineFixture.postQuantum(alice, keychain: KeptSecretStore(alice.keys.storedForm), seed: 7)
+        try alices.pin(bob)
+        alices.stores.conversations.accept(bob.nodeId.string) // In the keep set, so no churn limit stands in the way.
+        let now = alices.clock.wallMilliseconds()
+        alices.deliver(try bob.pqKeys(version: now, id: frameIdOf("first"), sentAt: now), from: bob)
+        let checked = alices.engine.postQuantumCounts.pqKeysChecked
+        alices.deliver(try bob.pqKeys(version: now, id: frameIdOf("equal"), sentAt: now, kemSeed: 5), from: bob)
+        #expect(alices.engine.postQuantumCounts.pqKeysChecked == checked && alices.postQuantum(of: bob)?.kem?.id == 1, "ignored")
+        let memory = try #require(alices.stores.peers as? MemoryPeerStore)
+        memory.postQuantum.withLock { $0.rows[bob.nodeId]?.kem = nil } // A row that holds no KEM prekey for Bob.
+        alices.deliver(try bob.pqKeys(version: now, id: frameIdOf("repin"), sentAt: now, kemId: 2, kemSeed: 5), from: bob)
+        let held = try #require(alices.postQuantum(of: bob))
+        #expect(held.kem?.id == 2 && held.version == now, "re-pinned at the same version")
     }
 }

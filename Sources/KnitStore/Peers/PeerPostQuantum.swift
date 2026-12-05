@@ -53,9 +53,9 @@ public struct PeerPostQuantum: Sendable, Equatable {
         self.version = version
     }
 
-    /// Whether the peer is locked (contract §8): its ML-DSA key is pinned, so no profile clears its ratchet bits or its
-    /// X25519 prekey, and from phase 3 no classical init goes to it or is taken from it.
-    public var isLocked: Bool { identityKey != nil }
+    /// Whether the peer's ML-DSA key is pinned. The peer is locked (contract §8, revision 10) only while it is also in the
+    /// keep set, which the engine reads (`MeshEngine.readProfileRow(of:)`); a pinned stranger is not.
+    public var isPinned: Bool { identityKey != nil }
 }
 
 /// What ``PeerStore/postQuantum(of:)`` read.

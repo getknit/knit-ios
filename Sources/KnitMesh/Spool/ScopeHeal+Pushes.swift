@@ -98,6 +98,12 @@ extension ScopeHeal {
             case .stored:
                 session.foldPushed(scope, blobId: held.id)
                 upload.stored(held.id, in: scope, now: now.monotonic)
+                // Our `pqkeys` wrapper is accounted as it lands (the `pqxdh` contract, §5, revision 10; §9.6): once a
+                // re-wrap replaces it, the spool still lists it, and the fold then counts it as accounted, never pulled back.
+                let ownWrapper = held.envelope.type == .pqkeys && held.envelope.senderId.utf8.elementsEqual(me.string.utf8)
+                if ownWrapper, states[scope]?.accounted.insert(held.id) == true {
+                    counts.accounted += 1
+                }
                 current.pushed.append(held.id)
                 counts.pushed += 1
                 step = current
