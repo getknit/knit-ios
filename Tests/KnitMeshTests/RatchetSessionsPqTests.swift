@@ -92,9 +92,15 @@ import Testing
             return sealing
         }
 
-        func reset(to peer: Side, now: Int64) throws -> RatchetSessions.ResetSealing {
+        func reset(to peer: Side, now: Int64, cause: RatchetResetPolicy.Cause = .onDemand) throws -> RatchetSessions.ResetSealing {
             let answer = sessions.sealResetDm(
-                to: peer.identity.bundle, prekey: try peerPrekey(of: peer), plaintext: RatchetSessions.resetPlaintext, aad: aad, now: now)
+                to: peer.identity.bundle,
+                prekey: try peerPrekey(of: peer),
+                plaintext: RatchetSessions.resetPlaintext,
+                aad: aad,
+                now: now,
+                cause: cause
+            )
             guard case .settled(let sealing) = answer else {
                 Issue.record("expected a settled reset, got \(answer)")
                 throw RatchetSessionSide.Unexpected()

@@ -89,6 +89,9 @@ extension MeshEngine {
         // The ✓✓ an answer's seal declined, sealed under any session answered since (`MeshManager.kt:2322` at knit-next
         // `989abec66`), before the ledger's owed ticks as Kotlin's heal orders them.
         flushAllHeldTicks()
+        // The ✓✓ of an abandoned init held apart while we were quiet, released once we no longer are (the `pqxdh` contract,
+        // §9, F2), after the flush, which their release runs itself.
+        releaseAllQuietReAcks()
         retryOwedTicks()
         syncPrekey(atStart: false)
         // The `pqkeys` frames our peers' profiles say we lack (the `pqxdh` contract, §5), and the asks then due.

@@ -90,6 +90,7 @@ extension RatchetEngine {
                 adoptedPqRoot: candidate.active && resolved.adoptsPqInit
             )
             delta.abandonedOwnInitAt = resolved.abandonedOwnInitAt
+            delta.abandonedOwnRootTag = resolved.abandonedOwnRootTag
             delta.abandonedOwnReset = candidate.active && resolved.abandonedOwnReset
             return OpenOutcome.Opened(plaintext: plaintext, delta: delta)
         }
@@ -221,6 +222,7 @@ extension RatchetEngine {
                 adoptedPqRoot: candidate.active && resolved.adoptsPqInit
             )
             delta.abandonedOwnInitAt = resolved.abandonedOwnInitAt
+            delta.abandonedOwnRootTag = resolved.abandonedOwnRootTag
             delta.abandonedOwnReset = candidate.active && resolved.abandonedOwnReset
             return OpenOutcome.Opened(plaintext: plaintext, delta: delta)
         }

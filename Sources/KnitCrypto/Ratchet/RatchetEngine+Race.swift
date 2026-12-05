@@ -57,6 +57,10 @@ extension RatchetEngine {
             // race over our own pending re-root or reset drops its drained root from the slot (revision 11): sealed again.
             lost.abandonedOwnInitAt = Self.crossesOwnReRoot(session, now: now) ? 0 : (theirs && !ours ? session.establishedAt : nil)
             lost.abandonedOwnReset = theirs && !ours && session.lastResetSentAt > 0 && session.lastResetSentAt >= session.establishedAt
+            // The ✓✓ we sealed under our own classical init rode it to a peer that may have refused them unread, and nothing
+            // of the peer's re-sends them (revision 22, F2): named by that root, never by a stamp, whenever the DMs are re-sealed
+            // too (Android's `abandonedOwnRootTag`). A v4 init of ours names none: lost by ids, the winner reads it.
+            lost.abandonedOwnRootTag = !ours && lost.abandonedOwnInitAt != nil ? RatchetCrypto.rootTag(session.root) : nil
             return lost
         }
         // We win: keep our root, read the loser's draining, and anchor its init. The loser's root is never ours to reclaim.

@@ -28,6 +28,7 @@ extension MeshEngine {
         stores.contactRequests.clear(peer)
         presentation.answers.forgive(peer)
         cancelIntro(peer)
+        presentation.quietReAcks.drop(peer) // Nor does a ✓✓ held apart for them (the `pqxdh` contract, §9, F2).
         prunePqWantsNow() // No `pqkeys` want asks for them again (the `pqxdh` contract, §5).
     }
 

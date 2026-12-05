@@ -86,6 +86,22 @@ import Testing
         let peer = peers[1].nodeId
         #expect(sessions.pqTarget(peer, EngineFixture.start) == .waiting)
         #expect(sessions.pqLocked(peer))
+        #expect(sessions.pqPeer(peer), "a reset keeps the old root readable")
+    }
+
+    /// The reset's post-quantum peer read (the `pqxdh` contract, §9, revision 22, F1): no row is a classical peer, a pinned
+    /// one is post-quantum, and a row the store could not read counts as one, the side that keeps the old root readable.
+    @Test func theResetsPostQuantumPeerReadKeepsErasOnAPinOrAnUnreadableRow() throws {
+        let fixture = try fixture()
+        let peer = peers[1]
+        #expect(!fixture.engine.ratchet.pqPeer(peer.nodeId), "nothing held: classical")
+        try fixture.pin(try AndroidPeer(peer))
+        try pinKeys(of: peer, on: fixture, tag: "pq-peer")
+        #expect(fixture.engine.ratchet.pqPeer(peer.nodeId))
+        let (stores, refusing) = MeshStores.refusingPeers()
+        let unreadable = try self.fixture(stores: stores)
+        refusing.answersUnreadableLocks = true
+        #expect(unreadable.engine.ratchet.pqPeer(peers[2].nodeId), "unreadable reads as post-quantum")
     }
 
     /// The session layer of an engine that is gone by the time this answers.

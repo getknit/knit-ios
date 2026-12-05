@@ -45,6 +45,9 @@ public final class RatchetSessions {
     /// Whether a peer is locked, its ML-DSA key pinned and it in the keep set, read inside an open's unit; a lock the store
     /// could not read counts as locked (the `pqxdh` contract, §8, revision 10). The engine sets it once it is built.
     var pqLocked: (NodeId) -> Bool = { _ in false }
+    /// Whether a reset toward a peer keeps the re-root's bookkeeping, read in its unit: the peer carried `CAP_PQ` or is pinned,
+    /// or its row could not be read (the `pqxdh` contract, §9, revision 22, F1). The engine sets it; a replay leaves it off.
+    var pqPeer: (NodeId) -> Bool = { _ in false }
     /// Where the facade's diagnostics go: a seal X25519 refused, and a reset gate's verdict (`log`, knit-next
     /// `RatchetSessions.kt:45-46` at `4f3cd995`).
     let log: any KnitLog

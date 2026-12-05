@@ -80,7 +80,9 @@ public struct RatchetEngine: Sendable {
     ///
     /// `afterEpoch` numbers the new session's send epochs after an old era's (the `pqxdh` contract, §9, revision 15): a
     /// re-root keeps the old root readable while it drains, so its local epoch keys must not be overwritten by the new era's
-    /// of the same number. A reset restarts at 1 (knit-next ADR 027), its default.
+    /// of the same number. So does a reset toward a post-quantum peer (revision 22, F1), which may have locked us and keep
+    /// sealing on the root the reset replaced. A reset toward a classical peer restarts at 1 (knit-next ADR 027), the
+    /// default.
     ///
     /// With `peerKem`, the peer's KEM prekey while we are ready toward it, the init is post-quantum (the `pqxdh` contract,
     /// §6 and §7): the root also takes the secret an encapsulation to that key gives, and the row keeps `kpkid` and the

@@ -70,10 +70,22 @@ public struct DmReAckLedger: Sendable {
     private struct Key: Hashable, Sendable {
         let author: ExactKey
         let acked: ExactKey
+        /// The acked id as given, which ``sealedUnder(author:rootTag:now:)`` answers; never compared or hashed.
+        let ackedId: String
 
         init(author: String, acked: String) {
             self.author = ExactKey(author)
             self.acked = ExactKey(acked)
+            ackedId = acked
+        }
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.author == rhs.author && lhs.acked == rhs.acked
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(author)
+            hasher.combine(acked)
         }
     }
 
@@ -138,6 +150,25 @@ public struct DmReAckLedger: Sendable {
             return nil
         }
         return entry.receiptId
+    }
+
+    /// `author`'s DMs whose last receipt was sealed under the root `rootTag` names and is younger than the TTL at `now`,
+    /// oldest receipt first (`sealedUnder`, Android's uncommitted stage 3 fix for the `pqxdh` contract's revision 22, F2): the
+    /// ✓✓ an abandoned classical init of ours carried to a peer that may have refused them unread, which the caller holds
+    /// again so the held-tick flush re-seals them under the root held now. Chosen by root, never by time, since a seal reads
+    /// its clock before it commits. Reads only: an entry past the TTL, or dated ahead of `now`, is skipped, never dropped.
+    public func sealedUnder(author: String, rootTag: Int64, now: Int64) -> [String] {
+        let wanted = ExactKey(author)
+        return order.compactMap { key in
+            guard key.author == wanted, let entry = entries[key], entry.rootTag == rootTag else {
+                return nil
+            }
+            let (age, overflow) = now.subtractingReportingOverflow(entry.sealedAt)
+            guard !overflow, age >= 0, age < ttlMilliseconds else {
+                return nil
+            }
+            return key.ackedId
+        }
     }
 
     @discardableResult

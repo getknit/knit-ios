@@ -184,7 +184,10 @@ final class RatchetSide {
     /// as `prevRoot`, our receive state purged, and our numbering restarted at 1, its epoch replacing the dead era's key
     /// of that number (knit-next ADR 027). The peer opens it with `resetRequested`; what we seal after it carries the
     /// same init, unflagged.
-    func reset(now: Int64, pq: Bool = false) throws -> RatchetFrame {
+    ///
+    /// `afterEpoch` numbers it past an old era's epochs, as a reset toward a post-quantum peer does (the `pqxdh` contract, §9,
+    /// revision 22, F1).
+    func reset(now: Int64, pq: Bool = false, afterEpoch: Int = 0) throws -> RatchetFrame {
         let old = session
         let initiation = try engine.initiate(
             peerId: other.nodeId,
@@ -192,6 +195,7 @@ final class RatchetSide {
             peerIdentity: other.identity.bundle,
             peerPrekey: peerPrekey,
             peerKem: pq ? peerKem : nil,
+            afterEpoch: afterEpoch,
             now: now
         )
         var state = initiation.session

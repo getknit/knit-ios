@@ -216,6 +216,10 @@ extension MeshEngine {
         if delta.abandonedOwnReset {
             askResetAgain(of: open.sender)
         }
+        // The ✓✓ that rode our abandoned classical init, which nothing of the peer's re-sends (revision 22, F2).
+        if let abandoned = delta.abandonedOwnRootTag {
+            reAckAbandonedEra(of: open.sender, abandoning: abandoned)
+        }
     }
 
     /// Our abandoned reset's ask, sealed again under the session now held, as responder, and originated.

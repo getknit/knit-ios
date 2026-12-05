@@ -304,6 +304,9 @@ internal struct RatchetPresentationState {
     /// The ✓✓ an answer's seal declined, held per author for the session's answer (``HeldTicks``, knit-next `927eeba98`),
     /// beside the rest of what our ctl seals keep in memory, as Kotlin keeps `heldTicks` beside `heldReactions`.
     var heldTicks = HeldTicks()
+    /// The ✓✓ of an abandoned classical init of ours, held apart while we are quiet toward their author (``QuietReAcks``; the
+    /// `pqxdh` contract, §9, revision 22, F2; #377).
+    var quietReAcks = QuietReAcks()
     /// How our init answers went so far, which ``MeshEngine/answers`` reads.
     var counts = RatchetAnswerCounts()
     /// Our intros' floors in memory (ADR 2026-11.a25p); the pending intros themselves are in ``MeshStores/intros``.

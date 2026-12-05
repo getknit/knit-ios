@@ -217,9 +217,9 @@ extension RatchetSessions {
     /// decides from the session held, its persisted `lastResetSentAt`, when the peer answered our own init, and when it took
     /// one as a replacement.
     ///
-    /// - A re-root is a fresh X3DH init replacing the session, flagged `FLAG_RESET`: our numbering restarts at 1, so its
-    ///   first epoch replaces the dead era's key of that number (knit-next ADR 027), the old root drains as `prevRoot` for
-    ///   48 h, and our receive state goes with the era we leave.
+    /// - A re-root is a fresh X3DH init replacing the session, flagged `FLAG_RESET`, the old root draining as `prevRoot` for
+    ///   48 h. Toward a classical peer our numbering restarts at 1 and our receive state goes with the era (knit-next ADR
+    ///   027); toward a post-quantum peer (``pqPeer``) it numbers past every epoch held and keeps it (revision 22, F1).
     /// - A mark is the marker sealed under the session held, its header flagged only while an init rides, the one place a
     ///   receiver reads the flag.
     ///
@@ -290,8 +290,8 @@ extension RatchetSessions {
 
     /// The reset `plan` decided, sealed and committed inside the caller's unit: the marker under the session `held`
     /// (`markReset`, `RatchetSessions.kt:424-438`), or a fresh initiation replacing it (`reRoot`, `:440-469`), which keeps
-    /// the old root draining for 48 h and purges our receive state with the era we leave. `nil` when the engine will not
-    /// seal under the session held.
+    /// the old root draining for 48 h and, toward a classical peer, purges our receive state with the era we leave. `nil`
+    /// when the engine will not seal under the session held.
     ///
     /// Over our own reset, still unanswered and still draining the root it replaced (``pendingResetInit(_:)``), a re-root
     /// keeps that drained root in the slot, with its role, and restarts its 48 h: the one root the peer is provably on, and
@@ -315,16 +315,18 @@ extension RatchetSessions {
         if plan.action == .mark, let held {
             return try commitSeal(held, minted: nil, request: request, stamp: stamp).map { (sealed: $0, reRooted: false) }
         }
-        // A re-root, unlike a reset, keeps the old root readable while it drains (the `pqxdh` contract, §9, revisions 15 and
-        // 18): its send epochs number on past every local epoch still held for the peer, the session's own and a drained
-        // root's alike (a re-root over our own unanswered reset keeps the older root, whose epochs the reset renumbered from
-        // 1), so no old epoch key is overwritten, and our receive state stays.
+        // A re-root keeps the old root readable while it drains (the `pqxdh` contract, §9, revisions 15 and 18): its epochs
+        // number on past every local epoch still held for the peer, a drained root's too (a re-root over our own unanswered
+        // reset keeps the older root, which the reset renumbered from 1), and our receive state stays. So does a reset toward a
+        // post-quantum peer (revision 22, F1; Android's `keepsEras`), which may have locked us and keep sealing on the root it
+        // replaced, against our old epochs. A classical peer's reset restarts at 1 and purges (knit-next ADR 027).
         let reRoot: Bool
         if case .pqRoot = stamp {
             reRoot = true
         } else {
             reRoot = false
         }
+        let keepsEras = reRoot || pqPeer(peer.nodeId)
         let heldEpochs = max(held?.sendEpoch ?? 0, store.records(of: peer.nodeId).localEpochs.map(\.epoch).max() ?? 0)
         let initiation = try engine.initiate(
             peerId: peer.nodeId,
@@ -332,7 +334,7 @@ extension RatchetSessions {
             peerIdentity: peer,
             peerPrekey: prekey,
             peerKem: kem,
-            afterEpoch: reRoot ? heldEpochs : 0,
+            afterEpoch: keepsEras ? heldEpochs : 0,
             now: request.now
         )
         var fresh = initiation.session
@@ -354,9 +356,9 @@ extension RatchetSessions {
         // reset over our own first contact's lost race abandons that init for good (`:771-774`, knit-next ADR 2026-10.4mjm).
         fresh.prevRootOwnInitAt = nil
         // A reset abandons our receive side with the root, as the peer drops its rows when it adopts this init
-        // (`RatchetSessions.kt:459-463`); since the root tag this is hygiene. A re-root keeps it: the peer's frames on the old
-        // root still on their way open there.
-        if !reRoot {
+        // (`RatchetSessions.kt:459-463`); since the root tag this is hygiene. A re-root keeps it, and so does a reset toward a
+        // post-quantum peer: the peer's frames on the old root still on their way open there, on chains tagged with it.
+        if !keepsEras {
             store.purgeReceiveState(peer.nodeId)
         }
         return try commitSeal(fresh, minted: initiation.epoch, request: request, stamp: stamp).map { (sealed: $0, reRooted: true) }

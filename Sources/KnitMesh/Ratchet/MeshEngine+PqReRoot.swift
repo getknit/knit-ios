@@ -105,7 +105,8 @@ extension MeshEngine {
                 frame: SignedFrame(wire: wire, envelope: envelope),
                 settlement: settlement,
                 carried: carried,
-                overPendingClassicalInit: held.weAreInitiator && !held.confirmed
+                overPendingClassicalInit: held.weAreInitiator && !held.confirmed,
+                abandonedRootTag: held.weAreInitiator && !held.confirmed ? RatchetCrypto.rootTag(held.root) : nil
             )
         }
     }
@@ -120,6 +121,10 @@ extension MeshEngine {
         }
         postQuantumState.counts.pqReRootsSent += 1
         log.log(.info, "ratchet post-quantum re-root to \(recipient) sent as \(reRoot.frame.envelope.id) before our DM")
+        // The ✓✓ that rode the classical init it replaced (the `pqxdh` contract, §9, revision 22, F2): once committed.
+        if let abandoned = reRoot.abandonedRootTag {
+            reAckAbandonedEra(of: recipient, abandoning: abandoned)
+        }
     }
 }
 
@@ -133,4 +138,6 @@ internal struct ReRootSend {
     let carried: Bool
     /// Whether it replaced our own pending classical init, a reset or a first contact, whose DMs the peer may never read.
     let overPendingClassicalInit: Bool
+    /// With ``overPendingClassicalInit``, the root tag of the classical init it replaced, whose ✓✓ are re-sent (F2).
+    let abandonedRootTag: Int64?
 }

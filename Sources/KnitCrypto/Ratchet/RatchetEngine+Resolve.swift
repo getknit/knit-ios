@@ -20,9 +20,11 @@ extension RatchetEngine {
         /// Whether the frame's classical init was refused by the kind rule (the `pqxdh` contract, §8): it never replaces a
         /// post-quantum root, and when nothing held opens the frame the verdict is ``OpenOutcome/Failed/downgradeRefused``.
         var refusedDowngrade = false
-        /// ``OpenDelta/abandonedOwnInitAt`` and ``OpenDelta/abandonedOwnReset``, set by the race.
+        /// ``OpenDelta/abandonedOwnInitAt``, ``OpenDelta/abandonedOwnReset`` and ``OpenDelta/abandonedOwnRootTag``, set by the
+        /// race.
         var abandonedOwnInitAt: Int64?
         var abandonedOwnReset = false
+        var abandonedOwnRootTag: Int64?
     }
 
     /// A flagged init refused by the floor alone, and our prekeys it names, which are what derive its root: the X25519

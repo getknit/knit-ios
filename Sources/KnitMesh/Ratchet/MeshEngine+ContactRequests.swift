@@ -229,6 +229,8 @@ extension MeshEngine {
         defer {
             flushPendingGroupKeys(for: peer, force: false)
             reRootAtOnceIfDue(peer)
+            // The ✓✓ of an abandoned init of ours held apart while we were quiet toward them (the `pqxdh` contract, §9, F2).
+            releaseQuietReAcks(of: peer)
         }
         if let debt = presentation.answers.takeDebt(of: peer) {
             answer(debt, of: peer)

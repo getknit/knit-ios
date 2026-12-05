@@ -13,6 +13,23 @@ extension MeshEngine {
         ratchet.pqLocked = { [weak self] peer in
             self?.lockedOrUnreadable(peer) ?? true
         }
+        ratchet.pqPeer = { [weak self] peer in
+            self?.postQuantumPeerOrUnreadable(peer) ?? true
+        }
+    }
+
+    /// Whether `peer` is a post-quantum peer as a reset reads it (the `pqxdh` contract, §9, revision 22, F1): its profile has
+    /// carried `CAP_PQ`, sticky, or its ML-DSA key is pinned. A row that could not be read counts as one, the side that keeps
+    /// the old root readable. Only inside a unit.
+    func postQuantumPeerOrUnreadable(_ peer: NodeId) -> Bool {
+        switch stores.peers.postQuantum(of: peer) {
+        case .row(let quantum):
+            quantum.capable || quantum.isPinned
+        case .absent:
+            false
+        case .unreadable:
+            true
+        }
     }
 
     /// Where this phone stands toward `peer` at `now` (``PostQuantumTarget``): its post-quantum row and its lock, read in the

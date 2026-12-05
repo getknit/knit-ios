@@ -49,6 +49,8 @@ extension MeshEngine {
         // revision 18): the peer may never read what we sealed under it.
         if case .sent = attempt, let held, held.weAreInitiator, !held.confirmed, !held.pq.postQuantum {
             resealRecentDirectMessages(to: peer)
+            // And the ✓✓ that rode it (revision 22, F2).
+            reAckAbandonedEra(of: peer, abandoning: RatchetCrypto.rootTag(held.root))
         }
         return attempt
     }

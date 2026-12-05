@@ -108,6 +108,23 @@ extension RatchetSessionsPqTests {
         #expect(try bob.open(reRoot, from: alice, now: Self.now + 120_001) == RatchetSessions.pqRootPlaintext)
     }
 
+    /// The same for a reset toward a post-quantum peer (revision 22, F1): bob, who has locked alice in the field, refuses her
+    /// classical reset and keeps sealing on the old root against her epoch 1, so the reset numbers past it and keeps her
+    /// receive chains, and bob's frame still opens.
+    @Test func aFrameSealedOnTheOldRootBeforeAResetTowardAPostQuantumPeerLandsStillOpens() throws {
+        let (alice, bob) = (try Side(), try Side())
+        alice.sessions.pqPeer = { _ in true }
+        #expect(try bob.open(try alice.seal("hello", to: bob), from: alice) != nil)
+        #expect(try alice.open(try bob.seal("ok", to: alice), from: bob) != nil)
+        let before = try #require(alice.session(with: bob))
+        let late = try bob.seal("sealed before the reset landed", to: alice, now: Self.now + 1000)
+        #expect(late.ratchet?.pe == 1 && late.ratchet?.initial == nil)
+        let reset = try sealedReset(try alice.reset(to: bob, now: Self.now + 120_000, cause: .unreadable))
+        #expect(reset.reRooted && reset.envelope.version == EncEnvelope.Version.ratchet, "classical: alice is not ready")
+        #expect(reset.envelope.ratchet?.se == before.sendEpoch + 1, "numbered after the old era")
+        #expect(try alice.open(late, from: bob, now: Self.now + 120_001) == Array("sealed before the reset landed".utf8))
+    }
+
     /// A re-root over our own unanswered reset numbers past every local epoch still held, the drained root's included
     /// (revision 18): a frame bob sealed on the older root at our epoch 2 still opens, and the re-root carries the reset's
     /// `CTL_SESSION_RESET`, so bob runs his reset arm.

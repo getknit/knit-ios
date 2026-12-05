@@ -122,6 +122,35 @@ import Testing
         #expect(lab[1].transport.written(.chat).contains { $0.envelope.id == id && $0.to == carol.nodeId }, "relayed on")
     }
 
+    /// A reset toward a peer alice still holds `CAP_PQ` for, but who is back on a build with post-quantum off, numbers past
+    /// her held epochs (the `pqxdh` contract, §9, revision 22, F1), and bob opens and adopts it: a classical init with
+    /// `se > 1` on a responder holding an older session. The stale bit is the session layer's read, set here directly, since
+    /// bob's off build publishes none.
+    @Test func aResetPastEpochOneToAPeerBackOnAClassicalBuildOpensAndTheConversationGoesOn() throws {
+        let off = MeshConfiguration(ratchet: true, postQuantum: false)
+        let lab = try acquainted(bob: off)
+        try send(lab, 0, 1, "hello")
+        try send(lab, 1, 0, "hi")
+        try send(lab, 0, 1, "again")
+        lab.expectConverged(0, 1, atLeast: 3, "a classical pair")
+        let held = try #require(lab[0].engine.ratchet.session(of: bob.nodeId))
+        lab[0].engine.ratchet.pqPeer = { $0 == bob.nodeId }
+        lab.advance(120_000)
+        let attempt = lab[0].engine.sendSessionReset(to: bob.nodeId, now: lab[0].clock.wallMilliseconds(), cause: .onDemand)
+        guard case .sent(let reset, reRooted: true) = attempt else {
+            Issue.record("the reset re-roots: \(attempt)")
+            return
+        }
+        #expect(reset.ratchet?.initial != nil && reset.ratchet?.initial?.pq == nil, "a classical init")
+        #expect((reset.ratchet?.se ?? 0) > held.sendEpoch, "numbered past alice's held epochs, never 1")
+        lab.carry()
+        let adopted = try #require(lab[1].engine.ratchet.session(of: alice.nodeId))
+        #expect(adopted.root == lab[0].engine.ratchet.session(of: bob.nodeId)?.root, "bob adopted the reset")
+        try send(lab, 1, 0, "after the reset")
+        try send(lab, 0, 1, "and back")
+        lab.expectConverged(0, 1, atLeast: 5, "after a reset past epoch 1")
+    }
+
     @Test func theGateTurningOnAtALaunchPublishesAndNewSessionsAreV4() throws {
         let bobKeys = KeptSecretStore(bob.keys.storedForm)
         let bobStores = MeshStores.inMemory()

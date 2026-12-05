@@ -379,6 +379,12 @@ extension RatchetEngine {
         /// With ``abandonedOwnInitAt``, whether the classical init abandoned was our own reset, so its ask goes again under
         /// the adopted root (revision 10).
         public var abandonedOwnReset = false
+        /// With ``abandonedOwnInitAt``, when this open left our own unconfirmed **classical** init for the peer's root (a race
+        /// lost by kind, or over our own pending classical reset): that init's root tag, under which the ✓✓ we sealed rode it,
+        /// so the caller re-sends them under the root held now (the `pqxdh` contract, §9, revision 22, F2; Android's
+        /// `OpenedUnder.abandonedOwnRootTag`). Chosen by root, never by a stamp, which a seal reads before it commits. `nil`
+        /// otherwise, a v4 init of ours included.
+        public var abandonedOwnRootTag: Int64?
 
         /// Whether the frame opened under the root the session holds once this open commits
         /// (`RatchetSessions.OpenedUnder`, `RatchetSessions.kt:290-292` at knit-next `cad69c77b`; the pz9g predicate):

@@ -23,6 +23,31 @@ extension RatchetEngineTests {
         #expect(try #require(alice.session).root == root)
     }
 
+    /// A classical reset init numbered past epoch 1 opens on a responder holding an older session, and is adopted (the
+    /// `pqxdh` contract, §9, revision 22): a reset toward a peer carrying `CAP_PQ` numbers past every epoch it holds, and a
+    /// stale `CAP_PQ` sends that to a peer back on a classical build. Nothing reads `se` against the session on an init:
+    /// the header's sanity bound allows it, the replacement derives from the header, and the new era's base is its `se`.
+    @Test func aClassicalResetInitPastEpochOneOpensOnAResponderHoldingAnOlderSession() throws {
+        let (alice, bob) = try RatchetSide.pair()
+        try alice.initiate(now: Self.now)
+        _ = try bob.open(alice.seal("one", now: Self.now), now: Self.now)
+        _ = try alice.open(bob.seal("ok", now: Self.now + 10), now: Self.now + 10)
+        let older = try #require(bob.session).root
+
+        let reset = try alice.reset(now: Self.now + 600_000, afterEpoch: 4)
+        #expect(reset.header.se == 5 && reset.header.initial != nil && reset.header.initial?.pq == nil)
+        let outcome = try bob.open(reset, now: Self.now + 600_000, resetRequested: true)
+
+        #expect(try text(outcome) == "reset")
+        let adopted = try #require(bob.session)
+        #expect(adopted.root != older && adopted.root == alice.session?.root, "the replacement is adopted")
+        #expect(adopted.prevRoot == older, "the older session drains")
+        #expect(adopted.peerBaseEpoch == 5, "the new era's base is the init's own epoch")
+        // And the conversation goes on under it.
+        _ = try alice.open(bob.seal("answer", now: Self.now + 600_010), now: Self.now + 600_010)
+        #expect(try text(bob.open(alice.seal("after", now: Self.now + 600_020), now: Self.now + 600_020)) == "after")
+    }
+
     @Test func anExplicitResetIsAdoptedEvenByTheUnanchoredRaceWinner() throws {
         let (alice, bob) = try RatchetSide.pair()
         try alice.initiate(now: Self.now)
