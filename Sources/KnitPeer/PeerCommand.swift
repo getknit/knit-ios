@@ -61,8 +61,8 @@ public enum PeerCommand: Equatable, Sendable {
         make alone. The forward-secrecy ratchet is on, as in the app, and keeps the peer's prekeys beside its
         identity; --no-ratchet runs the peer as a build from before it, and --ratchet, the default, is still taken.
         Post-quantum is off unless --pq, as in the app until its interop run; --no-pq stands in for an iPhone on
-        iOS 18 to 25. It needs the ratchet, and once the peer's identity has published post-quantum keys --no-pq
-        keeps it on.
+        iOS 18 to 25. It needs the ratchet, so --pq refuses --no-ratchet; once the peer's identity has published
+        post-quantum keys --no-pq keeps it on, and --no-ratchet is refused.
         The peer mints its own presence keys and hands them to its linked contacts under the ratchet, as the app does;
         --no-presence-keys mints and sends none.
         --blind airs a rotating tag in place of the node id, as a debug iPhone with its switch on does: the ios profile in
@@ -255,6 +255,10 @@ public struct RunOptions: Equatable, Sendable {
         let pqOff = flags.take(switch: "--no-pq")
         guard !(pqOn && pqOff) else {
             throw .invalid(flag: "--pq", value: "--no-pq")
+        }
+        // Post-quantum on implies the ratchet on (the `pqxdh` contract, §2): `CAP_PQ` rides only beside its bits.
+        guard !(pqOn && ratchetOff) else {
+            throw .invalid(flag: "--pq", value: "--no-ratchet")
         }
         postQuantum = pqOn
         presenceKeys = !flags.take(switch: "--no-presence-keys")

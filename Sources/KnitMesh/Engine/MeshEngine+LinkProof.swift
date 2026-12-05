@@ -44,8 +44,18 @@ extension MeshEngine {
     /// prekey `own` names, while the switch is on and the ring still keeps it; otherwise ``Capabilities/local`` without the
     /// ratchet's three bits. What the build draws rides either way (``MeshConfiguration/drawnCapabilities``).
     func publishedCapabilities(of own: OwnProfile) -> Capabilities {
-        publishedPrekey(of: own) == nil
-            ? Capabilities.local.subtracting(.ratchetSuite).union(configuration.drawnCapabilities) : configuration.capabilities
+        guard publishedPrekey(of: own) != nil else {
+            return Capabilities.local.subtracting(.ratchetSuite).union(configuration.drawnCapabilities)
+        }
+        // `CAP_PQ` beside the ratchet's bits alone, exactly while the profile carries `pqv` (the `pqxdh` contract, §5).
+        return publishedPqv(of: own) == nil ? configuration.capabilities : configuration.capabilities.union(.pq)
+    }
+
+    /// The `pqv` our signed profile carries for `own`, and with it `CAP_PQ`: the version of our newest `pqkeys` frame, while
+    /// post-quantum is on and the profile carries our prekey. An undecided mode (``PostQuantumMode/undecided``) carries
+    /// neither, and peers that hold the bit keep it, since it is sticky there (contract §8).
+    func publishedPqv(of own: OwnProfile) -> Int64? {
+        postQuantum.isOn && publishedPrekey(of: own) != nil ? own.pqv : nil
     }
 
     /// The prekey our signed profile carries for `own`: the one it names, with the switch on and the ring still keeping it.
@@ -70,14 +80,33 @@ extension MeshEngine {
     /// A linked peer whose row carries ``Capabilities/blindAdvert`` may be owed our presence keys now: the pass is marked
     /// owed, and runs after this unit, never inside it (`onProfileCapabilities`, `MeshManager.kt:5003-5011` at knit-next
     /// `cad69c77b`; ADR 2026-11.prsp).
-    func writeProfileRow(_ record: PeerRecord, was before: PeerRecord?) {
-        stores.peers.upsert(record)
+    ///
+    /// The row and, when `content` carries ``Capabilities/pq``, its sticky bit and `pqv` are written in one unit, whatever
+    /// post-quantum's mode, since recording them sends nothing (the `pqxdh` contract, §8); the transport hears only once it
+    /// commits. A `locked` row keeps its ratchet bits and prekey (``keepingLock(_:over:)``). Answers the row as written, or
+    /// `nil` when the unit failed, which wrote nothing.
+    func writeProfileRow(_ drawn: PeerRecord, was before: PeerRecord?, carrying content: ProfileContent, locked: Bool) -> PeerRecord? {
+        let record = locked ? Self.keepingLock(drawn, over: before) : drawn
+        let carriesPq = Capabilities(rawValue: content.capabilities ?? 0).contains(.pq)
+        // swiftlint:disable:next discouraged_optional_boolean - a unit's body answers nil to abandon; this one never does
+        let wrote = stores.transactor.atomically { () -> Bool? in
+            stores.peers.upsert(record)
+            if carriesPq {
+                stores.peers.notePostQuantumProfile(record.nodeId, pqv: content.pqv ?? 0)
+            }
+            return true
+        }
+        guard case .committed = wrote else {
+            log.log(.warning, "mesh left a profile unwritten: the store refused it")
+            return nil
+        }
         if Self.carriesLinkProof(record.capabilities), !Self.carriesLinkProof(before?.capabilities) {
             transport.peerProvesItself(record.nodeId)
         }
         if asksForPresenceKeys(record.capabilities), transport.isLinked(record.nodeId) {
             notePresenceKeyInputsChanged()
         }
+        return record
     }
 
     /// Whether a row's capabilities carry ``Capabilities/linkProof``; none recorded carries nothing.

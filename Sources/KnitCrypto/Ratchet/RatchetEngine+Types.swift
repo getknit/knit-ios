@@ -63,6 +63,10 @@ extension RatchetEngine {
         public var highestPeAcked: Int
         /// When we last sealed a reset to this peer, on our clock; the session layer's.
         public var lastResetSentAt: Int64
+        /// When we last sealed a reset that starts our own undecryptable floor (the `pqxdh` contract, §9); the session layer's.
+        public var lastUnreadableResetAt: Int64
+        /// The post-quantum half of the row (``PqSession``), carried as stored until phase 3 reads it.
+        public var pq: PqSession
 
         /// A session, every optional field defaulting as Kotlin's do.
         public init(
@@ -87,7 +91,9 @@ extension RatchetEngine {
             sendEpochStartedAt: Int64 = 0,
             sendEpochBaseEpoch: Int = 0,
             highestPeAcked: Int = 0,
-            lastResetSentAt: Int64 = 0
+            lastResetSentAt: Int64 = 0,
+            lastUnreadableResetAt: Int64 = 0,
+            pq: PqSession = PqSession()
         ) {
             self.peerId = peerId
             self.confirmed = confirmed
@@ -111,6 +117,8 @@ extension RatchetEngine {
             self.sendEpochBaseEpoch = sendEpochBaseEpoch
             self.highestPeAcked = highestPeAcked
             self.lastResetSentAt = lastResetSentAt
+            self.lastUnreadableResetAt = lastUnreadableResetAt
+            self.pq = pq
         }
     }
 

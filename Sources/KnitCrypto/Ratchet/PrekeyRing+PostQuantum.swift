@@ -52,6 +52,31 @@ extension PrekeyRing {
         public let kemFailure: Failure?
     }
 
+    /// Reserves the next `pqkeys` version and records it as published, beside every other entry of the item, before the
+    /// frame is signed into the database or goes out (the `pqxdh` contract, §4; ADR 2026-12.w2fp): `max(atLeast, published
+    /// + 1)` over what the store holds now, `atLeast` being the caller's `max(now, kept frame's version + 1)`. So no version
+    /// is published twice, even after a restart between the reservation and the air, which signs the next one. Refuses to
+    /// go on from a stored value it cannot read (``Failure/unreadablePqPublished``) or one with no successor.
+    public mutating func reservePqVersion(atLeast floor: Int64) throws(Failure) -> Int64 {
+        let stored = try read()
+        let entries = try Self.entries(stored, of: identity)
+        var version = floor
+        switch Self.storedPqPublished(stored, of: identity) {
+        case .never:
+            break
+        case .version(let published):
+            guard published < Int64.max else {
+                throw .unreadablePqPublished
+            }
+            version = max(floor, published + 1)
+        case .unreadable:
+            throw .unreadablePqPublished
+        }
+        try persist(CBOR(version), as: Self.pqPublishedKey, beside: entries)
+        pqPublished = .version(version)
+        return version
+    }
+
     /// A KEM mint ready to write: the new prekey, the ring after it, and the stored list to write.
     struct KemMint {
         let fresh: KemPrekey
@@ -80,24 +105,53 @@ extension PrekeyRing {
 
     /// This ring under `gate`, the engine's own (`MeshConfiguration.postQuantumGate`), whatever gate it loaded under, so
     /// one gate decides everything post-quantum on a node: a shut gate leaves the ring no KEM prekey to read and none to
-    /// mint, and the stored entries are written back as they were.
+    /// mint, and the stored entries are written back as they were. A ring loaded under a shut gate and opened here reads
+    /// its KEM prekeys from the store now, as a load under the open gate would have; a store that cannot answer leaves it
+    /// none in memory, and a mint reads the store again before it mints (``mintKemPrekeyIfDue(now:)``), so an opened gate
+    /// never mints over a key the store keeps.
     public func gated(by gate: PostQuantumGate) -> Self {
         var ring = self
+        let wasOpen = postQuantumGate.isAvailable()
         ring.postQuantumGate = gate
         if !gate.isAvailable() {
             ring.kemPrekeys = []
+        } else if !wasOpen {
+            let stored = try? store.read()
+            ring.kemPrekeys = (try? Self.storedKemPrekeys(stored, of: identity)).map(Self.kemRing(of:)) ?? []
         }
         return ring
     }
 
-    /// Mints and keeps a KEM prekey when none is kept, alone in its write, and answers it; `nil` when one is kept. Throws
-    /// while the gate is shut, when the store cannot answer or holds another identity, and when its `pqPrekeys` is not
-    /// one list, minting nothing in each case.
+    /// Mints and keeps a KEM prekey when the store keeps none this build reads, alone in its write, and answers it; `nil`
+    /// when one is kept. Throws while the gate is shut, when the store cannot answer or holds another identity, and when
+    /// its `pqPrekeys` is not one list, minting nothing in each case.
     public mutating func mintKemPrekeyIfNone(now: Int64) throws(Failure) -> KemPrekey? {
-        guard kemPrekeys.isEmpty else {
-            return nil
+        try mintKemPrekey(now: now) { _ in false }
+    }
+
+    /// Mints and keeps a KEM prekey when the store keeps none this build reads or the newest is a rotation old
+    /// (``rotationMilliseconds``), alone in its write, and answers it; `nil` when none is due. What the heal runs with
+    /// post-quantum on, so a KEM prekey that missed its X25519 prekey's rotation (a failed mint, or post-quantum turned on
+    /// since) catches up within one heal (the `pqxdh` contract, §3). Throws as ``mintKemPrekeyIfNone(now:)`` does.
+    public mutating func mintKemPrekeyIfDue(now: Int64) throws(Failure) -> KemPrekey? {
+        try mintKemPrekey(now: now) { newest in
+            let (age, overflow) = now.subtractingReportingOverflow(newest.createdAt)
+            return overflow || age >= Self.rotationMilliseconds
+        }
+    }
+
+    /// Mints over what the store keeps now, never what memory last held: the ring adopts the store's KEM prekeys first, and
+    /// mints only when it keeps none this build reads or `due` says the newest is due.
+    private mutating func mintKemPrekey(now: Int64, due: (KemPrekey) -> Bool) throws(Failure) -> KemPrekey? {
+        guard postQuantumGate.isAvailable() else {
+            throw .postQuantum(.unavailable)
         }
         let entries = try Self.entries(read(), of: identity)
+        let stored = Self.kemRing(of: try Self.storedKemEntries(entries, of: identity))
+        if let newest = stored.first, !due(newest) {
+            kemPrekeys = stored
+            return nil
+        }
         let minted = try kemMint(now: now, beside: entries)
         try persist(.array(minted.list), as: Self.kemPrekeysKey, beside: entries)
         kemPrekeys = minted.kept

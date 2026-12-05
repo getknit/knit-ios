@@ -133,6 +133,11 @@ import Testing
         #expect(status["groupCustodyRefused"] as? Int == 0, "Android's name for custody's group gate refusals")
         #expect(status["custodyOversizeRefused"] as? Int == 0, "Android's name for custody's byte cap refusals")
         #expect(status["profileOversizeRefused"] as? Int == 0, "Android's name for the profile cap's refusals, door and custody")
+        // Post-quantum's pins and refusals, one name each on both phones, and this port's door and churn refusals (the
+        // `pqxdh` contract, §10).
+        for key in ["pqKeysPinned", "pqPinRefused", "pqKeysDoorRefused", "pqKeysChurnRefused", "pqKeysChecked"] {
+            #expect(status[key] as? Int == 0, "\(key)")
+        }
         // The paced answers' four, under the keys Android's `metricsJson` reports (the `custody-carry-policy` contract, §8).
         for key in ["custodyRoundsCut", "custodyAnswersCutShort", "custodyNotKept", "custodyReoffersHeld"] {
             #expect(status[key] as? Int == 0, "\(key)")

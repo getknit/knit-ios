@@ -64,6 +64,16 @@ public final class ForgingOwnProfileStore: OwnProfileStore, Checkpointing {
         inner.keep(frame)
     }
 
+    /// The inner store's `pqkeys` frame, unchanged: the switch lies about a photo alone.
+    public func keptPqKeys() -> KeptPqKeys {
+        inner.keptPqKeys()
+    }
+
+    @discardableResult
+    public func keepPqKeys(_ frame: WireEnvelope, version: Int64) -> Bool {
+        inner.keepPqKeys(frame, version: version)
+    }
+
     // MARK: Checkpointing
 
     public func checkpoint() -> StoreCheckpoint {

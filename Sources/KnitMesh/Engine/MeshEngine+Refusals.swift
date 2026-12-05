@@ -16,18 +16,12 @@ extension MeshEngine {
     /// each is counted once. Each was still relayed.
     public var profileOversizeRefused: Int { profileDoorRefused + custody.profileOversizeRefusedCount }
 
-    /// Whether `frame` is a profile whose `signed` is longer than ``CustodyLimits/maxProfileSignedBytes``, refused before
-    /// anything decodes its payload (ADR 2026-10.r88m). The cap is read from custody's store, so the door and custody bound
-    /// the same frames and a rig that lowers one lowers both. Only `signed` counts, never `sig`, and exactly the cap is
-    /// kept. The largest profile an honest build authors is about an eighth of it, so nothing honest is refused. Counted,
-    /// and logged with the id's first characters and the length, never the payload; not a ``DropReason``, so it is never
-    /// read as a missing key.
-    func refusesOversizeProfile(_ frame: InboundFrame) -> Bool {
-        refusesOversizeProfile(type: frame.envelope.type, id: frame.envelope.id, signedCount: frame.wire.signed.count)
-    }
-
-    /// ``refusesOversizeProfile(_:)`` over a frame's type, id and `signed` length: what the spool's door reads before it
-    /// verifies a candidate (ADR 2026-11.adrq, P4a).
+    /// Whether a frame of `type` is a profile whose `signed`, `length` bytes, is longer than ``CustodyLimits/maxProfileSignedBytes``,
+    /// refused before anything decodes its payload (ADR 2026-10.r88m). The cap is read from custody's store, so the door and custody
+    /// bound the same frames and a rig that lowers one lowers both. Only `signed` counts, never `sig`, and exactly the cap is kept. The
+    /// largest profile an honest build authors is about an eighth of it, so nothing honest is refused. Counted, and logged with the
+    /// id's first characters and the length, never the payload; not a ``DropReason``, so it is never read as a missing key. Every door
+    /// asks it through ``refusesOversize(type:id:signedCount:)``, the spool's before it verifies a candidate (ADR 2026-11.adrq, P4a).
     func refusesOversizeProfile(type: FrameType, id: String, signedCount length: Int) -> Bool {
         guard type == .profile, length > stores.custody.limits.maxProfileSignedBytes else {
             return false

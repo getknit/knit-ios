@@ -102,3 +102,7 @@ never rings, five types in all, as Android's `DoorbellPolicy.UPKEEP` has them si
 **Amended 2026-10-07, for knit-next ADR 2026-10.nsr7 (ADR 2026-10.ds45):** `blobprog`, a file receiver's progress report
 to its sender, is upkeep too, as in Android's `DoorbellPolicy.UPKEEP`. So, from its cancel amendment the same day, is
 `blobcancel`, an asker's withdrawal. Guard: `LinkDoorbellTests.upkeepGoesOutWithoutRinging`.
+
+**Amended 2026-12-04, for the `pqxdh` contract (ADR 2026-12.w2fp; draft):** `pqkeys`, the 9 kB flood every upgraded
+phone publishes once a week, is upkeep too, eight types in all, as Android's `DoorbellPolicy.UPKEEP` has it on its
+`pqxdh` branch (contract §5, revision 1). A profile still rings. Guard: the same test.

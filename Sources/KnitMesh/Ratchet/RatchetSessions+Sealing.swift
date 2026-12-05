@@ -308,6 +308,9 @@ extension RatchetSessions {
         }
         var advanced = sealed.session
         advanced.lastResetSentAt = resetAt ?? advanced.lastResetSentAt
+        // Every reset this build seals is a real one, so it starts our own undecryptable floor too; phase 3's re-root will
+        // stamp `lastResetSentAt` alone (the `pqxdh` contract, §9).
+        advanced.lastUnreadableResetAt = resetAt ?? advanced.lastUnreadableResetAt
         store.commitSend(RatchetRecords.record(advanced), newLocalEpoch: (minted ?? sealed.newLocalEpoch).map { RatchetRecords.record($0) })
         return sealed
     }

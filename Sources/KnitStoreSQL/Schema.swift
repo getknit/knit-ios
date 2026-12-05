@@ -49,6 +49,7 @@ internal enum Schema {
         ("v30-message-received-via", v30MessageReceivedVia),
         ("v31-spool-miner", v31SpoolMiner),
         ("v32-contact-requests", v32ContactRequests),
+        ("v33-post-quantum", v33PostQuantum),
     ]
 
     /// Schema v1: custody, peers, messages, accepted conversations and our own profile.

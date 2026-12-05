@@ -182,6 +182,63 @@ struct PrekeyRingPostQuantumTests {
         #expect(try load(identity, MemorySecretStore(secret: other.storedForm, refuses: false)).pqPublished == .unreadable)
     }
 
+    /// A ring loaded under a shut gate and opened reads the store's KEM prekeys then, and a mint reads the store again
+    /// before it mints, so an opened gate never mints over a key the store keeps (the phase 1 crypto review's follow-up).
+    @Test func anOpenedGateReadsTheStoreAndNeverMintsNeedlessly() throws {
+        let identity = try keys(1)
+        let store = MemorySecretStore(secret: identity.storedForm, refuses: false)
+        var minted = try load(identity, store)
+        _ = try minted.rotate(now: start, postQuantum: true)
+        let shut = try load(identity, store, gate: .unavailable)
+        #expect(shut.kemPrekeys.isEmpty)
+        var opened = shut.gated(by: .system)
+        #expect(opened.kemPrekeys.map(\.id) == [1], "read from the store as the gate opened")
+        let writes = store.writes
+        #expect(try opened.mintKemPrekeyIfNone(now: start + 1) == nil)
+        #expect(try opened.mintKemPrekeyIfDue(now: start + 1) == nil)
+        #expect(store.writes == writes, "nothing minted")
+        // A ring whose memory holds none while the store gained one since adopts the store's rather than minting.
+        let other = MemorySecretStore(secret: identity.storedForm, refuses: false)
+        var behind = try load(identity, other)
+        var ahead = try load(identity, other)
+        let kept = try #require(try ahead.mintKemPrekeyIfNone(now: start))
+        let before = other.writes
+        #expect(behind.kemPrekeys.isEmpty)
+        #expect(try behind.mintKemPrekeyIfNone(now: start + 1) == nil)
+        #expect(other.writes == before)
+        #expect(behind.newestKemPrekey?.publicKey == kept.publicKey)
+        var shutRing = try load(identity, other, gate: .unavailable)
+        #expect(throws: PrekeyRing.Failure.postQuantum(.unavailable)) { try shutRing.mintKemPrekeyIfNone(now: start + 1) }
+    }
+
+    @Test func aKemPrekeyARotationOldIsMintedAgainAloneAtTheHeal() throws {
+        let identity = try keys(1)
+        let store = MemorySecretStore(secret: identity.storedForm, refuses: false)
+        var ring = try load(identity, store)
+        try ring.rotate(now: start)
+        let first = try #require(try ring.mintKemPrekeyIfDue(now: start))
+        #expect(first.id == 1)
+        #expect(try ring.mintKemPrekeyIfDue(now: start + week - 1) == nil)
+        let second = try #require(try ring.mintKemPrekeyIfDue(now: start + week))
+        #expect(second.id == 2 && ring.kemPrekeys.map(\.id) == [2, 1] && ring.newest?.id == 1, "the X25519 prekey as it was")
+    }
+
+    /// The version a publish reserves: past the caller's floor and past every version the item says went out, recorded
+    /// before anything is signed, and never from a value the item cannot read.
+    @Test func aReservedVersionPassesTheFloorAndEveryPublishedOne() throws {
+        let identity = try keys(1)
+        let store = MemorySecretStore(secret: identity.storedForm, refuses: false)
+        var ring = try load(identity, store)
+        #expect(try ring.reservePqVersion(atLeast: 100) == 100)
+        #expect(try ring.reservePqVersion(atLeast: 100) == 101, "never the same version twice")
+        #expect(try ring.reservePqVersion(atLeast: 500) == 500)
+        #expect(ring.pqPublished == .version(500))
+        #expect(try load(identity, store).pqPublished == .version(500), "recorded before it is used")
+        let damaged = CBOR.map(try entries(identity.storedForm) + [CBOR.Entry(key: .text("pqPublished"), value: .text("x"))])
+        var unreadable = try load(identity, MemorySecretStore(secret: damaged.encoded, refuses: false))
+        #expect(throws: PrekeyRing.Failure.unreadablePqPublished) { try unreadable.reservePqVersion(atLeast: 1) }
+    }
+
     @Test func knitPeersFileStoreKeepsTheNewEntries() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("pq-ring-\(UUID().uuidString)").path
         defer { try? FileManager.default.removeItem(atPath: directory) }

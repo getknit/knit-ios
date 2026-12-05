@@ -143,4 +143,16 @@ private final class FailingNthPeerRead: PeerStore {
     func deleteProfileFrames(longerThan maxSignedBytes: Int) -> Int { held.deleteProfileFrames(longerThan: maxSignedBytes) }
     func markSeen(_ stamps: [NodeId: Int64], gate: Int64) -> Set<NodeId>? { held.markSeen(stamps, gate: gate) }
     func lastSeenStamps() -> [NodeId: Int64] { held.lastSeenStamps() }
+    func postQuantum(of nodeId: NodeId) -> PostQuantumRead { held.postQuantum(of: nodeId) }
+    func holdsPostQuantumPin() -> Bool { held.holdsPostQuantumPin() }
+    func notePostQuantumProfile(_ nodeId: NodeId, pqv: Int64) { held.notePostQuantumProfile(nodeId, pqv: pqv) }
+    func pinPostQuantum(_ nodeId: NodeId, identityKey: [UInt8], kem: PeerKemPrekey, version: Int64, at: Int64) -> PqPinOutcome {
+        held.pinPostQuantum(nodeId, identityKey: identityKey, kem: kem, version: version, at: at)
+    }
+    func pqKeysFrame(of nodeId: NodeId) -> StoredPqKeysFrame? { held.pqKeysFrame(of: nodeId) }
+    func keepPqKeysFrame(_ frame: WireEnvelope, of nodeId: NodeId, version: Int64, storedAt: Int64) -> Bool {
+        held.keepPqKeysFrame(frame, of: nodeId, version: version, storedAt: storedAt)
+    }
+    func pqKeysFrameEntries() -> [PqKeysFrameEntry] { held.pqKeysFrameEntries() }
+    func deletePqKeysFrames(of nodeIds: [NodeId]) { held.deletePqKeysFrames(of: nodeIds) }
 }

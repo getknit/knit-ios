@@ -88,6 +88,28 @@ final class RefusingOwnProfileStore: OwnProfileStore, Checkpointing, @unchecked 
         return held.keep(frame)
     }
 
+    /// Whether our `pqkeys` frame's read fails, as ``failsKeptReads`` fails the profile frame's.
+    var failsPqKeysReads = false
+    /// Whether our `pqkeys` frame's write is refused.
+    var refusesPqKeysKeeps = false
+
+    func keptPqKeys() -> KeptPqKeys {
+        guard !failsPqKeysReads else {
+            transactor?.failCurrentUnit()
+            return .unreadable
+        }
+        return held.keptPqKeys()
+    }
+
+    @discardableResult
+    func keepPqKeys(_ frame: WireEnvelope, version: Int64) -> Bool {
+        guard !refusesPqKeysKeeps else {
+            transactor?.failCurrentUnit()
+            return false
+        }
+        return held.keepPqKeys(frame, version: version)
+    }
+
     func checkpoint() -> StoreCheckpoint { held.checkpoint() }
 }
 

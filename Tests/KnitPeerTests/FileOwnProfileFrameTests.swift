@@ -50,6 +50,31 @@ import Testing
         #expect(undone == .abandoned && store.keptFrame() == .kept(frame))
     }
 
+    /// Our `pqkeys` frame (the `pqxdh` contract, §4) outlives the run in `pqkeys-frame`, its version read back from its own
+    /// content, and a file that cannot be read is unreadable, noted by its path, and read again once it reads.
+    @Test func ourPqKeysFrameOutlivesTheStore() throws {
+        let state = PeerState(directory: temporaryStateDirectory())
+        defer { try? FileManager.default.removeItem(atPath: state.directory) }
+        #expect(state.profileStore().keptPqKeys() == .absent)
+        let content = PqKeysContent(
+            version: 42,
+            kem: PqPrekey(id: 1, pub: fixtureBytes(1568, seed: 1), sig: fixtureBytes(64, seed: 2)),
+            idk: PqIdentity(pub: fixtureBytes(2592, seed: 3), sig: fixtureBytes(4627, seed: 4)))
+        let envelope = RelayEnvelope(type: .pqkeys, id: frameIdOf("ours"), senderId: "sender", sentAt: 42, payload: content.encoded)
+        let ours = WireEnvelope(relay: true, sig: fixtureBytes(64, seed: 5), signed: envelope.encoded)
+        #expect(state.profileStore().keepPqKeys(ours, version: 42))
+        #expect(state.profileStore().keptPqKeys() == .kept(ours, version: 42), "a later run reads it back")
+        let attributes = try FileManager.default.attributesOfItem(atPath: state.directory + "/pqkeys-frame")
+        #expect((attributes[.posixPermissions] as? Int) == 0o600)
+        let path = state.directory + "/pqkeys-frame"
+        try FileManager.default.removeItem(atPath: path)
+        try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        let store = state.profileStore()
+        #expect(store.keptPqKeys() == .unreadable && store.lastError == "cannot read \(path)")
+        try FileManager.default.removeItem(atPath: path)
+        #expect(store.keptPqKeys() == .absent, "read again once it reads")
+    }
+
     @Test func aFrameUnreadableAtTheStartIsReadAgainOnceItReads() throws {
         let state = PeerState(directory: temporaryStateDirectory())
         defer { try? FileManager.default.removeItem(atPath: state.directory) }

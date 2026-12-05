@@ -52,7 +52,9 @@ import Testing
             sendEpochStartedAt: 14,
             sendEpochBaseEpoch: 15,
             highestPeAcked: 16,
-            lastResetSentAt: 17
+            lastResetSentAt: 17,
+            lastUnreadableResetAt: 21,
+            pq: RatchetEngine.PqSession(postQuantum: true, previousPostQuantum: true, kpkid: 22, kct: fixtureBytes(1568, seed: 23))
         )
         store.upsertSession(RatchetRecords.record(full))
         #expect(store.session(peer).map(RatchetRecords.session) == full)

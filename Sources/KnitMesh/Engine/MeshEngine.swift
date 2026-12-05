@@ -15,9 +15,8 @@ public final class MeshEngine {
     /// This node's ratchet prekeys, kept beside ``identity`` in its store, or `nil` for a node that keeps none, which then
     /// publishes none whatever the switch says (ADR 2026-10.5sk9).
     var prekeyRing: PrekeyRing?
-    /// Whether this build's post-quantum is on, decided once, at its first read, from the configuration and the ring
-    /// (``PostQuantumMode``). Phase 1 reads it nowhere; phase 2 reads the pins before anything reads it.
-    lazy var postQuantum = Self.postQuantumMode(configuration, ring: prekeyRing, log: log)
+    /// Post-quantum's mode, decided once in `init` (``postQuantum``), and what its receive and publish keep in memory.
+    var postQuantumState: PostQuantumEngineState
     /// This node's key-independent device tag, published in its profile.
     let deviceTag: String?
     /// The repositories.
@@ -106,7 +105,7 @@ public final class MeshEngine {
     /// Whole files dropped here: their bytes did not match their hash, a pushed photo was not the one its pusher's
     /// profile names, or nothing wanted them.
     public internal(set) var filesRejected = 0
-    /// Profiles refused before they were read, their `signed` over custody's profile cap (``refusesOversizeProfile(_:)``).
+    /// Profiles refused before they were read, their `signed` over custody's profile cap (``refusesOversizeProfile(type:id:signedCount:)``).
     var profileDoorRefused = 0
 
     struct Timers {
@@ -139,7 +138,10 @@ public final class MeshEngine {
         partials: any PartialBlobStore
     ) {
         self.identity = identity
-        prekeyRing = prekeys.flatMap { $0.identity.bundle == identity.bundle ? $0.gated(by: configuration.postQuantumGate) : nil }
+        let ring = prekeys.flatMap { $0.identity.bundle == identity.bundle ? $0.gated(by: configuration.postQuantumGate) : nil }
+        prekeyRing = ring
+        let decided = Self.decidePostQuantum(configuration, ring: ring, stores: stores, log: log)
+        postQuantumState = PostQuantumEngineState(mode: decided.mode)
         self.deviceTag = deviceTag
         self.stores = stores
         ratchet = RatchetSessions(identity: identity, store: stores.ratchet, transactor: stores.transactor, engine: ratchetEngine, log: log)
@@ -149,7 +151,7 @@ public final class MeshEngine {
         self.transport = transport
         self.clock = clock
         self.random = random
-        self.configuration = configuration
+        self.configuration = decided.configuration
         self.log = log
         custody = CustodySync(own: identity.nodeId, log: log)
         router = Router(configuration: configuration.router)
@@ -171,22 +173,6 @@ public final class MeshEngine {
 
     /// What the blob holder query has done so far (knit-next ADR 2026-10.6e5t).
     public var blobCounts: BlobCounts { blobExchange.counts }
-
-    /// What the engine holds in memory. The link manager's two tables are the driver's to fill (``Mesh``).
-    public var footprint: MeshFootprint {
-        MeshFootprint(
-            seen: router.seenCount,
-            pendingRelays: router.pendingRelayCount,
-            tombstones: custody.tombstoneCount,
-            earlyReceipts: custody.earlyReceiptCount,
-            parked: pendingInbound.count,
-            owedTicks: ackSync.count,
-            cachedProfiles: keyExchange.cachedProfileCount,
-            missingKeys: keyExchange.missingIds.count,
-            wantedBlobs: blobExchange.wanted.count,
-            servedBlobs: blobExchange.servedCount
-        )
-    }
 
     /// Whether ``start()`` has run.
     public var isStarted: Bool { timers != nil }

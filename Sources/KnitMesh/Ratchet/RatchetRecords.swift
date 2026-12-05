@@ -33,7 +33,10 @@ public enum RatchetRecords {
             sendEpochStartedAt: record.sendEpochStartedAt,
             sendEpochBaseEpoch: record.sendEpochBaseEpoch,
             highestPeAcked: record.highestPeAcked,
-            lastResetSentAt: record.lastResetSentAt
+            lastResetSentAt: record.lastResetSentAt,
+            lastUnreadableResetAt: record.lastUnreadableResetAt,
+            pq: RatchetEngine.PqSession(
+                postQuantum: record.postQuantum, previousPostQuantum: record.previousPostQuantum, kpkid: record.kpkid, kct: record.kct)
         )
     }
 
@@ -61,7 +64,12 @@ public enum RatchetRecords {
             sendEpochStartedAt: session.sendEpochStartedAt,
             sendEpochBaseEpoch: session.sendEpochBaseEpoch,
             highestPeAcked: session.highestPeAcked,
-            lastResetSentAt: session.lastResetSentAt
+            lastResetSentAt: session.lastResetSentAt,
+            lastUnreadableResetAt: session.lastUnreadableResetAt,
+            postQuantum: session.pq.postQuantum,
+            previousPostQuantum: session.pq.previousPostQuantum,
+            kpkid: session.pq.kpkid,
+            kct: session.pq.kct
         )
     }
 

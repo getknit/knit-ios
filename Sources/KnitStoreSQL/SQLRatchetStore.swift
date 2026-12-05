@@ -5,10 +5,11 @@ public import KnitWire
 
 /// The ``RatchetStore`` on SQLite: `ratchet_sessions`, `ratchet_local_epochs`, `ratchet_recv_epochs` and
 /// `ratchet_skipped_keys` (schema v17, ADR 2026-10.5sk9; the session's `prevRootOwnInitAt` since
-/// `v26-prev-root-own-init`), with `RatchetDao`'s row rules (knit-next `data/ratchet/RatchetDao.kt:18-118`): the session, a
-/// receive chain and a local epoch are `INSERT OR REPLACE`, a skipped key `INSERT OR IGNORE`, and a spent key is deleted by
-/// its full key, root tag included. Every peer id is its UTF-8 bytes in a `BLOB` (``StoredText``), and every root tag the
-/// signed integer Android keeps.
+/// `v26-prev-root-own-init`, and its five post-quantum columns since `v33-post-quantum`, which every write names, since an
+/// `INSERT OR REPLACE` resets a column it leaves out), with `RatchetDao`'s row rules (knit-next
+/// `data/ratchet/RatchetDao.kt:18-118`): the session, a receive chain and a local epoch are `INSERT OR REPLACE`, a skipped
+/// key `INSERT OR IGNORE`, and a spent key is deleted by its full key, root tag included. Every peer id is its UTF-8 bytes
+/// in a `BLOB` (``StoredText``), and every root tag the signed integer Android keeps.
 ///
 /// Each write is one transaction of its own outside a store unit, and one savepoint inside it, so an open's rows land
 /// together or not at all either way. The sweep applies ``RatchetRetention`` in Swift over what it reads, as
@@ -20,7 +21,8 @@ public final class SQLRatchetStore: RatchetStore {
     private static let sessionColumns = """
         peerId, confirmed, weAreInitiator, root, prevRoot, prevRootWeAreInitiator, prevRootExpiresAt, establishedAt, \
         initEphPub, initPkid, peerInitEphPub, peerBasePub, peerBaseEpoch, sendEpoch, sendEpochPub, sendChainKey, sendCount, \
-        sendEpochStartedAt, sendEpochBaseEpoch, highestPeAcked, lastResetSentAt, prevRootOwnInitAt
+        sendEpochStartedAt, sendEpochBaseEpoch, highestPeAcked, lastResetSentAt, prevRootOwnInitAt, lastUnreadableResetAt, \
+        postQuantum, previousPostQuantum, kpkid, kct
         """
     private static let chainColumns = "epoch, rootTag, chainKey, next, lastUsedAt"
     private static let skippedKeyColumns = "epoch, rootTag, idx, msgKey, createdAt"
@@ -277,7 +279,7 @@ extension SQLRatchetStore {
         try db.execute(
             sql: """
                 INSERT OR REPLACE INTO ratchet_sessions (\(sessionColumns))
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
             arguments: [
                 StoredText.bytes(session.peerId.string), session.confirmed, session.weAreInitiator, Data(session.root),
@@ -285,7 +287,8 @@ extension SQLRatchetStore {
                 session.initEphPub.map { Data($0) }, session.initPkid, session.peerInitEphPub.map { Data($0) },
                 session.peerBasePub.map { Data($0) }, session.peerBaseEpoch, session.sendEpoch, session.sendEpochPub.map { Data($0) },
                 session.sendChainKey.map { Data($0) }, session.sendCount, session.sendEpochStartedAt, session.sendEpochBaseEpoch,
-                session.highestPeAcked, session.lastResetSentAt, session.prevRootOwnInitAt,
+                session.highestPeAcked, session.lastResetSentAt, session.prevRootOwnInitAt, session.lastUnreadableResetAt,
+                session.postQuantum, session.previousPostQuantum, session.kpkid, session.kct.map { Data($0) },
             ]
         )
     }
@@ -313,7 +316,12 @@ extension SQLRatchetStore {
             sendEpochStartedAt: try row.decode(Int64.self, forColumn: "sendEpochStartedAt"),
             sendEpochBaseEpoch: try row.decode(Int.self, forColumn: "sendEpochBaseEpoch"),
             highestPeAcked: try row.decode(Int.self, forColumn: "highestPeAcked"),
-            lastResetSentAt: try row.decode(Int64.self, forColumn: "lastResetSentAt")
+            lastResetSentAt: try row.decode(Int64.self, forColumn: "lastResetSentAt"),
+            lastUnreadableResetAt: try row.decode(Int64.self, forColumn: "lastUnreadableResetAt"),
+            postQuantum: try row.decode(Bool.self, forColumn: "postQuantum"),
+            previousPostQuantum: try row.decode(Bool.self, forColumn: "previousPostQuantum"),
+            kpkid: try row.decode(Int?.self, forColumn: "kpkid"),
+            kct: try row.optionalBytes("kct")
         )
     }
 

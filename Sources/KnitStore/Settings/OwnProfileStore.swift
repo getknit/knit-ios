@@ -29,6 +29,10 @@ public struct OwnProfile: Sendable, Equatable {
     /// profile with a new bit is strictly newer than every one without it, and a peer's row, whose capabilities follow its
     /// presentation's version, cannot be taken back by an older frame.
     public var capabilities: Capabilities?
+    /// The `pqv` the publish under ``publishedAt`` carries beside `CAP_PQ`: the version of the newest `pqkeys` frame we
+    /// published, or `nil` for none (the `pqxdh` contract, §5). It is part of what is published, as ``prekeyId`` is, and a
+    /// publish that could not settle a `pqkeys` frame leaves it as it was, never `nil` (ADR 2026-12.w2fp).
+    public var pqv: Int64?
 
     /// A profile; the defaults are a fresh identity's, nothing set and nothing published.
     public init(
@@ -39,7 +43,8 @@ public struct OwnProfile: Sendable, Equatable {
         publishedAt: Int64 = 0,
         avatarHash: BlobHash? = nil,
         prekeyId: Int? = nil,
-        capabilities: Capabilities? = nil
+        capabilities: Capabilities? = nil,
+        pqv: Int64? = nil
     ) {
         self.name = name
         self.status = status
@@ -49,6 +54,7 @@ public struct OwnProfile: Sendable, Equatable {
         self.avatarHash = avatarHash
         self.prekeyId = prekeyId
         self.capabilities = capabilities
+        self.pqv = pqv
     }
 }
 
@@ -75,6 +81,25 @@ public protocol OwnProfileStore: AnyObject, Sendable {
     /// write landed.
     @discardableResult
     func keep(_ frame: WireEnvelope?) -> Bool
+
+    /// Our own `pqkeys` frame as ``keepPqKeys(_:version:)`` kept it, none, or a store that cannot be read now, which is never
+    /// a reason to sign a new one (the `pqxdh` contract, §4; ADR 2026-12.w2fp). Never evicted, as our profile frame is not.
+    func keptPqKeys() -> KeptPqKeys
+
+    /// Keeps `frame`, our `pqkeys` frame at `version`, byte for byte, in place of the one kept before, and answers whether
+    /// the write landed. Kept before the frame goes out, so every retry sends these bytes and never signs the id again.
+    @discardableResult
+    func keepPqKeys(_ frame: WireEnvelope, version: Int64) -> Bool
+}
+
+/// What ``OwnProfileStore/keptPqKeys()`` read.
+public enum KeptPqKeys: Sendable, Equatable {
+    /// The frame kept, flooded, and the version its content carries.
+    case kept(WireEnvelope, version: Int64)
+    /// None is kept: a node that has published none, or a database from before v33, or a reinstall's.
+    case absent
+    /// The store could not be read now.
+    case unreadable
 }
 
 /// What ``OwnProfileStore/keptFrame()`` read (ADR 2026-11.xfcq).
@@ -95,6 +120,7 @@ public enum KeptProfileFrame: Sendable, Equatable {
 public final class MemoryOwnProfileStore: OwnProfileStore {
     private let profile: Lock<OwnProfile>
     private let frame = Lock<WireEnvelope?>(nil)
+    private let pqKeys = Lock<(frame: WireEnvelope, version: Int64)?>(nil)
 
     /// A store holding `profile`, and no kept frame.
     public init(_ profile: OwnProfile = OwnProfile()) {
@@ -124,16 +150,29 @@ public final class MemoryOwnProfileStore: OwnProfileStore {
         self.frame.withLock { $0 = frame.map { WireEnvelope(sig: $0.sig, signed: $0.signed) } }
         return true
     }
+
+    /// The frame held: memory never fails to read.
+    public func keptPqKeys() -> KeptPqKeys {
+        pqKeys.withLock { $0 }.map { KeptPqKeys.kept($0.frame, version: $0.version) } ?? .absent
+    }
+
+    @discardableResult
+    public func keepPqKeys(_ frame: WireEnvelope, version: Int64) -> Bool {
+        pqKeys.withLock { $0 = (WireEnvelope(sig: frame.sig, signed: frame.signed), version) }
+        return true
+    }
 }
 
 extension MemoryOwnProfileStore: Checkpointing {
-    /// The profile held, and the kept frame.
+    /// The profile held, the kept frame and our kept `pqkeys` frame.
     public func checkpoint() -> StoreCheckpoint {
         let held = load()
         let kept = frame.withLock { $0 }
+        let keptPq = pqKeys.withLock { $0 }
         return StoreCheckpoint { [self] in
             save(held)
             frame.withLock { $0 = kept }
+            pqKeys.withLock { $0 = keptPq }
         }
     }
 }

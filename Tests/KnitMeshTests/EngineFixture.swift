@@ -158,7 +158,8 @@ struct TestPeer: Equatable {
         avatarHash: String? = nil,
         deviceTag: String? = nil,
         capabilities: Int64 = 0xFFF,
-        prekey: PrekeyInfo? = nil
+        prekey: PrekeyInfo? = nil,
+        pqv: Int64? = nil
     ) throws -> TestFrame {
         let content = ProfileContent(
             name: name,
@@ -169,7 +170,8 @@ struct TestPeer: Equatable {
             protoVersion: WireProtocol.version,
             capabilities: capabilities,
             prekey: prekey,
-            version: version
+            version: version,
+            pqv: pqv
         )
         let envelope = RelayEnvelope(
             type: .profile,

@@ -89,6 +89,8 @@ extension MeshEngine {
         flushAllHeldTicks()
         retryOwedTicks()
         syncPrekey(atStart: false)
+        // The `pqkeys` frames our peers' profiles say we lack (the `pqxdh` contract, §5; phase 2b's wants).
+        wantPqKeysAtHeal()
         republishIfStale()
         broadcastSealedProfile()
         // Our intros: settled, withdrawn, or sent again past their 20 h floor (`retry`, `IntroSync.kt:246-265`; ADR

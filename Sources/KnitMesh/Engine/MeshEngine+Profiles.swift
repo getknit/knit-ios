@@ -100,30 +100,27 @@ extension MeshEngine {
             return
         }
         var wanted: Int?
-        if configuration.ratchet, var ring = prekeyRing {
-            let now = clock.wallMilliseconds()
-            let reinstall = atStart && ring.newest != nil && own.publishedAt == 0
-            do {
-                let minted: SignedPrekey? = try reinstall ? ring.rotate(now: now) : ring.rotateIfDue(now: now)
-                if let minted {
-                    prekeyRing = ring
-                    log.log(.info, "mesh minted prekey \(minted.id)")
-                }
-            } catch {
-                log.log(.warning, "mesh kept no new prekey: \(error)")
-            }
+        if configuration.ratchet, let ring = prekeyRing {
+            rotatePrekeys(reinstall: atStart && ring.newest != nil && own.publishedAt == 0)
             wanted = prekeyRing?.newest?.id
         }
-        guard own.prekeyId != wanted else {
+        // After the KEM prekey's rotation, which a new frame publishes, and nil leaves our `pqv` as it is. One edit carries
+        // both, so a rotation moves our profile once (ADR 2026-12.w2fp).
+        let pqv = ensurePqKeysPublished(own: own) ?? own.pqv
+        guard own.prekeyId != wanted || own.pqv != pqv else {
             return
+        }
+        let carry = { (profile: inout OwnProfile) in
+            profile.prekeyId = wanted
+            profile.pqv = pqv
         }
         guard own.version != 0 else {
             var carrying = own
-            carrying.prekeyId = wanted
+            carry(&carrying)
             republish(carrying, now: clock.wallMilliseconds())
             return
         }
-        publishEdit(of: own) { $0.prekeyId = wanted }
+        publishEdit(of: own, carry)
     }
 
     /// Our profile, as an envelope (`MeshManager.currentProfileEnvelope`). The id and `sentAt` are the publish
@@ -147,7 +144,8 @@ extension MeshEngine {
             capabilities: publishedCapabilities(of: own).rawValue,
             prekey: prekey?.info,
             version: own.version,
-            openToChat: own.openToChat
+            openToChat: own.openToChat,
+            pqv: publishedPqv(of: own)
         )
         return RelayEnvelope(
             type: .profile,
@@ -185,22 +183,6 @@ extension MeshEngine {
             return (nil, existing?.avatarHash)
         }
         return (hash, isAdoptablePhoto(hash) ? hash : existing?.avatarHash)
-    }
-
-    /// A photo `sender`'s newer profile advertises and does not show yet, cleartext or sealed, never a blocked sender's
-    /// (knit-ios #37). Held over the photo's ceiling, it is refused and let go (ADR 2026-10.r88m), so the want asks nobody.
-    /// Otherwise it is wanted, of a linked sender, who pushes its own, only when `askingLinked`: our own want, reading no row,
-    /// keeping a re-arm's deadline (knit-next ADR 2026-10.2drc), of a photo alone, so kept to its ceiling. Outside a unit only.
-    func followAdvertisedPhoto(_ advertised: BlobHash, of sender: NodeId, askingLinked: Bool) {
-        guard !isBlocked(sender) else {
-            return
-        }
-        if isOverPhotoCeiling(advertised) {
-            declinePhoto(advertised)
-        }
-        if askingLinked || !transport.isLinked(sender) {
-            wantBlob(advertised, author: sender, via: nil, asker: nil, reach: .own(until: nil, rederived: false), kind: .photo)
-        }
     }
 
     /// Marks a pinned peer verified, or not, once the user has compared safety numbers (`PeerRepository.setVerified`).
@@ -251,7 +233,10 @@ extension MeshEngine {
         else {
             return
         }
-        let existing = stores.peers.peer(sender)
+        // The row and its lock in one unit: a read that fails writes nothing, so no fresh row goes over a lock unseen.
+        guard let (existing, locked) = readProfileRow(of: sender) else {
+            return
+        }
         let version = clampFuture(content.version ?? envelope.sentAt)
         let stalePresentation = existing.map { version < $0.updatedAt } ?? false
         let stalePrekey = existing.map { version < $0.prekeyProfileAt } ?? false
@@ -268,26 +253,20 @@ extension MeshEngine {
         let blocked = continued || isBlocked(sender)
         // A first profile starts from an empty row, both watermarks at 0, as `PeerEntity(senderId)` does (`:3301`).
         let base = existing ?? PeerRecord(nodeId: sender, name: "", status: "", publicKey: key, updatedAt: 0)
-        var record = profileRecord(content, onto: base, version: version, stale: (stalePresentation, stalePrekey), blocked: blocked)
+        var drawn = profileRecord(content, onto: base, version: version, stale: (stalePresentation, stalePrekey), blocked: blocked)
         // When the peer was last heard moves up to the profile's own stamp capped at our wall clock, blocked or not, so a new
         // pin is never born quiet (`storeProfileRow`'s `lastSeenAt = maxOf(base.lastSeenAt, seenAt)`, `InboundPipeline.kt:5725`;
         // knit-next ADR 2026-10.k8ge). A profile stale on both watermarks returned above, and was noted by ``noteHeard``.
-        record.lastSeenAt = max(base.lastSeenAt, HeardFrom.heardAt(envelope, now: clock.wallMilliseconds()))
-        writeProfileRow(record, was: existing)
+        drawn.lastSeenAt = max(base.lastSeenAt, HeardFrom.heardAt(envelope, now: clock.wallMilliseconds()))
+        guard let record = writeProfileRow(drawn, was: existing, carrying: content, locked: locked) else {
+            return
+        }
         if continued || record != existing {
             events.append(.peerUpdated(sender))
         }
         hideBlockedPhotos(of: continued ? [sender] : []) // A block just followed new keys: hide the face, as a block does.
-        // The photo moves with the presentation alone (`applyPresentationFollowUps`, `:1259-1272`). A linked peer pushes
-        // its own photo right behind its profile, so only someone else's is asked for now; a push that never came is asked
-        // for at the next re-offer.
         if !stalePresentation, !blocked {
-            if let advertised = record.advertisedAvatarHash, record.avatarHash != advertised {
-                followAdvertisedPhoto(advertised, of: sender, askingLinked: false)
-            }
-            if let replaced = existing?.avatarHash, replaced != record.avatarHash {
-                releaseBlob(replaced)
-            }
+            followPhoto(of: record, replacing: existing?.avatarHash)
         }
         // With the switch on, the group seeds its outbox row shows unacknowledged go again, its prekey perhaps new
         // (`InboundPipeline.kt:3218-3221`, phase P6b). Before the waiting messages: a group message among them that mints
@@ -311,6 +290,7 @@ extension MeshEngine {
         // Kotlin calls `onProfilePinned` ahead of its release (`InboundPipeline.kt:3229-3236`), so one of them carrying the
         // same init meets the floor.
         answerOwedInit(of: sender, pinned: record)
+        wantPqKeys(of: sender) // Its `pqv` may name a `pqkeys` frame newer than ours (contract §5).
         // Last, so the replayed frames verify against the key just pinned. Replay skips the router: each was
         // admitted, and its relay scheduled, when it first arrived.
         for parked in pendingInbound.release(sender) {
@@ -326,6 +306,8 @@ extension MeshEngine {
     /// stopped serving it. The device tag and protocol version follow any profile that reaches here (`:3310-3318`), and the
     /// capabilities the presentation's watermark, blocked or not (knit-ios #25): a node edits when they change
     /// (``republishIfCapabilitiesChanged()``), so an older profile is from before and must not take a bit back.
+    ///
+    /// A locked sender's row keeps its ratchet bits and prekey as it is written (``writeProfileRow(_:was:carrying:locked:)``).
     private func profileRecord(
         _ content: ProfileContent,
         onto base: PeerRecord,

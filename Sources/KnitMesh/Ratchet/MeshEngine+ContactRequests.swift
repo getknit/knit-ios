@@ -170,7 +170,7 @@ extension MeshEngine {
     /// never drift (the `quiet-ticks` contract §1, revision 1): `peer`'s DM is accepted, verified or written in, or `peer` is
     /// on the roster of a group we have not left whose thread is accepted, `blocked` senders left out. `blocked` is read as
     /// ``mayAnswer(_:)`` reads it, `stores.blocks.blockedNodeIds()`. Only inside a unit (``Acquaintances``).
-    private func isAccepted(_ peer: NodeId, _ known: Acquaintances, blocked: Set<NodeId>) -> Bool {
+    func isAccepted(_ peer: NodeId, _ known: Acquaintances, blocked: Set<NodeId>) -> Bool {
         known.knows(peer) || isAcceptedGroupMember(peer, known, blocked: blocked)
     }
 

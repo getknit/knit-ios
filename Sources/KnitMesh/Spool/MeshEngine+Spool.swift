@@ -79,7 +79,7 @@ extension MeshEngine {
 
     private func spoolSettlement(_ candidate: ScopeCandidate) -> ScopeHeal.Settlement {
         let id = candidate.frameId
-        guard !refusesOversizeProfile(type: candidate.claimedType, id: id, signedCount: candidate.signedByteCount) else {
+        guard !refusesOversize(type: candidate.claimedType, id: id, signedCount: candidate.signedByteCount) else {
             spoolInbound.noteOversizeProfile()
             return .delivered(keptLive: false)
         }

@@ -34,6 +34,40 @@ public struct PeerState: Sendable {
         try PrekeyRing.load(for: keys, from: identity, postQuantumGate: postQuantumGate)
     }
 
+    /// Why a start was refused before its node was made.
+    public enum StartRefusal: Error, Equatable, CustomStringConvertible {
+        /// `--no-ratchet` on an identity that published post-quantum keys, which peers hold pinned and locked (the `pqxdh`
+        /// contract, §2), or whose item cannot say whether it did.
+        case ratchetOffAfterPublishing
+        /// The identity's item could not be read.
+        case store(SecretStoreError)
+
+        /// What knit-peer prints as it refuses to start.
+        public var description: String {
+            switch self {
+            case .ratchetOffAfterPublishing:
+                "--no-ratchet is refused: this identity published post-quantum keys, and peers hold them pinned"
+            case .store(let error):
+                "cannot load the prekeys: \(error)"
+            }
+        }
+    }
+
+    /// The prekeys the node runs with: the ring `keys` keeps under `gate`, with the ratchet on, or none. `--no-ratchet` is refused once
+    /// the identity published post-quantum keys: knit-peer pins nothing that outlives a run, so what it published decides.
+    public func ratchetPrekeys(for keys: IdentityKeys, ratchet: Bool, gate: PostQuantumGate) throws(StartRefusal) -> PrekeyRing? {
+        let ring: PrekeyRing
+        do {
+            ring = try loadPrekeys(for: keys, postQuantumGate: gate)
+        } catch {
+            throw .store(error)
+        }
+        guard ratchet || ring.pqPublished == .never else {
+            throw .ratchetOffAfterPublishing
+        }
+        return ratchet ? ring : nil
+    }
+
     /// Keeps `keys` as this peer's identity, and forgets the old identity's profile clocks with it. The name and the
     /// photo stay, the photo still kept in `avatar.jpg`.
     public func replaceIdentity(with keys: IdentityKeys) throws(SecretStoreError) {
@@ -45,7 +79,8 @@ public struct PeerState: Sendable {
 
     /// The own profile, kept in `profile.json`, and the frame it was last published as in `profile-frame`.
     public func profileStore() -> FileOwnProfileStore {
-        FileOwnProfileStore(path: directory + "/profile.json", framePath: directory + "/profile-frame")
+        FileOwnProfileStore(
+            path: directory + "/profile.json", framePath: directory + "/profile-frame", pqKeysPath: directory + "/pqkeys-frame")
     }
 
     /// Our own photo, kept in `avatar.jpg` beside the profile that names it, since the peer's blobs live in memory and
@@ -74,6 +109,8 @@ public final class FileOwnProfileStore: OwnProfileStore {
         /// The capabilities the publish carries; absent in a file from before they were recorded, which a start reads as a
         /// change and publishes again as an edit.
         var capabilities: Int64?
+        /// The `pqv` the publish carries; absent in a file from before post-quantum, or when it carries none.
+        var pqv: Int64?
     }
 
     private static let fileMode = 0o600
@@ -84,14 +121,18 @@ public final class FileOwnProfileStore: OwnProfileStore {
     public let framePath: String?
     private let cached: Lock<OwnProfile>
     private let frame: Lock<KeptProfileFrame>
+    /// Our `pqkeys` frame's file, or `nil` for a store that holds it in memory alone (the `pqxdh` contract, §4).
+    public let pqKeysPath: String?
+    private let pqKeys = Lock<KeptPqKeys>(.absent)
     /// Why the last save failed, if it did; the peer logs it.
     public var lastError: String? { failure.withLock { $0 } }
     private let failure = Lock<String?>(nil)
 
-    /// The store at `path`, with its kept frame at `framePath`, both read once now.
-    public init(path: String, framePath: String? = nil) {
+    /// The store at `path`, with its kept frame at `framePath` and our `pqkeys` frame at `pqKeysPath`, each read once now.
+    public init(path: String, framePath: String? = nil, pqKeysPath: String? = nil) {
         self.path = path
         self.framePath = framePath
+        self.pqKeysPath = pqKeysPath
         frame = Lock(.absent)
         let stored = FileManager.default.contents(atPath: path).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) }
         let profile = stored.map { saved in
@@ -103,13 +144,18 @@ public final class FileOwnProfileStore: OwnProfileStore {
                 publishedAt: saved.publishedAt,
                 avatarHash: saved.avatarHash.flatMap(BlobHash.init),
                 prekeyId: saved.prekeyId,
-                capabilities: saved.capabilities.map(Capabilities.init(rawValue:))
+                capabilities: saved.capabilities.map(Capabilities.init(rawValue:)),
+                pqv: saved.pqv
             )
         }
         cached = Lock(profile ?? OwnProfile())
         if let framePath {
             let read = readFrame(at: framePath)
             frame.withLock { $0 = read }
+        }
+        if let pqKeysPath {
+            let read = readPqKeys(at: pqKeysPath)
+            pqKeys.withLock { $0 = read }
         }
     }
 
@@ -133,7 +179,8 @@ public final class FileOwnProfileStore: OwnProfileStore {
             publishedAt: profile.publishedAt,
             avatarHash: profile.avatarHash?.string,
             prekeyId: profile.prekeyId,
-            capabilities: profile.capabilities?.rawValue
+            capabilities: profile.capabilities?.rawValue,
+            pqv: profile.pqv
         )
         do {
             let encoder = JSONEncoder()
@@ -185,6 +232,55 @@ public final class FileOwnProfileStore: OwnProfileStore {
         return true
     }
 
+    /// Our `pqkeys` frame as last read or kept. A file that could not be read is read again at each call until it reads.
+    public func keptPqKeys() -> KeptPqKeys {
+        guard let pqKeysPath, pqKeys.withLock({ $0 }) == .unreadable else {
+            return pqKeys.withLock { $0 }
+        }
+        let reread = readPqKeys(at: pqKeysPath)
+        pqKeys.withLock { $0 = reread }
+        return reread
+    }
+
+    /// Writes our `pqkeys` frame's file atomically, mode 0600, as the wire's own envelope, and only then holds it in memory.
+    /// Its version is read back from the frame's own content.
+    @discardableResult
+    public func keepPqKeys(_ frame: WireEnvelope, version: Int64) -> Bool {
+        let wire = WireEnvelope(sig: frame.sig, signed: frame.signed)
+        if let pqKeysPath {
+            do {
+                let url = URL(fileURLWithPath: pqKeysPath)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(wire.encoded).write(to: url, options: .atomic)
+                try FileManager.default.setAttributes([.posixPermissions: Self.fileMode], ofItemAtPath: pqKeysPath)
+            } catch {
+                failure.withLock { $0 = "cannot write \(pqKeysPath): \(error)" }
+                return false
+            }
+        }
+        pqKeys.withLock { $0 = .kept(wire, version: version) }
+        return true
+    }
+
+    /// Our `pqkeys` frame in the file at `path`: none when there is no file or it does not decode as one `pqkeys` frame, and
+    /// unreadable when the file is there and cannot be read, noted in ``lastError`` by its path alone, as ``readFrame(at:)``
+    /// notes it.
+    private func readPqKeys(at path: String) -> KeptPqKeys {
+        guard FileManager.default.fileExists(atPath: path) else {
+            return .absent
+        }
+        guard let bytes = FileManager.default.contents(atPath: path) else {
+            failure.withLock { $0 = "cannot read \(path)" }
+            return .unreadable
+        }
+        guard let wire = try? WireEnvelope(decoding: [UInt8](bytes)), let envelope = try? RelayEnvelope(decoding: wire.signed),
+            envelope.type == .pqkeys, let content = try? PqKeysContent(decoding: envelope.payload)
+        else {
+            return .absent
+        }
+        return .kept(WireEnvelope(sig: wire.sig, signed: wire.signed), version: content.version)
+    }
+
     /// The frame in the file at `path`: none when there is no file or it does not decode as one envelope. A file that
     /// cannot be read is noted in ``lastError`` by its path alone, never its bytes.
     private func readFrame(at path: String) -> KeptProfileFrame {
@@ -206,7 +302,11 @@ extension FileOwnProfileStore: Checkpointing {
     public func checkpoint() -> StoreCheckpoint {
         let held = load()
         let kept = keptFrame()
+        let keptPq = keptPqKeys()
         return StoreCheckpoint { [self] in
+            if keptPqKeys() != keptPq, case .kept(let wire, let version) = keptPq {
+                keepPqKeys(wire, version: version)
+            }
             if load() != held {
                 save(held)
             }

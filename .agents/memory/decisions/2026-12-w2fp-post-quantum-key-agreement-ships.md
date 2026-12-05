@@ -193,6 +193,41 @@ first, so this design leaves room for them.
   - `KeyAnswerBudget` tests for the `pqkeys` bucket.
   - The paired change's interop run against knit-next, and a device trial on an iPhone running iOS 26 or later.
 
+**Amended 2026-12-04, phase 2a (draft, the `pqxdh` contract at revision 5):** what the publish, the receive, the pins
+and the lock settled on this port.
+
+- **Schema `v33-post-quantum`** adds the peers' post-quantum columns, `pqkeys_frames`, `own_pqkeys_frame` (with three
+  nullable columns for the spool's one persisted wrapper, revision 5, so 2b needs no v34), `own_profile.pqv` and the
+  sessions' five columns, and fills `lastUnreadableResetAt` from `lastResetSentAt` on every row. Android's v42 matches
+  the backfill (contract §9, revision 3). No upsert names a post-quantum column, and the peers' upsert keeps a locked
+  row's ratchet bits, its prekey when the row written has none, and that prekey's watermark at the larger, `NULL`-safe.
+- **The mode is decided in the engine's `init`,** the pins read from the store in a unit, before the configuration is
+  kept. Every mode but off runs the ratchet whatever its switch says: on, kept, and undecided, since a phone whose
+  store cannot say may be one peers locked. What was published or pinned is read before the ratchet's switch. knit-peer
+  refuses `--pq --no-ratchet`, and `--no-ratchet` once its identity has published; it pins nothing past a run.
+- **The publish** reserves `max(now, published + 1, kept + 1)` in the identity's item (`PrekeyRing.reservePqVersion`),
+  then signs, keeps the frame in the database, and floods it. A failure airs nothing, and the next heal signs the next
+  version under a new id, so no id is signed twice. One profile edit carries `prekeyId` and `pqv`; a publish that could
+  not settle leaves `pqv` as it was. `CAP_PQ` rides exactly while the profile carries `pqv` beside the ratchet's bits,
+  so an undecided mode drops it from our next profile, and peers keep it, sticky. The heal mints a KEM prekey that
+  missed its rotation (`mintKemPrekeyIfDue`), and a ring opened by `gated(by:)` reads the store, so no mint is needless.
+- **The keep set** is `isAccepted(peer, Acquaintances, blocked:)` and never blocked (revision 4). The pool outside it
+  holds 256 KiB, flood-only strangers evicted first, then peers linked now or on a roster we hold, oldest first; all
+  kept frames together hold 2 MiB, and the keep set's go only once no other frame is left. Nothing is ranked until the
+  frames outgrow the pool's cap.
+- **The churn limit:** one version per sender per 10 minutes passes the cheap checks unless the sender is in the keep
+  set, read only when the limit would refuse; and a bucket all such senders share, 32 admissions refilled one per 10 s,
+  so a swarm buys at most 360 ML-DSA verifies an hour. A store unit that fails hands the admission back. Counted as
+  `pqKeysChurnRefused` and `pqKeysChecked`, beside `pqKeysDoorRefused`, in `status`. An off build keeps, in memory, the
+  highest version it kept of each sender, so a replay after the pool's eviction is neither kept nor checked.
+- **Off and undecided builds** keep a `pqkeys` frame to serve after the lengths, the version, `kem.sig` and the
+  modulus check, and never pin, count or ask.
+- **The doorbell:** `pqkeys` joins the upkeep that never rings (ADR 2026-09.khjj, amended).
+- **Not taken:** `Router.reopen` on a transient drop. It arms a guard whose copies go to the chat door alone
+  (`MeshEngine+ReopenGuard.swift`), so a `pqkeys` copy under it would be dropped as unverified and never relayed until
+  the guard lapsed. A want's answer swallowed by the seen set is asked for again once the 10-minute window passes,
+  inside the want's 30-minute life.
+
 **Sources:**
 
 - knit-next ADR 2026-11.d97g,

@@ -3,22 +3,21 @@ import KnitStore
 import KnitWire
 
 extension MeshEngine {
-    /// Frame types whose missing key is never requested (`NO_KEY_REQUEST_TYPES`): a key request itself, a profile
-    /// (its key is in-band, so a missing one is malformed), a typing cue, worthless a moment later, a commons
-    /// post, which never arrives by radio on purpose, and Android's walkie chunk, which this port only relays: a
-    /// stranger's call through us would otherwise ask every neighbour for the caller's key each cooldown
-    /// (`InboundPipeline.kt:3996` at knit-next `a81f2050`, added in `14a782f1`). The blob traffic never gets this far.
-    static let noKeyRequestTypes: Set<FrameType> = [.keyRequest, .profile, .typing, .commons, .talk]
+    /// Frame types whose missing key is never requested (`NO_KEY_REQUEST_TYPES`): a key request itself, a profile (its key is
+    /// in-band, so a missing one is malformed), a typing cue, worthless a moment later, a commons post, which never arrives by
+    /// radio on purpose, Android's walkie chunk, which this port only relays: a stranger's call through us would otherwise ask
+    /// every neighbour for the caller's key each cooldown (`InboundPipeline.kt:3996` at knit-next `a81f2050`), and a `pqkeys`
+    /// frame, on or off, for its sender's flood the same way (the `pqxdh` contract, §4). The blob traffic never gets this far.
+    static let noKeyRequestTypes: Set<FrameType> = [.keyRequest, .profile, .typing, .commons, .talk, .pqkeys]
 
     /// Delivers one first-seen frame (`InboundPipeline.onDeliver`): verify it, carry it, then hand it to its
     /// type's handler. A frame that fails verification is not carried or shown, and the router still relays it.
     ///
-    /// A profile whose `signed` is longer than custody's profile cap is refused first, before its payload is decoded for
-    /// its key (``refusesOversizeProfile(_:)``, ADR 2026-10.r88m): it is not verified, carried, pinned, kept as a proof,
-    /// cached or applied, asks for no key and parks nothing, and the router still relays it. Every profile comes through
-    /// here, flooded or as a key request's or a digest round's point-to-point answer; none is ever parked.
+    /// A profile over custody's profile cap, or a `pqkeys` frame over its own, is refused before its payload is decoded
+    /// (``refusesOversize(_:)``, ADR 2026-10.r88m): never verified, carried, pinned, kept, cached or applied, it asks for no
+    /// key, parks nothing and is still relayed. Every profile comes through here, flooded or as a point-to-point answer.
     func deliver(_ frame: InboundFrame, from source: NodeId?) {
-        guard !refusesOversizeProfile(frame) else {
+        guard !refusesOversize(frame) else {
             return
         }
         guard verify(frame) else {
@@ -62,9 +61,10 @@ extension MeshEngine {
             handleReaction(envelope)
         case .typing:
             handleTyping(envelope)
+        case .pqkeys:
+            handlePqKeys(frame.wire, envelope)
         default:
-            // Types this build has never heard of are carried and relayed where custodial, and shown nowhere.
-            break
+            break // Types this build has never heard of are carried and relayed where custodial, and shown nowhere.
         }
     }
 

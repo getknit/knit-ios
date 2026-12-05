@@ -58,6 +58,18 @@ public struct RatchetSessionRecord: Sendable, Equatable {
     /// When we last sealed a reset to this peer, on our clock. It survives a restart, which the session layer's floor in
     /// memory does not.
     public var lastResetSentAt: Int64
+    /// When we last sealed a reset that starts our own 6 h undecryptable floor: every reset cause but a post-quantum
+    /// re-root, which stamps ``lastResetSentAt`` alone (the `pqxdh` contract, §9). Schema `v33-post-quantum` added it and
+    /// filled it from ``lastResetSentAt``, since every reset before it was a real one.
+    public var lastUnreadableResetAt: Int64
+    /// Whether ``root`` came from a post-quantum init (contract §6). Phase 3's; carried as stored until then.
+    public var postQuantum: Bool
+    /// Whether ``prevRoot`` came from one.
+    public var previousPostQuantum: Bool
+    /// The KEM prekey id our own unconfirmed post-quantum init names, from which every seal rebuilds the init.
+    public var kpkid: Int?
+    /// The KEM ciphertext of that init, 1,568 bytes, never its shared secret.
+    public var kct: [UInt8]?
 
     /// A session row, every optional field defaulting as the engine's `SessionState` does.
     public init(
@@ -82,7 +94,12 @@ public struct RatchetSessionRecord: Sendable, Equatable {
         sendEpochStartedAt: Int64 = 0,
         sendEpochBaseEpoch: Int = 0,
         highestPeAcked: Int = 0,
-        lastResetSentAt: Int64 = 0
+        lastResetSentAt: Int64 = 0,
+        lastUnreadableResetAt: Int64 = 0,
+        postQuantum: Bool = false,
+        previousPostQuantum: Bool = false,
+        kpkid: Int? = nil,
+        kct: [UInt8]? = nil
     ) {
         self.peerId = peerId
         self.confirmed = confirmed
@@ -106,5 +123,10 @@ public struct RatchetSessionRecord: Sendable, Equatable {
         self.sendEpochBaseEpoch = sendEpochBaseEpoch
         self.highestPeAcked = highestPeAcked
         self.lastResetSentAt = lastResetSentAt
+        self.lastUnreadableResetAt = lastUnreadableResetAt
+        self.postQuantum = postQuantum
+        self.previousPostQuantum = previousPostQuantum
+        self.kpkid = kpkid
+        self.kct = kct
     }
 }

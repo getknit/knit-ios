@@ -40,6 +40,22 @@ extension MeshEngine {
         return Int64(random.next(upperBound: window))
     }
 
+    /// What the engine holds in memory. The link manager's two tables are the driver's to fill (``Mesh``).
+    public var footprint: MeshFootprint {
+        MeshFootprint(
+            seen: router.seenCount,
+            pendingRelays: router.pendingRelayCount,
+            tombstones: custody.tombstoneCount,
+            earlyReceipts: custody.earlyReceiptCount,
+            parked: pendingInbound.count,
+            owedTicks: ackSync.count,
+            cachedProfiles: keyExchange.cachedProfileCount,
+            missingKeys: keyExchange.missingIds.count,
+            wantedBlobs: blobExchange.wanted.count,
+            servedBlobs: blobExchange.servedCount
+        )
+    }
+
     /// A fresh frame id from the injected generator.
     func newFrameId() -> String {
         FrameId.generate(using: &random)

@@ -138,12 +138,68 @@ public protocol PeerStore: AnyObject, Sendable {
     /// sender's next profile under the cap arrives. A function of the row alone, so it finds nothing once they are gone.
     @discardableResult
     func deleteProfileFrames(longerThan maxSignedBytes: Int) -> Int
+
+    // MARK: Post-quantum (ADR 2026-12.w2fp; the `pqxdh` contract, §4, §5 and §8)
+
+    /// What `nodeId`'s row holds of its post-quantum keys (``PeerPostQuantum``), ``PostQuantumRead/absent`` without a row,
+    /// or ``PostQuantumRead/unreadable`` when the store cannot answer, which inside a unit fails it too.
+    func postQuantum(of nodeId: NodeId) -> PostQuantumRead
+
+    /// Whether any peer's ML-DSA key is pinned: what keeps post-quantum on with its switch off (contract §2). A read that
+    /// fails answers `false` and, inside a unit, fails it, which is how the engine tells "none" from "cannot say".
+    func holdsPostQuantumPin() -> Bool
+
+    /// Records that a verified profile of `nodeId`'s carried `CAP_PQ` with `pqv`: the bit is set for good, and `pqv` kept
+    /// as the larger of the two, raw. A node with no row records nothing.
+    func notePostQuantumProfile(_ nodeId: NodeId, pqv: Int64)
+
+    /// Pins a verified `pqkeys` frame's keys (contract §4 step 9) in one guarded write, never through ``upsert(_:)``: the
+    /// ML-DSA key and its stamp `at` only where none is pinned, then the KEM prekey and the watermark, and only while the
+    /// watermark is below `version` and the pinned key, if any, is `identityKey`. Answers what it found.
+    func pinPostQuantum(_ nodeId: NodeId, identityKey: [UInt8], kem: PeerKemPrekey, version: Int64, at: Int64) -> PqPinOutcome
+
+    /// The `pqkeys` frame kept for `nodeId`, in a point-to-point wrapper, or `nil`.
+    func pqKeysFrame(of nodeId: NodeId) -> StoredPqKeysFrame?
+
+    /// Keeps `frame`, `nodeId`'s `pqkeys` frame at `version`, stamped `storedAt`, in place of an older one: a frame at the
+    /// version held or below is not kept, and neither is one whose `signed` is longer than
+    /// ``PqKeysContent/maxSignedBytes``, the door's cap again at the store's. Answers whether it was kept. Evicts nothing:
+    /// ``keepPqKeys(_:of:version:storedAt:rank:)`` follows it with the pool's eviction.
+    @discardableResult
+    func keepPqKeysFrame(_ frame: WireEnvelope, of nodeId: NodeId, version: Int64, storedAt: Int64) -> Bool
+
+    /// Every kept `pqkeys` frame's sender, size and stamp, for ``PqKeysPool``.
+    func pqKeysFrameEntries() -> [PqKeysFrameEntry]
+
+    /// Forgets the kept `pqkeys` frames of `nodeIds`. Their pins stay: a pin is its keys, and a want reads the pin alone.
+    func deletePqKeysFrames(of nodeIds: [NodeId])
+}
+
+extension PeerStore {
+    /// Keeps `frame` as ``keepPqKeysFrame(_:of:version:storedAt:)`` does, then evicts what ``PqKeysPool`` says, each sender
+    /// ranked by `rank` only once the pool is over its cap. Call it inside a store unit, so the keep and its evictions land
+    /// together. Answers whether the frame was kept.
+    @discardableResult
+    public func keepPqKeys(
+        _ frame: WireEnvelope, of nodeId: NodeId, version: Int64, storedAt: Int64, rank: (NodeId) -> PqKeysPool.Rank
+    ) -> Bool {
+        guard keepPqKeysFrame(frame, of: nodeId, version: version, storedAt: storedAt) else {
+            return false
+        }
+        let evicted = PqKeysPool.evictions(pqKeysFrameEntries(), rank: rank)
+        if !evicted.isEmpty {
+            deletePqKeysFrames(of: evicted)
+        }
+        return true
+    }
 }
 
 /// A ``PeerStore`` in memory, safe to share across threads.
 public final class MemoryPeerStore: PeerStore {
     private let peers = Lock<[NodeId: PeerRecord]>([:])
     private let profiles = Lock<[NodeId: (frame: WireEnvelope, sentAt: Int64)]>([:])
+    /// The post-quantum columns and the kept `pqkeys` frames, apart from the rows ``upsert(_:)`` writes whole.
+    let postQuantum = Lock(PostQuantumState())
 
     /// An empty store.
     public init() {
@@ -155,11 +211,29 @@ public final class MemoryPeerStore: PeerStore {
     }
 
     public func upsert(_ peer: PeerRecord) {
+        let locked = postQuantum.withLock { $0.rows[peer.nodeId]?.isLocked ?? false }
         peers.withLock { peers in
             var row = peer
-            row.lastSeenAt = max(peer.lastSeenAt, peers[peer.nodeId]?.lastSeenAt ?? peer.lastSeenAt)
+            let held = peers[peer.nodeId]
+            row.lastSeenAt = max(peer.lastSeenAt, held?.lastSeenAt ?? peer.lastSeenAt)
+            if locked, let held {
+                row = Self.keepingLock(row, over: held)
+            }
             peers[peer.nodeId] = row
         }
+    }
+
+    /// `row` written over `held`, a locked peer's row (contract §8), as `SQLPeerStore`'s upsert guard writes it: the
+    /// ratchet's bits stay, the prekey stays when `row` carries none, and its watermark never moves back.
+    static func keepingLock(_ row: PeerRecord, over held: PeerRecord) -> PeerRecord {
+        var kept = row
+        let suite = Capabilities.ratchetSuite.rawValue
+        kept.capabilities = (row.capabilities ?? 0) | ((held.capabilities ?? 0) & suite)
+        if row.prekey == nil {
+            kept.prekey = held.prekey
+        }
+        kept.prekeyProfileAt = max(row.prekeyProfileAt, held.prekeyProfileAt)
+        return kept
     }
 
     public func markSeen(_ stamps: [NodeId: Int64], gate: Int64) -> Set<NodeId>? {
@@ -213,13 +287,15 @@ public final class MemoryPeerStore: PeerStore {
 }
 
 extension MemoryPeerStore: Checkpointing {
-    /// Every pin and every kept proof of key, together.
+    /// Every pin, every kept proof of key, and every post-quantum column and kept `pqkeys` frame, together.
     public func checkpoint() -> StoreCheckpoint {
         let pinned = peers.withLock { $0 }
         let proofs = profiles.withLock { $0 }
+        let quantum = postQuantum.withLock { $0 }
         return StoreCheckpoint { [self] in
             peers.withLock { $0 = pinned }
             profiles.withLock { $0 = proofs }
+            postQuantum.withLock { $0 = quantum }
         }
     }
 }

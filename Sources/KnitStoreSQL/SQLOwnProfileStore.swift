@@ -3,7 +3,8 @@ import GRDB
 public import KnitStore
 public import KnitWire
 
-/// The ``OwnProfileStore`` on SQLite: the one row of `own_profile`, and the one row of `own_profile_frame` beside it.
+/// The ``OwnProfileStore`` on SQLite: the one row of `own_profile`, and the one rows of `own_profile_frame` and
+/// `own_pqkeys_frame` beside it.
 ///
 /// If the row cannot be read, ``load()`` answers a fresh profile. Its version is 0, so no peer takes its empty
 /// name over the one it holds: presentation follows the newest version (`.agents/context/custody.md`).
@@ -29,7 +30,7 @@ public final class SQLOwnProfileStore: OwnProfileStore {
                 let row = try Row.fetchOne(
                     db,
                     sql: """
-                        SELECT name, status, openToChat, version, publishedAt, avatarHash, prekeyId, capabilities
+                        SELECT name, status, openToChat, version, publishedAt, avatarHash, prekeyId, capabilities, pqv
                         FROM own_profile WHERE slot = 0
                         """
                 )
@@ -44,24 +45,26 @@ public final class SQLOwnProfileStore: OwnProfileStore {
                 publishedAt: try row.decode(Int64.self, forColumn: "publishedAt"),
                 avatarHash: try row.optionalBlobHash("avatarHash"),
                 prekeyId: try row.decode(Int?.self, forColumn: "prekeyId"),
-                capabilities: try row.decode(Int64?.self, forColumn: "capabilities").map(Capabilities.init(rawValue:))
+                capabilities: try row.decode(Int64?.self, forColumn: "capabilities").map(Capabilities.init(rawValue:)),
+                pqv: try row.decode(Int64?.self, forColumn: "pqv")
             )
         }
     }
 
     /// Writes the whole row. `INSERT OR REPLACE` nulls any column it does not name, so every column is named here,
-    /// the photo's, the prekey's and the capabilities' included: a republish that left one out would drop it.
+    /// the photo's, the prekey's, the capabilities' and `pqv` included: a republish that left one out would drop it.
     public func save(_ profile: OwnProfile) {
         database.write(or: ()) { db in
             try db.execute(
                 sql: """
                     INSERT OR REPLACE INTO own_profile
-                        (slot, name, status, openToChat, version, publishedAt, avatarHash, prekeyId, capabilities)
-                    VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?)
+                        (slot, name, status, openToChat, version, publishedAt, avatarHash, prekeyId, capabilities, pqv)
+                    VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                 arguments: [
                     StoredText.bytes(profile.name), StoredText.bytes(profile.status), profile.openToChat, profile.version,
                     profile.publishedAt, StoredText.bytes(profile.avatarHash?.string), profile.prekeyId, profile.capabilities?.rawValue,
+                    profile.pqv,
                 ]
             )
         }
@@ -91,6 +94,31 @@ public final class SQLOwnProfileStore: OwnProfileStore {
             } else {
                 try db.execute(sql: "DELETE FROM own_profile_frame WHERE slot = 0")
             }
+            return true
+        }
+    }
+
+    /// Our `pqkeys` frame's row, none, or ``KeptPqKeys/unreadable`` when the read failed, which ``KnitDatabase`` has
+    /// reported. Inside a store unit the failure fails the unit too.
+    public func keptPqKeys() -> KeptPqKeys {
+        database.read(or: KeptPqKeys.unreadable) { db -> KeptPqKeys in
+            guard let row = try Row.fetchOne(db, sql: "SELECT version, sig, signed FROM own_pqkeys_frame WHERE slot = 0") else {
+                return .absent
+            }
+            let frame = WireEnvelope(sig: try row.bytes("sig"), signed: try row.bytes("signed"))
+            return .kept(frame, version: try row.decode(Int64.self, forColumn: "version"))
+        }
+    }
+
+    /// Writes our `pqkeys` frame's row whole, so a spool wrapper of the frame it replaces goes with it (schema
+    /// `v33-post-quantum`).
+    @discardableResult
+    public func keepPqKeys(_ frame: WireEnvelope, version: Int64) -> Bool {
+        database.write(or: false) { db in
+            try db.execute(
+                sql: "INSERT OR REPLACE INTO own_pqkeys_frame (slot, version, sig, signed) VALUES (0, ?, ?, ?)",
+                arguments: [version, Data(frame.sig), Data(frame.signed)]
+            )
             return true
         }
     }

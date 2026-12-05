@@ -123,11 +123,11 @@ struct LinkDoorbellTests {
 
     // MARK: What rings
 
-    @Test(arguments: [FrameType.typing, .blobRequest, .blobHave, .blobHas, .blobProgress, .blobCancel, .keyRequest])
+    @Test(arguments: [FrameType.typing, .blobRequest, .blobHave, .blobHas, .blobProgress, .blobCancel, .keyRequest, .pqkeys])
     func upkeepGoesOutWithoutRinging(type: FrameType) throws {
-        // Android skips the same seven (`DoorbellPolicy.UPKEEP`): the 60 s tick re-sends the requests and the queries, a
-        // progress report goes to a peer already feeding us, and a withdrawal only spares one a copy (knit-next ADR
-        // 2026-10.nsr7).
+        // Android skips the same eight (`DoorbellPolicy.UPKEEP`): the 60 s tick re-sends the requests and the queries, a
+        // progress report goes to a peer already feeding us, a withdrawal only spares one a copy (knit-next ADR
+        // 2026-10.nsr7), and a `pqkeys` flood never wakes a suspended iPhone (the `pqxdh` contract, §5).
         let rig = LinkRig(local: LinkRig.high)
         let id = try rig.link(LinkRig.low)
         rig.links.send(LinkRig.signedFrame("u1", type: type), to: LinkRig.low)

@@ -47,6 +47,10 @@ public final class RatchetSessions {
     var undecryptable: [NodeId: [ExactKey]] = [:]
     /// Per peer, when we last sealed a reset, for a peer with no session row to hold the stamp (`lastResetSentAt`, `:101`).
     var lastResetSentAt: [NodeId: Int64] = [:]
+    /// Per peer, when we last sealed a reset that starts our own undecryptable floor, for a peer with no session row: the
+    /// in-memory twin of the row's `lastUnreadableResetAt` (the `pqxdh` contract, §9). Written beside ``lastResetSentAt``
+    /// by every reset this build seals; phase 3's re-root writes the other alone, and the floor reads this one.
+    var lastUnreadableResetAt: [NodeId: Int64] = [:]
     /// Per peer, when we last adopted a replacement or lost a race to it (`lastReplacementAt`, `:104`).
     var lastReplacementAt: [NodeId: Int64] = [:]
     /// Per peer, when a session we initiated was confirmed: the peer adopted our init no later than it sealed that answer,
@@ -185,6 +189,7 @@ public final class RatchetSessions {
         }
         if let sealed = settlement.resetSealedAt {
             lastResetSentAt[peer] = sealed
+            lastUnreadableResetAt[peer] = sealed
         }
         if settlement.clearsUndecryptable {
             undecryptable[peer] = nil

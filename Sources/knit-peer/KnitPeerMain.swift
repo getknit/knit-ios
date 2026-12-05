@@ -160,9 +160,9 @@ import Foundation
             let postQuantumGate = PostQuantumGate.system
             do {
                 // Read only: the start mints the first one into the identity's file, and publishes it.
-                prekeys = options.ratchet ? try state.loadPrekeys(for: identity.keys, postQuantumGate: postQuantumGate) : nil
+                prekeys = try state.ratchetPrekeys(for: identity.keys, ratchet: options.ratchet, gate: postQuantumGate)
             } catch {
-                fail("cannot load the prekeys in \(options.stateDirectory): \(error)")
+                fail("cannot start from \(options.stateDirectory): \(error)")
             }
             // The profile's file joins the memory stores' unit, which puts it back with them when a unit is undone.
             let stores: MeshStores

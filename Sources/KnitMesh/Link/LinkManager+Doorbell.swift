@@ -8,11 +8,12 @@ extension LinkManager {
     /// The frame types that never ring: the link's upkeep, which waits for the next wake as a digest does. A typing
     /// cue is worthless to a locked phone, and the 60 s tick re-sends `blobreq`, `blobhave` and `keyreq` for as long as
     /// a blob or a key is missing, which would wake the iPhone every minute; a `blobhas` only answers one, a `blobprog`
-    /// goes to a peer already feeding us, and a `blobcancel` only spares one a copy. Android skips the same seven
-    /// (`DoorbellPolicy.UPKEEP`, knit-next ADRs 2026-09.dqvb, 2026-10.6e5t and 2026-10.nsr7), so both platforms wake an
-    /// iPhone equally often.
+    /// goes to a peer already feeding us, and a `blobcancel` only spares one a copy. A `pqkeys` flood, 9 kB published once
+    /// a week by every upgraded phone in range, waits too (the `pqxdh` contract, §5, revision 1; a profile still rings).
+    /// Android skips the same eight (`DoorbellPolicy.UPKEEP`, knit-next ADRs 2026-09.dqvb, 2026-10.6e5t and 2026-10.nsr7,
+    /// and its `pqxdh` branch), so both platforms wake an iPhone equally often.
     static let upkeepTypes: Set<FrameType> = [
-        .typing, .blobRequest, .blobHave, .blobHas, .blobProgress, .blobCancel, .keyRequest,
+        .typing, .blobRequest, .blobHave, .blobHas, .blobProgress, .blobCancel, .keyRequest, .pqkeys,
     ]
 
     /// A peer rang this node's doorbell, which resumed the app if iOS had it suspended. The time it slept wrote nothing,

@@ -7,19 +7,34 @@ import Testing
 @testable import KnitMesh
 
 /// Whether this build's post-quantum is on (the `pqxdh` contract, §2, revision 1): the OS gate, the ratchet and the switch,
-/// kept on once the identity has published a `pqkeys` frame or pinned a peer's ML-DSA key, and never taken for off when
-/// the item cannot say. Decided once per engine; phase 1 reads it nowhere on air, so the default engine's bytes are today's.
+/// kept on once the identity has published a `pqkeys` frame or pinned a peer's ML-DSA key, with the ratchet then on whatever
+/// its switch says, and never taken for off when the item cannot say. Decided once per engine, in its `init`.
 @Suite struct PostQuantumModeTests {
     private let alice = TestPeer(seed: 1)
     private let bob = TestPeer(seed: 2)
     private let carol = TestPeer(seed: 3)
 
-    @Test func theGateTheRatchetAndAKeptRingComeFirst() {
+    @Test func theGateAndAKeptRingComeFirst() {
         for published in [PrekeyRing.PqPublished.never, .version(5), .unreadable] {
             #expect(PostQuantumMode.decide(gateOpen: false, ratchet: true, switchOn: true, published: published, pinned: .held) == .off)
-            #expect(PostQuantumMode.decide(gateOpen: true, ratchet: false, switchOn: true, published: published, pinned: .held) == .off)
         }
         #expect(PostQuantumMode.decide(gateOpen: true, ratchet: true, switchOn: true, published: nil, pinned: .held) == .off)
+    }
+
+    /// The ratchet's switch turns post-quantum off only until something was published or pinned: post-quantum on implies
+    /// the ratchet on, and neither switch can turn a kept mode off (contract §2; the crypto design pass's B2).
+    @Test func theRatchetsSwitchCannotTurnAKeptModeOff() {
+        #expect(PostQuantumMode.decide(gateOpen: true, ratchet: false, switchOn: true, published: .never, pinned: .noneHeld) == .off)
+        #expect(
+            PostQuantumMode.decide(gateOpen: true, ratchet: false, switchOn: true, published: .version(5), pinned: .noneHeld)
+                == .kept(.published(5)))
+        #expect(PostQuantumMode.decide(gateOpen: true, ratchet: false, switchOn: false, published: .never, pinned: .held) == .kept(.pinned))
+        #expect(
+            PostQuantumMode.decide(gateOpen: true, ratchet: false, switchOn: true, published: .unreadable, pinned: .noneHeld) == .undecided)
+        for mode in [PostQuantumMode.on, .kept(.pinned), .kept(.published(1)), .undecided] {
+            #expect(mode.keepsRatchetOn, "\(mode)")
+        }
+        #expect(!PostQuantumMode.off.keepsRatchetOn)
     }
 
     @Test func theSwitchTurnsItOnAndOffUntilSomethingWasPublishedOrPinned() {
@@ -85,6 +100,8 @@ import Testing
         #expect(on.engine.postQuantum == .on)
         #expect(EngineFixture(alice, configuration: MeshConfiguration(ratchet: true), prekeys: fresh).engine.postQuantum == .off)
         #expect(!MeshConfiguration().postQuantum, "off by default")
+        let ratchetOff = EngineFixture(alice, configuration: MeshConfiguration(postQuantumGate: open), prekeys: ring, started: false)
+        #expect(ratchetOff.engine.postQuantum == .kept(.published(1234)) && ratchetOff.engine.configuration.ratchet, "kept on, ratchet too")
     }
 
     /// A v4 envelope addressed to us is what any version this build cannot open is: dropped locally, and still kept in

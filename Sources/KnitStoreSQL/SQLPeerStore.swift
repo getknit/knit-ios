@@ -19,17 +19,33 @@ public final class SQLPeerStore: PeerStore {
     /// The upsert's conflict clause: every column but the key takes the row written, and `lastSeenAt` the larger of the two,
     /// as `PeerDao.upsertRow` merges it (knit-next ADR 2026-10.k8ge), so a read-copy-write never takes back a stamp
     /// ``markSeen(_:gate:)`` banked after the read. An upsert, not `INSERT OR REPLACE`, which deletes the row first.
+    ///
+    /// A locked row, one whose ML-DSA key is pinned (`pqIdentityKey`, schema `v33-post-quantum`), keeps its ratchet bits, its
+    /// prekey when the row written carries none, and its prekey's watermark at the larger of the two (the `pqxdh` contract,
+    /// §8): a writer that built its row fresh after a failed read, a contact card's or a profile's, can never clear a lock.
+    /// `COALESCE` keeps the bits' arithmetic off `NULL`. ``MemoryPeerStore`` writes the same (`keepingLock`). The
+    /// post-quantum columns themselves are named nowhere here, so no upsert writes them.
     private static let upsertSQL =
         "INSERT INTO peers (\(columns)) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
         + "ON CONFLICT (nodeId) DO UPDATE SET "
         + "name = excluded.name, status = excluded.status, publicKey = excluded.publicKey, deviceTag = excluded.deviceTag, "
-        + "protocolVersion = excluded.protocolVersion, capabilities = excluded.capabilities, updatedAt = excluded.updatedAt, "
+        + "protocolVersion = excluded.protocolVersion, "
+        + "capabilities = CASE WHEN peers.pqIdentityKey IS NULL THEN excluded.capabilities "
+        + "ELSE COALESCE(excluded.capabilities, 0) | (COALESCE(peers.capabilities, 0) & \(Capabilities.ratchetSuite.rawValue)) END, "
+        + "updatedAt = excluded.updatedAt, "
         + "verified = excluded.verified, openToChat = excluded.openToChat, avatarHash = excluded.avatarHash, "
-        + "advertisedAvatarHash = excluded.advertisedAvatarHash, prekeyId = excluded.prekeyId, prekeyPub = excluded.prekeyPub, "
-        + "prekeySig = excluded.prekeySig, prekeyProfileAt = excluded.prekeyProfileAt, "
+        + "advertisedAvatarHash = excluded.advertisedAvatarHash, "
+        + "prekeyId = \(keptByLock("prekeyId")), prekeyPub = \(keptByLock("prekeyPub")), prekeySig = \(keptByLock("prekeySig")), "
+        + "prekeyProfileAt = CASE WHEN peers.pqIdentityKey IS NULL THEN excluded.prekeyProfileAt "
+        + "ELSE MAX(peers.prekeyProfileAt, excluded.prekeyProfileAt) END, "
         + "lastSeenAt = MAX(peers.lastSeenAt, excluded.lastSeenAt)"
 
-    private let database: KnitDatabase
+    /// A prekey column's update: the row held's on a locked row when the row written carries no prekey, else the written.
+    private static func keptByLock(_ column: String) -> String {
+        "CASE WHEN peers.pqIdentityKey IS NOT NULL AND excluded.prekeyId IS NULL THEN peers.\(column) ELSE excluded.\(column) END"
+    }
+
+    let database: KnitDatabase
 
     /// The peers table in `database`.
     public init(_ database: KnitDatabase) {

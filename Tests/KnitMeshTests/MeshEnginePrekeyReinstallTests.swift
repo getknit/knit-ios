@@ -11,6 +11,7 @@ final class LockedOwnProfileStore: OwnProfileStore {
     private struct State {
         var profile: OwnProfile
         var frame: WireEnvelope?
+        var pqKeys: (frame: WireEnvelope, version: Int64)?
         var locked = true
         /// Whether a write is refused while locked too; a damaged row fails its reads while writes still land.
         var refusesWrites: Bool
@@ -59,6 +60,23 @@ final class LockedOwnProfileStore: OwnProfileStore {
                 return false
             }
             state.frame = frame
+            return true
+        }
+    }
+
+    func keptPqKeys() -> KeptPqKeys {
+        state.withLock { state in
+            state.locked ? .unreadable : state.pqKeys.map { .kept($0.frame, version: $0.version) } ?? .absent
+        }
+    }
+
+    @discardableResult
+    func keepPqKeys(_ frame: WireEnvelope, version: Int64) -> Bool {
+        state.withLock { state in
+            guard !state.locked || !state.refusesWrites else {
+                return false
+            }
+            state.pqKeys = (frame, version)
             return true
         }
     }

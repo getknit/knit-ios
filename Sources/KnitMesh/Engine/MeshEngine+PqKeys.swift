@@ -1,0 +1,284 @@
+import KnitCrypto
+import KnitStore
+public import KnitWire
+
+extension MeshEngine {
+    /// What post-quantum's receive did so far.
+    public var postQuantumCounts: PostQuantumCounts { postQuantumState.counts }
+
+    // MARK: The door
+
+    /// ``refusesOversizeProfile(type:id:signedCount:)`` and ``refusesOversizePqKeys(type:id:signedCount:)`` together: each type's cap on its
+    /// `signed`, read before anything decodes the payload.
+    func refusesOversize(_ frame: InboundFrame) -> Bool {
+        refusesOversize(type: frame.envelope.type, id: frame.envelope.id, signedCount: frame.wire.signed.count)
+    }
+
+    /// The per-type door cap over a frame's type, id and `signed` length: what every door that takes a `pqkeys` frame asks
+    /// first, the radios' (``deliver(_:from:)``), the spool's and the serve path's.
+    func refusesOversize(type: FrameType, id: String, signedCount length: Int) -> Bool {
+        refusesOversizeProfile(type: type, id: id, signedCount: length) || refusesOversizePqKeys(type: type, id: id, signedCount: length)
+    }
+
+    /// Whether a frame is a `pqkeys` frame whose `signed` is longer than ``PqKeysContent/maxSignedBytes``
+    /// (`MAX_PQKEYS_SIGNED_BYTES`, the `pqxdh` contract, §4): refused before decode, as an oversized profile is
+    /// (`InboundPipeline.kt:1584-1591`), counted in ``PostQuantumCounts/pqKeysDoorRefused`` and still relayed. Exactly the
+    /// cap is taken. Logged with the id's first characters and the length, never the payload.
+    func refusesOversizePqKeys(type: FrameType, id: String, signedCount length: Int) -> Bool {
+        guard type == .pqkeys, length > PqKeysContent.maxSignedBytes else {
+            return false
+        }
+        postQuantumState.counts.pqKeysDoorRefused += 1
+        log.log(.debug, "mesh refused \(id.prefix(CustodySync.idCharacters)) (pqkeys): \(length) signed bytes over the cap")
+        return true
+    }
+
+    // MARK: Receiving
+
+    /// What a `pqkeys` frame's read found: the frame is not above the watermark, or the sender's pinned key and
+    /// post-quantum columns.
+    private enum PqKeysRead {
+        case stale
+        case fresh(bundle: PublicKeyBundle, quantum: PeerPostQuantum)
+    }
+
+    /// A verified `pqkeys` frame (the `pqxdh` contract, §4, revision 1), its steps in the contract's order, the cheap checks
+    /// first. ``verify(_:)`` ran steps 1 and 2: a frame from an unpinned sender never gets here and asks for no key
+    /// (``noKeyRequestTypes``), and one from us verified against our own key and is skipped here, never pinned.
+    ///
+    /// 3. Lengths and `kem.id`; 4. a version more than 5 minutes past now is refused, never clamped, and one not above the
+    /// watermark (with post-quantum on) or the kept frame (off) is ignored. The churn limit next, outside the keep set.
+    /// 5. `kem.sig` under the pinned Ed25519 key; 6. the modulus check, ours, never the library's import. With
+    /// post-quantum off or undecided, the frame is then kept to serve on those checks alone (§2), never pinned or counted.
+    /// 7. The pin; 8. `idk.sig` over bytes rebuilt from the pinned bundle and node id; 9. the pin and the frame, in one unit.
+    ///
+    /// Reads and writes run in units of their own, the signatures between them, outside any unit. A read that fails drops
+    /// the frame uncounted.
+    func handlePqKeys(_ wire: WireEnvelope, _ envelope: RelayEnvelope) {
+        guard let sender = NodeId(envelope.senderId), sender != nodeId else {
+            return
+        }
+        let id = envelope.id.prefix(CustodySync.idCharacters)
+        let now = clock.wallMilliseconds()
+        guard let content = Self.pqKeysContent(envelope.payload, now: now) else {
+            log.log(.debug, "mesh refused pqkeys \(id): malformed, or its version is ahead of our clock")
+            return
+        }
+        let on = postQuantum.isOn
+        guard case .fresh(let bundle, let quantum)? = readPqKeys(content, of: sender, on: on) else {
+            return
+        }
+        guard let admission = admitPastChurn(sender) else {
+            postQuantumState.counts.pqKeysChurnRefused += 1
+            log.log(.debug, "mesh refused pqkeys \(id): its sender is over the churn limit")
+            return
+        }
+        postQuantumState.counts.pqKeysChecked += 1
+        guard Self.kemPrekeyHolds(content, signedBy: bundle) else {
+            log.log(.debug, "mesh refused pqkeys \(id): its KEM prekey does not verify")
+            return
+        }
+        guard on else {
+            keepUnpinnedPqKeys(wire, of: sender, version: content.version, now: now, admission: admission)
+            return
+        }
+        if let pinned = quantum.identityKey, pinned != content.idk.pub {
+            postQuantumState.counts.pqPinRefused += 1
+            log.log(.warning, "mesh refused pqkeys \(id): another post-quantum key is pinned for its sender")
+            return
+        }
+        guard Self.identitySignatureHolds(content, of: sender, bundle: bundle) else {
+            log.log(.debug, "mesh refused pqkeys \(id): its post-quantum signature does not verify")
+            return
+        }
+        pinPqKeys(wire, content, of: sender, now: now, admission: admission)
+    }
+
+    /// Steps 3 and 4's first half, reading no store: the content, its every length and `kem.id` 1 or more, and a version no
+    /// more than 5 minutes past `now`, refused rather than clamped. `nil` for anything else.
+    static func pqKeysContent(_ payload: [UInt8], now: Int64) -> PqKeysContent? {
+        guard let content = try? PqKeysContent(decoding: payload), hasPqKeysShape(content) else {
+            return nil
+        }
+        let (limit, overflow) = now.addingReportingOverflow(WireProtocol.maxFutureSkewMilliseconds)
+        return overflow || content.version <= limit ? content : nil
+    }
+
+    /// Step 4's second half, in a unit of its own: the sender's pinned key and columns, unless `content` is not above the
+    /// watermark, which with post-quantum `on` is the pinned version and otherwise the higher of the kept frame's and the
+    /// version this process last kept, which outlives the pool's eviction. `nil` when the unit failed or the sender has no row.
+    private func readPqKeys(_ content: PqKeysContent, of sender: NodeId, on: Bool) -> PqKeysRead? {
+        let read = stores.transactor.atomically { () -> PqKeysRead? in
+            guard let row = stores.peers.peer(sender), let bundle = PublicKeyBundle(encoded: row.publicKey),
+                case .row(let quantum) = stores.peers.postQuantum(of: sender)
+            else {
+                return nil
+            }
+            let kept = max(stores.peers.pqKeysFrame(of: sender)?.version ?? 0, postQuantumState.unpinnedVersions.highest(of: sender))
+            let watermark = on ? quantum.version : kept
+            return content.version > watermark ? .fresh(bundle: bundle, quantum: quantum) : .stale
+        }
+        guard case .committed(let found) = read else {
+            return nil
+        }
+        return found
+    }
+
+    /// Steps 5 and 6: `kem.sig` under the sender's pinned Ed25519 key, and our own modulus check of `kem.pub` (revision 2).
+    static func kemPrekeyHolds(_ content: PqKeysContent, signedBy bundle: PublicKeyBundle) -> Bool {
+        bundle.isValidSignature(content.kem.sig, for: RatchetCrypto.kemPrekeySigningBytes(id: content.kem.id, pub: content.kem.pub))
+            && PostQuantumCrypto.acceptsEncapsulationKey(content.kem.pub)
+    }
+
+    /// Step 8: `idk.sig` under `idk.pub`, over the bytes rebuilt from `sender`'s node id and its pinned `bundle`.
+    static func identitySignatureHolds(_ content: PqKeysContent, of sender: NodeId, bundle: PublicKeyBundle) -> Bool {
+        let signed = RatchetCrypto.pqKeysSigningBytes(
+            nodeId: sender, bundle: bundle, version: content.version, kemId: content.kem.id, kemPub: content.kem.pub)
+        return PostQuantumCrypto.isValidIdentitySignature(content.idk.sig, for: signed, publicKey: content.idk.pub)
+    }
+
+    /// How a frame passed the churn limit: by the shared limit, whose slot a failed unit hands back, or as a keep-set sender's.
+    enum PqKeysAdmission {
+        case churn
+        case keepSet
+    }
+
+    /// Whether `sender`'s frame passes the churn limit (``PqKeysChurn``): within the sender's interval and the shared
+    /// bucket it does, recorded; past either, only from a sender in the keep set, read in a unit of its own and only then,
+    /// so the keep set is never read for a frame the limit lets through (the blobs design pass). A unit that fails admits
+    /// nothing.
+    private func admitPastChurn(_ sender: NodeId) -> PqKeysAdmission? {
+        if postQuantumState.churn.admits(sender, now: clock.monotonicMilliseconds()) {
+            return .churn
+        }
+        // swiftlint:disable:next discouraged_optional_boolean - a unit's body answers nil to abandon; this one never does
+        let keep = stores.transactor.atomically { () -> Bool? in inPqKeepSet(sender, blocked: stores.blocks.blockedNodeIds()) }
+        return keep == .committed(true) ? .keepSet : nil
+    }
+
+    /// Step 9: the ML-DSA key (first time only), the KEM prekey and the watermark, and the frame to serve, in one unit.
+    private func pinPqKeys(_ wire: WireEnvelope, _ content: PqKeysContent, of sender: NodeId, now: Int64, admission: PqKeysAdmission) {
+        let kem = PeerKemPrekey(id: content.kem.id, pub: content.kem.pub)
+        let unit = stores.transactor.atomically { () -> PqPinOutcome? in
+            let outcome = stores.peers.pinPostQuantum(sender, identityKey: content.idk.pub, kem: kem, version: content.version, at: now)
+            if outcome == .firstPin || outcome == .renewed {
+                stores.peers.keepPqKeys(wire, of: sender, version: content.version, storedAt: now, rank: pqKeysRanking())
+            }
+            return outcome
+        }
+        guard case .committed(let outcome) = unit else {
+            handBack(admission, of: sender)
+            log.log(.debug, "mesh left a pqkeys frame unpinned: a store failed")
+            return
+        }
+        switch outcome {
+        case .firstPin, .renewed:
+            if outcome == .firstPin {
+                postQuantumState.counts.pqKeysPinned += 1
+                log.log(.info, "mesh pinned a post-quantum key at version \(content.version)")
+            }
+            pqSatisfied(sender, version: content.version)
+            // A profile's `pqv` may name a version past this one still.
+            wantPqKeys(of: sender)
+        case .keyDiffers:
+            postQuantumState.counts.pqPinRefused += 1
+            log.log(.warning, "mesh refused a pqkeys frame: another post-quantum key is pinned for its sender")
+        case .stale, .absent, .failed:
+            break
+        }
+    }
+
+    /// An off or undecided build's keep (contract §2): the frame on its Ed25519 signature, its KEM prekey's and the modulus
+    /// check, served but never pinned, counted or asked for.
+    private func keepUnpinnedPqKeys(_ wire: WireEnvelope, of sender: NodeId, version: Int64, now: Int64, admission: PqKeysAdmission) {
+        // swiftlint:disable:next discouraged_optional_boolean - a unit's body answers nil to abandon; this one never does
+        let unit = stores.transactor.atomically { () -> Bool? in
+            stores.peers.keepPqKeys(wire, of: sender, version: version, storedAt: now, rank: pqKeysRanking())
+        }
+        switch unit {
+        case .committed(true):
+            postQuantumState.unpinnedVersions.note(sender, version: version)
+        case .committed(false):
+            log.log(.debug, "mesh kept no pqkeys frame: the pool refused it")
+        case .joined, .abandoned, .failed:
+            handBack(admission, of: sender)
+        }
+    }
+
+    /// Hands `sender`'s churn admission back when the unit that would have taken its frame failed, so a store's fault never
+    /// costs an honest sender its interval (the crypto review).
+    private func handBack(_ admission: PqKeysAdmission, of sender: NodeId) {
+        if admission == .churn {
+            postQuantumState.churn.release(sender)
+        }
+    }
+
+    /// Whether `peer` is in the keep set (contract §5, revision 4): accepted as quiet-ticks reads it
+    /// (``isAccepted(_:_:blocked:)``), and never blocked. A session alone never counts. Only inside a unit.
+    func inPqKeepSet(_ peer: NodeId, blocked: Set<NodeId>) -> Bool {
+        !blocked.contains(peer) && isAccepted(peer, Acquaintances(reading: self), blocked: blocked)
+    }
+
+    /// How the pool ranks a sender (``PqKeysPool``), every store read made at the first call alone, which comes only once
+    /// the pool is over its cap: the keep set; then a peer linked now or on the roster of a group we hold; then the rest,
+    /// a blocked peer among them. Only inside a unit.
+    private func pqKeysRanking() -> (NodeId) -> PqKeysPool.Rank {
+        var read: PqRankInputs?
+        return { [self] peer in
+            let inputs =
+                read
+                ?? PqRankInputs(
+                    blocked: stores.blocks.blockedNodeIds(),
+                    known: Acquaintances(reading: self),
+                    members: Set(stores.groups.groups().filter { !$0.hasLeft }.flatMap(\.members).map(ExactKey.init))
+                )
+            read = inputs
+            if inputs.blocked.contains(peer) {
+                return .stranger
+            }
+            if isAccepted(peer, inputs.known, blocked: inputs.blocked) {
+                return .keep
+            }
+            return transport.isLinked(peer) || inputs.members.contains(ExactKey(peer.string)) ? .known : .stranger
+        }
+    }
+
+    /// What the pool's ranking reads once: the block list, the acquaintances, and every roster member of a group we hold.
+    private struct PqRankInputs {
+        let blocked: Set<NodeId>
+        let known: Acquaintances
+        let members: Set<ExactKey>
+    }
+
+    /// An Ed25519 signature's length, `kem.sig`'s.
+    static let ed25519SignatureByteCount = 64
+
+    /// Step 3: every length the contract fixes, and `kem.id` 1 or more.
+    static func hasPqKeysShape(_ content: PqKeysContent) -> Bool {
+        content.kem.id >= 1 && content.kem.pub.count == PostQuantumCrypto.kemPublicKeyByteCount
+            && content.kem.sig.count == Self.ed25519SignatureByteCount
+            && content.idk.pub.count == PostQuantumCrypto.identityPublicKeyByteCount
+            && content.idk.sig.count == PostQuantumCrypto.identitySignatureByteCount
+    }
+
+    // MARK: Seams for key recovery (phase 2b)
+
+    /// Checks whether we want `peer`'s `pqkeys` frame, and asks for it (contract §5): after a profile pins, at heal and at
+    /// link-up. Phase 2b's `KeyExchange` wants fill it in.
+    func wantPqKeys(of peer: NodeId) {
+        // 2b: PqKeyWants.want(peer, atLeast:) when post-quantum is on, `peer` is in the keep set and carries `pqCapable`.
+        _ = peer
+    }
+
+    /// Checks every peer whose pinned profile carries `CAP_PQ` for a `pqkeys` frame we want, at the heal (contract §5).
+    /// Phase 2b's `KeyExchange` wants fill it in, over `peers WHERE pqCapable = 1`, never `capabilities & .pq`.
+    func wantPqKeysAtHeal() {
+        // 2b: wantPqKeys(of:) for each peer whose `PeerPostQuantum.capable` is set.
+    }
+
+    /// `peer`'s `pqkeys` frame at `version` was pinned: its wants at or below the version are met. Phase 2b's.
+    func pqSatisfied(_ peer: NodeId, version: Int64) {
+        // 2b: PqKeyWants.satisfied(peer, version:).
+        _ = (peer, version)
+    }
+}

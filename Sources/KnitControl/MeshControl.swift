@@ -349,6 +349,7 @@ public actor MeshControl {
         ]) { _, own in own }
         fields.merge(await linkCounters()) { _, own in own }
         fields.merge(ControlLines.fields(of: await mesh.custodyRoundCounts)) { _, own in own }
+        fields.merge(ControlLines.fields(of: await mesh.postQuantumCounts)) { _, own in own }
         return fields
     }
 }
