@@ -101,7 +101,7 @@ extension MeshEngine {
         }
         var wanted: Int?
         if configuration.ratchet, let ring = prekeyRing {
-            rotatePrekeys(reinstall: atStart && ring.newest != nil && own.publishedAt == 0)
+            rotatePrekeys(ring, reinstall: atStart && ring.newest != nil && own.publishedAt == 0)
             wanted = prekeyRing?.newest?.id
         }
         // After the KEM prekey's rotation, which a new frame publishes, and nil leaves our `pqv` as it is. One edit carries

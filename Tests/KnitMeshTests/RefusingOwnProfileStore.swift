@@ -92,6 +92,8 @@ final class RefusingOwnProfileStore: OwnProfileStore, Checkpointing, @unchecked 
     var failsPqKeysReads = false
     /// Whether our `pqkeys` frame's write is refused.
     var refusesPqKeysKeeps = false
+    /// Whether clearing our `pqkeys` frame's pending flood is refused, the flag left set.
+    var refusesPqKeysFloodClears = false
 
     func keptPqKeys() -> KeptPqKeys {
         guard !failsPqKeysReads else {
@@ -113,7 +115,9 @@ final class RefusingOwnProfileStore: OwnProfileStore, Checkpointing, @unchecked 
     func pqKeysFloodPending() -> Bool { held.pqKeysFloodPending() }
 
     @discardableResult
-    func clearPqKeysFloodPending(ofVersion version: Int64) -> Bool { held.clearPqKeysFloodPending(ofVersion: version) }
+    func clearPqKeysFloodPending(ofVersion version: Int64) -> Bool {
+        !refusesPqKeysFloodClears && held.clearPqKeysFloodPending(ofVersion: version)
+    }
 
     func checkpoint() -> StoreCheckpoint { held.checkpoint() }
 }

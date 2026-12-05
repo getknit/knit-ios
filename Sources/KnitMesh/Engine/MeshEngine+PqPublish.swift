@@ -17,12 +17,11 @@ extension MeshEngine {
         }
     }
 
-    /// Rotates the prekeys when due, or at once on a `reinstall`, the KEM prekey in the same write while post-quantum is on,
-    /// then mints a KEM prekey that is due alone (``mintKemPrekeyIfDue(now:)``). The logs name ids, never keys.
-    func rotatePrekeys(reinstall: Bool) {
-        guard var ring = prekeyRing else {
-            return
-        }
+    /// Rotates `ring`, the engine's prekeys, when due, or at once on a `reinstall`, the KEM prekey in the same write while
+    /// post-quantum is on, then mints a KEM prekey that is due alone (``mintKemPrekeyIfDue(now:)``). The logs name ids,
+    /// never keys.
+    func rotatePrekeys(_ ring: PrekeyRing, reinstall: Bool) {
+        var ring = ring
         let now = clock.wallMilliseconds()
         do {
             let on = postQuantum.isOn

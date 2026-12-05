@@ -51,4 +51,23 @@ import Testing
         }
         #expect(try state.ratchetPrekeys(for: keys, ratchet: true, gate: .system)?.pqPublished == .version(1))
     }
+
+    /// An identity item that cannot be read refuses the start either way, since it cannot say whether the identity published,
+    /// and says why by its path alone.
+    @Test func anUnreadableIdentityItemRefusesTheStart() throws {
+        let state = PeerState(directory: temporaryStateDirectory())
+        defer { try? FileManager.default.removeItem(atPath: state.directory) }
+        let keys = try state.loadIdentity().keys
+        let path = state.directory + "/identity"
+        try FileManager.default.removeItem(atPath: path)
+        try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        let refusal = PeerState.StartRefusal.store(.unavailable("cannot read \(path)"))
+        for ratchet in [true, false] {
+            #expect(throws: refusal) {
+                try state.ratchetPrekeys(for: keys, ratchet: ratchet, gate: .system)
+            }
+        }
+        #expect(refusal.description == "cannot load the prekeys: \(SecretStoreError.unavailable("cannot read \(path)"))")
+        #expect(state.avatarPath == state.directory + "/avatar.jpg", "the photo beside the identity")
+    }
 }

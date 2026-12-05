@@ -6,7 +6,8 @@ import KnitWire
 
 /// A peer store over memory whose row and post-quantum reads can fail, as a database that cannot read its file fails them:
 /// a failing read fails the open unit and answers the SQL store's fallback (no row, ``PostQuantumRead/unreadable``, no pin
-/// held). Everything else goes to the store it wraps, which the unit checkpoints.
+/// held). Its pins, kept frames and row writes can be told to fail, or a pin to answer as a race would. Everything else goes
+/// to the store it wraps, which the unit checkpoints.
 final class RefusingPeerStore: PeerStore, @unchecked Sendable {
     let held: any PeerStore
     let transactor: any StoreTransactor
@@ -17,6 +18,19 @@ final class RefusingPeerStore: PeerStore, @unchecked Sendable {
         var postQuantumReads = false
         var unreadableLocks = false
         var pins = false
+        var pinOutcome: PqPinOutcome?
+        var frameKeeps: FrameKeep = .held
+        var upserts = false
+    }
+
+    /// What a kept `pqkeys` frame's write does.
+    enum FrameKeep {
+        /// Goes to the store wrapped.
+        case held
+        /// Answers `false`, the unit left standing, as a version the store already holds does.
+        case refused
+        /// Fails the unit it runs in.
+        case failed
     }
 
     init(_ held: any PeerStore, transactor: any StoreTransactor) {
@@ -49,6 +63,25 @@ final class RefusingPeerStore: PeerStore, @unchecked Sendable {
         set { state.withLock { $0.pins = newValue } }
     }
 
+    /// What a pin answers in place of the store's own, writing nothing and leaving the unit standing: what a frame that
+    /// raced another past the engine's read meets, or `nil` for the store's answer.
+    var pinOutcome: PqPinOutcome? {
+        get { state.withLock { $0.pinOutcome } }
+        set { state.withLock { $0.pinOutcome = newValue } }
+    }
+
+    /// What a kept `pqkeys` frame's write does.
+    var frameKeeps: FrameKeep {
+        get { state.withLock { $0.frameKeeps } }
+        set { state.withLock { $0.frameKeeps = newValue } }
+    }
+
+    /// Whether a row's write fails, failing the unit it runs in.
+    var failsUpserts: Bool {
+        get { state.withLock { $0.upserts } }
+        set { state.withLock { $0.upserts = newValue } }
+    }
+
     private func fail() {
         (transactor as? MemoryTransactor)?.failCurrentUnit()
     }
@@ -77,7 +110,13 @@ final class RefusingPeerStore: PeerStore, @unchecked Sendable {
         return held.holdsPostQuantumPin()
     }
 
-    func upsert(_ peer: PeerRecord) { held.upsert(peer) }
+    func upsert(_ peer: PeerRecord) {
+        guard !failsUpserts else {
+            fail()
+            return
+        }
+        held.upsert(peer)
+    }
     func verifiedNodeIds() -> Set<NodeId> { held.verifiedNodeIds() }
     func allPeers() -> [PeerRecord] { held.allPeers() }
     func recordProfileFrame(_ frame: WireEnvelope, of nodeId: NodeId, sentAt: Int64) {
@@ -93,11 +132,22 @@ final class RefusingPeerStore: PeerStore, @unchecked Sendable {
             fail()
             return .failed
         }
+        if let pinOutcome {
+            return pinOutcome
+        }
         return held.pinPostQuantum(nodeId, identityKey: identityKey, kem: kem, version: version, at: at)
     }
     func pqKeysFrame(of nodeId: NodeId) -> StoredPqKeysFrame? { held.pqKeysFrame(of: nodeId) }
     func keepPqKeysFrame(_ frame: WireEnvelope, of nodeId: NodeId, version: Int64, storedAt: Int64) -> Bool {
-        held.keepPqKeysFrame(frame, of: nodeId, version: version, storedAt: storedAt)
+        switch frameKeeps {
+        case .held:
+            return held.keepPqKeysFrame(frame, of: nodeId, version: version, storedAt: storedAt)
+        case .refused:
+            return false
+        case .failed:
+            fail()
+            return false
+        }
     }
     func pqKeysFrameEntries() -> [PqKeysFrameEntry] { held.pqKeysFrameEntries() }
     func deletePqKeysFrames(of nodeIds: [NodeId]) { held.deletePqKeysFrames(of: nodeIds) }

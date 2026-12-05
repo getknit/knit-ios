@@ -132,6 +132,12 @@ import Testing
         let pool = store.pqKeysFrameEntries().filter { !keep.contains($0.nodeId) }.reduce(0) { $0 + $1.byteCount }
         #expect(pool <= PqKeysPool.poolCapBytes)
         #expect(!held.contains(sybils[0]) && held.contains(sybils[27]), "the oldest stranger went, the newest stayed")
+        let stale = store.keepPqKeys(frame(9000, seed: 1), of: sybils[27], version: 1, storedAt: at + 1) { _ in
+            Issue.record("a frame not kept ranks nobody")
+            return .stranger
+        }
+        #expect(!stale, "a version held is not kept, and evicts nothing")
+        #expect(Set(store.pqKeysFrameEntries().map(\.nodeId)) == held)
     }
 
     @Test func thePoolRanksNothingUnderItsCapAndOnlyBreaksTheKeepSetUnderTheBackstop() {
