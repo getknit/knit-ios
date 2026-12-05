@@ -355,7 +355,7 @@ disagree, the contract wins. The code cites the phases it was built in, 1, 2a (p
   Still owed: the vectors from Android's handoff and Carol's `ios-emitted-v1.json` entries, the interop run, and trials
   T4 to T7. **On a first meeting, a trial allows about 20 minutes for a pin** before counting it as failed.
 
-**Amended 2026-12-05 (the `pqxdh` contract, revisions 22–31):** Android's session lab found four defects of this change,
+**Amended 2026-12-05 (the `pqxdh` contract, revisions 22–32):** Android's session lab found four defects of this change,
 and its answers settled the questions iOS's design pass raised. `680f493c` holds F1 and F2, and the rest follows on
 `feat/pqxdh`.
 
@@ -386,7 +386,9 @@ and its answers settled the questions iOS's design pass raised. `680f493c` holds
   The remnant's stamp is compared raw (as responder, both stamps are the peer's) and stored clamped to
   `max(now, establishedAt) + skew` (revisions 30 and 31). The owed entry keeps its id, signed time and that stamp, never
   the frame; only a signed remnant raises it. Each retry re-runs the gate against the session then held, an entry settles
-  24 h after its newest remnant (revision 29), and a re-raise keeps its declines and back-off (revision 31). Past the roster's budget a remnant's reset is declined and
+  24 h after its newest remnant (revision 29). It records the root tag it was judged under, and a retry under another
+  root settles it whatever the clocks say (revision 32). A re-raise keeps its declines (revision 31), but its first run
+  goes at once and the back-off resumes after it (revision 32). Past the roster's budget a remnant's reset is declined and
   backs off from 60 s, doubling to the 6 h floor, never handed to the heuristic.
 - **Revision 11's own-init gate holds only while our v4 init is unconfirmed** (revision 30). Once confirmed, a refusal
   falls to the live-evidence check, so a peer that lost its state and its pin of us and sent a lone classical reset

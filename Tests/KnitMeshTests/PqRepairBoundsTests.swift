@@ -51,7 +51,7 @@ import Testing
 
     @Test func theOwedResetsKeepAtMostMaxPeersAndRefreshOnANewerRemnant() {
         var resets = RemnantResets()
-        let owed = OwedRemnantReset(frameId: "x", sentAt: 0, initAt: 10, owedAt: 0, declines: 0, retryAt: 0)
+        let owed = OwedRemnantReset(frameId: "x", sentAt: 0, initAt: 10, rootTag: 7, owedAt: 0, declines: 0, retryAt: 0)
         for index in 0..<RemnantResets.maxPeers {
             resets.owe(peer(index), owed)
         }
@@ -59,9 +59,11 @@ import Testing
         #expect(resets.owedPeers.count == RemnantResets.maxPeers && resets.owed(peer(RemnantResets.maxPeers)) == nil, "full")
         resets.owe(peer(0), owed)
         #expect(resets.owed(peer(0)) != nil, "a peer held is kept")
-        resets.refresh(peer(0), initAt: 20, now: 500)
+        resets.refresh(peer(0), initAt: 30, rootTag: 8, now: 400)
+        #expect(resets.owed(peer(0))?.owedAt == 0, "a remnant under another root refreshes nothing")
+        resets.refresh(peer(0), initAt: 20, rootTag: 7, now: 500)
         #expect(resets.owed(peer(0))?.owedAt == 500 && resets.owed(peer(0))?.initAt == 20, "its day runs from the newest")
-        resets.refresh(peer(RemnantResets.maxPeers), initAt: 20, now: 500)
+        resets.refresh(peer(RemnantResets.maxPeers), initAt: 20, rootTag: 7, now: 500)
         #expect(resets.owed(peer(RemnantResets.maxPeers)) == nil, "nothing owed, nothing refreshed")
         resets.settle(peer(0))
         #expect(resets.owed(peer(0)) == nil)

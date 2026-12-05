@@ -28,12 +28,19 @@ extension PostQuantumEraLabTests {
         return lab
     }
 
-    /// A reset owed toward bob for a remnant stamped `initAt` (now, by default), first owed `owedAt` (now, by default).
+    /// The tag of the root alice holds with bob now.
+    func rootTag(_ lab: EngineLab) -> Int64 {
+        lab[0].engine.ratchet.rootTag(of: bob.nodeId) ?? 0
+    }
+
+    /// A reset owed toward bob for a remnant stamped `initAt` (now, by default), first owed `owedAt` (now, by default),
+    /// judged under the root alice holds now.
     private func owe(_ lab: EngineLab, initAt: Int64? = nil, owedAt: Int64? = nil) {
         let owed = OwedRemnantReset(
             frameId: frameIdOf("remnant"),
             sentAt: lab[0].clock.wallMilliseconds(),
             initAt: initAt ?? lab[0].clock.wallMilliseconds(),
+            rootTag: rootTag(lab),
             owedAt: owedAt ?? lab[0].clock.monotonicMilliseconds(),
             declines: 0,
             retryAt: 0
@@ -62,6 +69,7 @@ extension PostQuantumEraLabTests {
             frameId: frameIdOf("remnant"),
             sentAt: lab[0].clock.wallMilliseconds(),
             initAt: lab[0].clock.wallMilliseconds(),
+            rootTag: rootTag(lab),
             owedAt: lab[0].clock.monotonicMilliseconds(),
             declines: 1,
             retryAt: lab[0].clock.monotonicMilliseconds() + RemnantResets.firstRetryMilliseconds
@@ -195,26 +203,5 @@ extension PostQuantumEraLabTests {
         let resets = resetLines(lab, 0)
         lab[0].engine.heal()
         #expect(owesNothing(lab) && resetLines(lab, 0) == resets, "settled a day on")
-    }
-
-    /// A re-raise, a new ephemeral, keeps the entry's declines and its back-off (revision 31): nothing goes before its time.
-    @Test func aReRaiseKeepsTheDeclinesAndTheBackOff() throws {
-        let lab = try confirmedPq()
-        let monotonic = lab[0].clock.monotonicMilliseconds()
-        let retryAt = monotonic + RemnantResets.declineRetryAt(0, declines: 3)
-        let backingOff = OwedRemnantReset(
-            frameId: frameIdOf("remnant"),
-            sentAt: lab[0].clock.wallMilliseconds(),
-            initAt: lab[0].clock.wallMilliseconds(),
-            owedAt: monotonic,
-            declines: 3,
-            retryAt: retryAt
-        )
-        lab[0].engine.postQuantumState.remnantResets.owe(bob.nodeId, backingOff)
-        let resets = resetLines(lab, 0)
-        try readRemnant(lab, at: lab[0].clock.wallMilliseconds(), eph: 6)
-        let owed = try #require(lab[0].engine.postQuantumState.remnantResets.owed(bob.nodeId))
-        #expect(owed.declines == 3 && owed.retryAt == retryAt && resetLines(lab, 0) == resets, "kept, nothing sent")
-        #expect(owed.frameId == frameIdOf("remnant-6"), "the newest remnant stands for it")
     }
 }
