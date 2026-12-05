@@ -92,7 +92,7 @@ import Testing
     @Test func replacedAtIsClearedByAForgetAlone() throws {
         let answeredAt = Self.t0 + 10_000
         let (us, them) = try resetAnswered(at: answeredAt)
-        us.sessions.settle(.reset(to: them.nodeId, at: answeredAt + 1, reRooted: true))
+        us.sessions.settle(.reset(to: them.nodeId, at: answeredAt + 1, reRooted: true, unreadable: true))
         #expect(isDeclined(try us.reset(now: answeredAt + 2, cause: .onDemand)), "a re-root keeps it")
 
         us.wipe()

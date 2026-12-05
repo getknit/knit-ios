@@ -28,8 +28,9 @@ internal struct PqRootPacer {
     /// Start times inside the last hour, oldest first.
     private var starts: [Int64] = []
 
-    /// How many re-roots wait for their answer now.
-    var inFlightCount: Int { inFlight.count }
+    /// How many re-roots wait for their answer now. Only the tests read it, and `check.sh analyze` lints Sources alone, so it
+    /// is kept past `unused_declaration` (the `link-seal` precedent).
+    var inFlightCount: Int { inFlight.count } // swiftlint:disable:this unused_declaration
 
     /// Reserves a slot for `peer` at `now`, or `false`: one is already in flight for it, ``maxInFlight`` are, or
     /// ``maxPerHour`` started in the last hour. A reservation that sealed nothing goes back with ``cancel(_:)``.

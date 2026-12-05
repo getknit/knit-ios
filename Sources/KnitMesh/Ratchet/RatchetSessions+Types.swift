@@ -242,12 +242,8 @@ extension RatchetSessions {
             )
         }
 
-        /// A reset sealed at `now`, under a fresh root when `reRooted`, starting our own undecryptable floor when `unreadable`.
-        static func reset(to peer: NodeId, at now: Int64, reRooted: Bool) -> Self {
-            reset(to: peer, at: now, reRooted: reRooted, unreadable: true)
-        }
-
-        /// ``reset(to:at:reRooted:)``, starting our own undecryptable floor only when `unreadable`.
+        /// A reset sealed at `now`, under a fresh root when `reRooted`, starting our own undecryptable floor only when
+        /// `unreadable`: a re-root never does (the `pqxdh` contract, §9).
         static func reset(to peer: NodeId, at now: Int64, reRooted: Bool, unreadable: Bool) -> Self {
             var settlement = Self(
                 peer: peer, replacementAdoptedAt: nil, initAnsweredAt: nil, resetSealedAt: now, clearsConfirmedAt: reRooted)
