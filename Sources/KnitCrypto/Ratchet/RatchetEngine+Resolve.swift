@@ -27,6 +27,8 @@ extension RatchetEngine {
         var abandonedOwnRootTag: Int64?
         /// The tag of a locked peer's refused classical follow-up's root, offered read-only (``followUpCandidates``).
         var followUpTag: Int64?
+        /// The tag of the race remnant's root, offered read-only (``remnantCandidates``).
+        var remnantTag: Int64?
     }
 
     /// A flagged init refused by the floor alone, and our prekeys it names, which are what derive its root: the X25519
@@ -110,6 +112,7 @@ extension RatchetEngine {
             var held = ResolvedSession(session: session, candidates: candidates + remnants + followUps, purge: false)
             held.flooredReset = Self.flooredAtStart(session, initial: initial, context: context)
             held.followUpTag = followUps.first?.tag
+            held.remnantTag = remnants.first?.tag
             return held
         }
         // Both sides initiated: we hold an unconfirmed session we started, and the peer's own init just arrived.
@@ -172,12 +175,10 @@ extension RatchetEngine {
     ) throws(RatchetCryptoError) -> ResolvedSession {
         // Before the staleness check, as the race remnant's: a read-only open needs no clock gate (F4).
         let followUps = try followUpCandidates(session, header: header, initial: initial, context: context)
-        var remnants = ResolvedSession(
-            session: session,
-            candidates: candidates + (try remnantCandidates(session, header: header, initial: initial, context: context)) + followUps,
-            purge: false
-        )
+        let raceRemnants = try remnantCandidates(session, header: header, initial: initial, context: context)
+        var remnants = ResolvedSession(session: session, candidates: candidates + raceRemnants + followUps, purge: false)
         remnants.followUpTag = followUps.first?.tag
+        remnants.remnantTag = raceRemnants.first?.tag
         // A genuinely stale init, no newer than the session we share, changes nothing (`:671`).
         guard initial.at > session.establishedAt else {
             return remnants

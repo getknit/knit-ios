@@ -259,10 +259,11 @@ public struct RatchetEngine: Sendable {
         var ladder = Ladder(
             context: context, resolved: resolved, header: header, scheme: scheme, nonce: nonce, ct: ct, aad: aad, now: now)
         var outcome = ladder.climb()
-        // A frame read under a refused follow-up's root says so, for the ask its caller may owe (F4).
-        if case .opened(let opened) = outcome, let tag = resolved.followUpTag, opened.delta.openedRootTag == tag {
+        // A frame read under its own init's root, F4's follow-up read or the race remnant's, says so, for the reset its caller
+        // may owe (F4, revision 28).
+        if case .opened(let opened) = outcome, [resolved.followUpTag, resolved.remnantTag].contains(opened.delta.openedRootTag) {
             var delta = opened.delta
-            delta.readRefusedFollowUp = true
+            delta.readClassicalRemnant = true
             outcome = .opened(OpenOutcome.Opened(plaintext: opened.plaintext, delta: delta))
         }
         guard case .failed = outcome, let floored = resolved.flooredReset else {

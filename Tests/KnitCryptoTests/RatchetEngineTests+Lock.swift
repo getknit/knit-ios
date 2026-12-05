@@ -28,7 +28,7 @@ extension RatchetEngineTests {
         // Alice sorts first, and her init is classical: the lock refuses it before any race, and bob's own init stays. Its
         // frame is read read-only, as a refused reset's follow-up is (the `pqxdh` contract, §8, F4), and moves nothing.
         let opened = try #require(try bob.open(alice.seal("classical", now: Self.now), now: Self.now).opened)
-        #expect(opened.delta.readRefusedFollowUp && opened.plaintext == Array("classical".utf8))
+        #expect(opened.delta.readClassicalRemnant && opened.plaintext == Array("classical".utf8))
         #expect(bob.session == ours)
     }
 

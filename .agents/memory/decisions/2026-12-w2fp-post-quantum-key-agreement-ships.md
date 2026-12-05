@@ -355,7 +355,7 @@ disagree, the contract wins. The code cites the phases it was built in, 1, 2a (p
   Still owed: the vectors from Android's handoff and Carol's `ios-emitted-v1.json` entries, the interop run, and trials
   T4 to T7. **On a first meeting, a trial allows about 20 minutes for a pin** before counting it as failed.
 
-**Amended 2026-12-05 (the `pqxdh` contract, revisions 22–26):** Android's session lab found four defects of this change,
+**Amended 2026-12-05 (the `pqxdh` contract, revisions 22–31):** Android's session lab found four defects of this change,
 and its answers settled the questions iOS's design pass raised. `680f493c` holds F1 and F2, and the rest follows on
 `feat/pqxdh`.
 
@@ -376,9 +376,21 @@ and its answers settled the questions iOS's design pass raised. `680f493c` holds
 - **F4, a locked peer's unflagged classical follow-up is read read-only** (revisions 25 and 26), at the race branch,
   the start replay and the replacement, before the staleness check: never adopted, anchored, confirmed or counted, its
   chain kept under its own tag, so a re-serve reads `DUPLICATE`. The gate is the lock alone; revision 13's race remnant
-  stays its own, ungated rule. A first verdict read so, while our session is post-quantum, sends a `CTL_SESSION_RESET`
-  ask gated `.confirmedOnly`, once per init ephemeral and once per peer per 6 h, in memory. "Newer" compares the peer's
-  stamps as they are when we are the post-quantum root's responder, and with the skew bound when we are its initiator.
+  stays its own, ungated rule. A first verdict read so, or read as a race remnant, while our session is post-quantum and
+  confirmed, makes our own v4 `UNREADABLE` reset owed (revision 28, replacing revision 22's `CTL_SESSION_RESET` ask,
+  which a wiped peer can't open and a live one answers classically): uncounted, through the refusal's own path past its
+  evidence gate (readiness, our 6 h floor, the roster's budget, qerd), once per init ephemeral and once per peer per 6 h,
+  in memory, and retried at the pin and the heal when it declines (`RemnantResets`). "Newer" compares the peer's stamps
+  as they are when we are the post-quantum root's responder, and with the skew bound when we are its initiator. The peer
+  adopts the reset by the kind rule and re-seals its day under the post-quantum root.
+  The remnant's stamp is compared raw (as responder, both stamps are the peer's) and stored clamped to
+  `max(now, establishedAt) + skew` (revisions 30 and 31). The owed entry keeps its id, signed time and that stamp, never
+  the frame; only a signed remnant raises it. Each retry re-runs the gate against the session then held, an entry settles
+  24 h after its newest remnant (revision 29), and a re-raise keeps its declines and back-off (revision 31). Past the roster's budget a remnant's reset is declined and
+  backs off from 60 s, doubling to the 6 h floor, never handed to the heuristic.
+- **Revision 11's own-init gate holds only while our v4 init is unconfirmed** (revision 30). Once confirmed, a refusal
+  falls to the live-evidence check, so a peer that lost its state and its pin of us and sent a lone classical reset
+  draws our v4 reset.
 - **The restore rule** (revisions 23 and 25). The reinstalled node's reset (ADR 2026-10.wcex) toward a peer carrying
   `CAP_PQ` is held in memory until we are ready toward it, whoever the peer is. The keep set is read when it fires: at
   the pin, an accept or an unblock, toward a kept peer or a co-member of a group we hold, blocked co-members included
@@ -386,7 +398,7 @@ and its answers settled the questions iOS's design pass raised. `680f493c` holds
   the keep set with the database, so in practice the hold waits for the user's accept.
 - **Kept true by** `RatchetSessionsPqTests+Resets` and `+Lock`, `RatchetEngineTests+Resets` and `+FollowUps`,
   `PostQuantumEraLabTests+FollowUps`, `PostQuantumAbandonedTicksLabTests`, `MeshEngineQuietReAckTests`,
-  `FollowUpAskTests`, `DmReAckLedgerTests+SealedUnder`, `RatchetRetentionTests`, `RatchetStoreTests` and the restore
+  `RemnantResetGateTests`, `DmReAckLedgerTests+SealedUnder`, `RatchetRetentionTests`, `RatchetStoreTests` and the restore
   cases in `PostQuantumDowngradeEdgeTests`.
 
 **Sources:**

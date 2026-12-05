@@ -26,7 +26,7 @@ extension RatchetEngineTests {
         try alice.initiate(now: Self.now + 600_000)
         let followUp = try alice.seal("follow-up", now: Self.now + 600_000)
         let opened = try #require(try bob.open(followUp, now: Self.now + 600_000).opened)
-        #expect(opened.plaintext == Array("follow-up".utf8) && opened.delta.readRefusedFollowUp)
+        #expect(opened.plaintext == Array("follow-up".utf8) && opened.delta.readClassicalRemnant)
         #expect(bob.session == held, "never adopted, anchored or confirmed")
         #expect(try bob.open(followUp, now: Self.now + 600_001).failure == .duplicate, "a re-serve is benign")
     }
@@ -39,7 +39,7 @@ extension RatchetEngineTests {
         alice.wipe()
         try alice.initiate(now: Self.now - 600_000)
         let opened = try #require(try bob.open(alice.seal("stale", now: Self.now - 600_000), now: Self.now + 10).opened)
-        #expect(opened.delta.readRefusedFollowUp && bob.session == held)
+        #expect(opened.delta.readClassicalRemnant && bob.session == held)
     }
 
     @Test func aFollowUpAtTheStartReplayIsReadReadOnly() throws {
@@ -82,7 +82,8 @@ extension RatchetEngineTests {
         let held = try #require(bob.session)
         #expect(held.confirmed && held.weAreInitiator && held.peerInitEphPub == nil && !bob.peerLocked)
         let opened = try #require(try bob.open(opener, now: Self.now + 2).opened)
-        #expect(opened.plaintext == Array("late opener".utf8) && !opened.delta.readRefusedFollowUp)
+        // Read as a classical remnant, which the caller's lock gate keeps from owing a reset to an unlocked peer.
+        #expect(opened.plaintext == Array("late opener".utf8) && opened.delta.readClassicalRemnant)
         #expect(bob.session == held)
     }
 }

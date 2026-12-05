@@ -88,6 +88,43 @@ import Testing
         #expect(sealedAcks(fixture, fresh) == Set(Self.acked), "sealed once accepted")
     }
 
+    /// Nothing is held or sealed when the root held is still the one named, or nothing the ledger filed is under it.
+    @Test func nothingMovesUnderTheRootHeldOrAnEmptyLedger() throws {
+        let (fixture, android) = try rig()
+        let current = try #require(fixture.engine.ratchet.rootTag(of: alice.nodeId))
+        fixture.engine.reAckAbandonedEra(of: alice.nodeId, abandoning: current)
+        fixture.engine.reAckAbandonedEra(of: alice.nodeId, abandoning: Self.abandoned + 1)
+        #expect(!fixture.engine.presentation.quietReAcks.holds(alice.nodeId) && sealedAcks(fixture, android).isEmpty)
+    }
+
+    /// Ids held apart past the ledger's TTL are gone by the accept: nothing is sealed.
+    @Test func idsHeldApartPastTheTTLSealNothingOnTheAccept() throws {
+        let (fixture, android) = try rig()
+        fixture.engine.reAckAbandonedEra(of: alice.nodeId, abandoning: Self.abandoned)
+        fixture.clock.advance(DmReAckLedger().ttlMilliseconds)
+        fixture.stores.conversations.accept(alice.nodeId.string)
+        fixture.engine.onAccepted(alice.nodeId)
+        #expect(sealedAcks(fixture, android).isEmpty)
+    }
+
+    /// A quiet read that fails is the safe side: the ids wait apart, never sealed.
+    @Test func aQuietReadThatFailsHoldsApart() throws {
+        let failable = FailableStores()
+        let fixture = try EngineFixture.ratcheting(me, stores: failable.stores)
+        let android = try AndroidPeer(alice)
+        try fixture.pin(android)
+        fixture.link(alice)
+        fixture.deliver(
+            try android.dm(Self.intro, to: me, prekey: try fixture.ourPrekey(), id: frameIdOf("intro-1"), sentAt: now), from: android)
+        let stamp = fixture.clock.wallMilliseconds()
+        fixture.engine.reAcks.record(acked: Self.acked[0], author: alice.nodeId.string, rootTag: Self.abandoned, receiptId: "r", now: stamp)
+        fixture.transport.clear()
+        failable.blocks.failsReads = true
+        fixture.engine.reAckAbandonedEra(of: alice.nodeId, abandoning: Self.abandoned)
+        failable.blocks.failsReads = false
+        #expect(fixture.engine.presentation.quietReAcks.holds(alice.nodeId) && sealedAcks(fixture, android).isEmpty)
+    }
+
     /// The hold apart ages out at the ledger's TTL after its newest hold, and a clock stepped back drops it too.
     @Test func theHoldApartAgesOutAtTheLedgersTTL() {
         var held = QuietReAcks(ttlMilliseconds: 1000)

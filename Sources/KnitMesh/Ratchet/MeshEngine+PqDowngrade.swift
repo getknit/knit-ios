@@ -109,28 +109,70 @@ extension MeshEngine {
         guard evidence == .resets else {
             return
         }
+        _ = sendDowngradeReset(to: sender, frame: (id: envelope.id, sentAt: envelope.sentAt), remnant: false, now: now)
+    }
+
+    /// What one attempt at a remnant's owed reset came to (``sendOwedDowngradeReset(to:frame:now:)``).
+    enum OwedResetAttempt: Equatable {
+        /// Sent: nothing is owed any more.
+        case sent
+        /// Not ready toward the peer, or our undecryptable floor shut: it waits, with no back-off.
+        case waiting
+        /// Declined, by qerd or past the roster's budget: it backs off.
+        case declined
+    }
+
+    /// The reset a classical remnant made owed (``oweResetAfterRemnant(_:_:)``), uncounted, through a counted refusal's own
+    /// path past its evidence gate, which our own post-quantum root would shut (the `pqxdh` contract, §8, revision 28): one
+    /// want for the peer's `pqkeys` when we are not ready, which its pin answers; our 6 h undecryptable floor; the roster's
+    /// budget; and qerd's declines in ``sendSessionReset(to:now:cause:)``. `frame` is the remnant's id and signed time.
+    func sendOwedDowngradeReset(to sender: NodeId, frame: (id: String, sentAt: Int64), now: Int64) -> OwedResetAttempt {
+        guard readPostQuantumTarget(of: sender).kem != nil else {
+            wantPqKeys(of: sender, reason: .refusedClassicalInit)
+            return .waiting
+        }
+        guard ratchet.undecryptableFloorOpen(of: sender, now: now) else {
+            log.log(.info, "mesh the reset owed \(sender) waits for our undecryptable floor")
+            return .waiting
+        }
+        return sendDowngradeReset(to: sender, frame: frame, remnant: true, now: now)
+    }
+
+    /// Our v4 reset toward `sender` for the refusal or `remnant` of the frame `frame` names, within the roster's budget. Past
+    /// it, a refusal goes to the 3-frame heuristic, counted, and is settled; a remnant's frame opened and is no evidence for
+    /// the heuristic, so it is declined, uncounted, and stays owed (Android's `downgradeGates`, `InboundPipeline.kt:4485-4497`
+    /// at knit-next's uncommitted stage 3).
+    private func sendDowngradeReset(
+        to sender: NodeId, frame: (id: String, sentAt: Int64), remnant: Bool, now: Int64
+    ) -> OwedResetAttempt {
         // A direct contact is reset at once; a peer in the keep set only through a group roster draws on one budget of 4 an
         // hour, past which it falls back to the 3-frame heuristic, counted (the `pqxdh` contract, §8, revision 16).
         let direct = isDirectContact(sender)
         let monotonic = clock.monotonicMilliseconds()
         guard direct || postQuantumState.rosterResets.available(now: monotonic) else {
+            guard !remnant else {
+                log.log(.info, "mesh the reset owed \(sender) waits on the roster's hour")
+                return .declined
+            }
             postQuantumState.counts.pqRosterResetsDeclined += 1
             log.log(.info, "mesh downgrade gate: the roster's reset budget is spent; \(sender) falls back to the heuristic")
-            guard ratchet.noteUndecryptable(from: sender, frameId: envelope.id, sentAt: envelope.sentAt, now: now) else {
-                return
+            guard ratchet.noteUndecryptable(from: sender, frameId: frame.id, sentAt: frame.sentAt, now: now) else {
+                return .sent
             }
             if case .declined(let reason) = sendSessionReset(to: sender, now: now, cause: .unreadable) {
                 log.log(.info, "mesh no session reset to \(sender): \(reason)")
             }
-            return
+            return .sent
         }
         switch sendSessionReset(to: sender, now: now, cause: .unreadable) {
         case .sent:
             if !direct {
                 postQuantumState.rosterResets.take(now: monotonic)
             }
+            return .sent
         case .declined(let reason):
             log.log(.info, "mesh no post-quantum reset to \(sender): \(reason)")
+            return .declined
         }
     }
 
@@ -167,6 +209,7 @@ extension MeshEngine {
     func postQuantumPinned(_ peer: NodeId) {
         flushPendingDirect(to: peer)
         releaseOwedReset(to: peer)
+        retryOwedRemnantReset(of: peer, force: true)
         reRootAtOnceIfDue(peer)
     }
 
@@ -239,10 +282,10 @@ extension MeshEngine {
     // MARK: The re-seals a race owes
 
     /// What an opened frame's committed unit owes on post-quantum's account: the re-seals a race owes
-    /// (``resealAbandoned(_:arrival:_:)``), and the ask a refused follow-up draws (``askAfterRefusedFollowUp(_:_:)``).
+    /// (``resealAbandoned(_:arrival:_:)``), and the reset a classical remnant makes owed (``oweResetAfterRemnant(_:_:)``).
     func followFirstOpen(_ delta: RatchetEngine.OpenDelta?, arrival: RatchetArrival, _ open: DirectOpen) {
         resealAbandoned(delta, arrival: arrival, open)
-        askAfterRefusedFollowUp(delta, open)
+        oweResetAfterRemnant(delta, open)
     }
 
     /// What an open that left our own pending init owes our sent DMs, at its first verdict alone (the `pqxdh` contract, §8,

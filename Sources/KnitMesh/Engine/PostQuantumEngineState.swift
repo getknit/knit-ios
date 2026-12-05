@@ -26,8 +26,8 @@ internal struct PostQuantumEngineState {
     /// pin, an accept or an unblock fires it toward a kept peer or a group co-member, and nothing drops it. In memory: the
     /// next stale init the peer sends asks again.
     var owedResets: Set<NodeId> = []
-    /// The one-off asks a locked peer's refused classical follow-up drew (§8, revisions 22 and 25, F4).
-    var followUpAsks = FollowUpAsks()
+    /// The owed resets a locked peer's classical remnants raised (§8, revisions 22, 25 and 28, F4).
+    var remnantResets = RemnantResets()
 
     /// The state of an engine whose mode is `mode`, nothing counted or derived yet.
     init(mode: PostQuantumMode) {

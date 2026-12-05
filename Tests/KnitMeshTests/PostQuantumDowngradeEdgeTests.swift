@@ -11,15 +11,15 @@ import Testing
 /// the contract says and answer nothing; a refusal this phone is not ready to answer asks for the peer's keys; our floor
 /// shut, a reset declined, the roster's budget spent and a read that fails each leave the pair as it was.
 @Suite struct PostQuantumDowngradeEdgeTests {
-    private let alice = TestPeer(seed: 1)
-    private let bob = TestPeer(seed: 2)
+    let alice = TestPeer(seed: 1)
+    let bob = TestPeer(seed: 2)
     private static let day: Int64 = 86_400_000
     /// A profile's bits with neither the ratchet's nor `CAP_PQ`: a phone that never ran the ratchet.
     private static let noRatchet: Int64 = 0xF
 
     /// Alice, post-quantum on, holding Android bob's profile with `capabilities` and his `pqkeys` pinned at her clock, and
     /// his thread accepted, so he is locked, unless `accepted` says not.
-    private func locked(
+    func locked(
         stores: MeshStores = .inMemory(), capabilities: Int64 = AndroidPeer.capabilities, accepted: Bool = true
     ) throws -> (fixture: EngineFixture, android: AndroidPeer) {
         let fixture = try EngineFixture.postQuantum(alice, stores: stores, keychain: KeptSecretStore(alice.keys.storedForm), seed: 7)
@@ -34,11 +34,11 @@ import Testing
         return (fixture, android)
     }
 
-    private func refusals(_ fixture: EngineFixture) -> Int {
+    func refusals(_ fixture: EngineFixture) -> Int {
         fixture.engine.postQuantumCounts.pqDowngradeRefused
     }
 
-    private func resetLines(_ fixture: EngineFixture) -> Int {
+    func resetLines(_ fixture: EngineFixture) -> Int {
         fixture.log.all.filter { $0.contains("ratchet reset to") }.count
     }
 
@@ -242,78 +242,5 @@ import Testing
         fixture.deliver(try carol.pqKeys(version: now, id: frameIdOf("pqkeys-carol"), sentAt: now), from: carol)
         #expect(fixture.log.all.contains { $0.contains("mesh the reset owed \(carol.nodeId) since its pqkeys pinned did not go") })
         #expect(fixture.engine.postQuantumState.owedResets == [TestPeer(seed: 4).nodeId])
-    }
-
-    // MARK: The restore rule's keep set (revision 25)
-
-    /// Alice holding bob's profile, `CAP_PQ` in it, with his reinstalled-node reset held, his `pqkeys` not yet pinned.
-    private func heldForBob() throws -> EngineFixture {
-        let fixture = try EngineFixture.postQuantum(alice, keychain: KeptSecretStore(alice.keys.storedForm), seed: 7)
-        let android = try AndroidPeer(bob)
-        let now = fixture.clock.wallMilliseconds()
-        let capable = AndroidPeer.capabilities | Capabilities.pq.rawValue
-        fixture.deliver(try bob.profile(publishedAt: now, capabilities: capable, prekey: android.prekey.info, pqv: now), from: bob)
-        #expect(fixture.engine.reinstallResetWaits(for: bob.nodeId))
-        return fixture
-    }
-
-    private func pinBob(_ fixture: EngineFixture) throws {
-        let now = fixture.clock.wallMilliseconds()
-        fixture.deliver(try bob.pqKeys(version: now, id: frameIdOf("pqkeys-bob"), sentAt: now), from: bob)
-        #expect(fixture.postQuantum(of: bob)?.isPinned == true)
-    }
-
-    /// A stranger's reset stays held through its pin, since the keep set is read when it fires, and goes on the accept.
-    @Test func aStrangersHeldResetStaysHeldThroughItsPinAndGoesOnTheAccept() throws {
-        let fixture = try heldForBob()
-        try pinBob(fixture)
-        #expect(resetLines(fixture) == 0 && fixture.engine.postQuantumState.owedResets == [bob.nodeId], "held, not sent")
-        fixture.stores.conversations.accept(bob.nodeId.string)
-        fixture.engine.onAccepted(bob.nodeId)
-        #expect(resetLines(fixture) == 1 && fixture.engine.postQuantumState.owedResets.isEmpty)
-    }
-
-    /// A blocked co-member of a group we hold gets it at the pin: ADR 010 keeps seeds flowing to it, and this reset forces
-    /// its seed flush (qerd). A block never drops a held reset.
-    @Test func aBlockedCoMembersHeldResetGoesAtThePinAndABlockDropsNothing() throws {
-        let fixture = try heldForBob()
-        let roster = [alice, bob].map { GroupMember(nodeId: $0.nodeId.string) }
-        fixture.stores.groups.save(GroupRecord(id: "g-1", createdBy: alice.nodeId.string, createdAt: 1, roster: roster))
-        fixture.engine.block(bob.nodeId)
-        #expect(fixture.engine.postQuantumState.owedResets == [bob.nodeId], "a block drops nothing")
-        try pinBob(fixture)
-        #expect(resetLines(fixture) == 1, "sent at the pin, to a blocked co-member")
-    }
-
-    /// Blocked and in no group, the held reset stays through the pin; the unblock of an accepted peer sends it.
-    @Test func aBlockedPeersHeldResetStaysHeldAndGoesOnTheUnblock() throws {
-        let fixture = try heldForBob()
-        fixture.stores.conversations.accept(bob.nodeId.string)
-        fixture.engine.block(bob.nodeId)
-        try pinBob(fixture)
-        #expect(resetLines(fixture) == 0 && fixture.engine.postQuantumState.owedResets == [bob.nodeId])
-        fixture.engine.unblock(bob.nodeId)
-        #expect(resetLines(fixture) == 1 && fixture.engine.postQuantumState.owedResets.isEmpty)
-    }
-
-    /// The safety-number verify accepts their DM, so a stranger's held reset goes on it (revision 27).
-    @Test func aHeldResetGoesOnTheVerify() throws {
-        let fixture = try heldForBob()
-        try pinBob(fixture)
-        #expect(resetLines(fixture) == 0)
-        fixture.engine.setVerified(bob.nodeId, true)
-        #expect(resetLines(fixture) == 1 && fixture.engine.postQuantumState.owedResets.isEmpty)
-    }
-
-    /// A renewed `pqkeys` frame fires it too, once the peer is kept by then (revision 27): every pin is a trigger.
-    @Test func aHeldResetGoesOnARenewedPin() throws {
-        let fixture = try heldForBob()
-        try pinBob(fixture)
-        fixture.stores.conversations.accept(bob.nodeId.string)
-        #expect(resetLines(fixture) == 0, "an accept written to the store alone fires nothing")
-        fixture.clock.advance(PqKeysChurn.refillMilliseconds)
-        let now = fixture.clock.wallMilliseconds()
-        fixture.deliver(try bob.pqKeys(version: now, id: frameIdOf("pqkeys-bob-2"), sentAt: now), from: bob)
-        #expect(resetLines(fixture) == 1 && fixture.engine.postQuantumState.owedResets.isEmpty)
     }
 }

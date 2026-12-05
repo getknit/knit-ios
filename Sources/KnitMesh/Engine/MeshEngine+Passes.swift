@@ -92,6 +92,8 @@ extension MeshEngine {
         // The ✓✓ of an abandoned init held apart while we were quiet, released once we no longer are (the `pqxdh` contract,
         // §9, F2), after the flush, which their release runs itself.
         releaseAllQuietReAcks()
+        // The v4 resets classical remnants made owed and that did not go (the `pqxdh` contract, §8, revision 28).
+        retryOwedRemnantResets()
         retryOwedTicks()
         syncPrekey(atStart: false)
         // The `pqkeys` frames our peers' profiles say we lack (the `pqxdh` contract, §5), and the asks then due.

@@ -998,8 +998,12 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
   (`OpenDelta.abandonedOwnRootTag`, `DmReAckLedger.sealedUnder`) are re-sent under the root held now, or wait apart in
   `QuietReAcks` toward a quiet, unaccepted row. While `prevRoot` drains, `RatchetRetention.retiredLocalEpochs` retires
   nothing as acked past (`drainsUntil`). A locked peer's unflagged classical follow-up is read read-only at all three
-  refusal sites (`followUpCandidates`, `OpenDelta.readRefusedFollowUp`), and draws one `CTL_SESSION_RESET` ask
-  (`askAfterRefusedFollowUp`, `FollowUpAsks`). The reinstalled node's reset toward a `CAP_PQ` peer is held
+  refusal sites (`followUpCandidates`); that read or the race remnant's (`OpenDelta.readClassicalRemnant`) makes our own
+  v4 `UNREADABLE` reset owed, uncounted, through the refusal's floors (`oweResetAfterRemnant`,
+  `sendOwedDowngradeReset`), once per ephemeral and per peer per 6 h, retried at the pin and the heal (`RemnantResets`,
+  revision 28; the entry keeps the remnant's id, signed time and init stamp, compared raw and stored clamped, re-runs the gate at each retry and
+  settles a day after its newest remnant, revisions 29 to 31). `downgradeEvidence`'s own-init gate holds only while
+  our v4 init is unconfirmed (revision 30). The reinstalled node's reset toward a `CAP_PQ` peer is held
   (`reinstallResetWaits`) and fires at the pin, an accept or an unblock toward a kept peer or a group co-member
   (`releaseOwedReset`), never dropped.
 

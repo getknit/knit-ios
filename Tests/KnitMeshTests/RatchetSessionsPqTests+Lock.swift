@@ -84,6 +84,13 @@ extension RatchetSessionsPqTests {
         #expect(
             alice.sessions.downgradeEvidence(from: peer, sentAt: Self.now + 120_000, pinnedAt: Self.now, now: Self.now + 120_000)
                 == .meetsOwnInit)
+        // Once bob confirms it, the gate no longer holds (revision 30): past our floor, a refusal resets.
+        let onNewRoot = try alice.seal("on the new root", to: bob, now: Self.now + 120_001)
+        #expect(try bob.open(onNewRoot, from: alice, now: Self.now + 120_001) != nil)
+        #expect(try alice.open(try bob.seal("confirmed", to: alice, now: Self.now + 120_002), from: bob, now: Self.now + 120_002) != nil)
+        #expect(alice.session(with: bob)?.confirmed == true)
+        let later = Self.now + 120_000 + RatchetResetPolicy.resetMilliseconds
+        #expect(alice.sessions.downgradeEvidence(from: peer, sentAt: later, pinnedAt: Self.now, now: later) == .resets)
     }
 
     /// A frame the peer sealed on the old root before our re-root lands still opens (the `pqxdh` contract, §9, revision 15;
