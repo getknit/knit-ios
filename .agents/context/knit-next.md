@@ -712,6 +712,16 @@ Kotlin wins.
     refactor only: `RatchetSessions.sealCtl`'s `AnswerSeal.Quiet` and its `acceptedPeer`,
     `AcceptanceSnapshot.acceptsPeer`, the gated seed sends and the per-member back-off of `seedSendFloorOpen`, and
     `onAcceptanceMoved`'s ack and re-send pass. No vector, JSON or schema file moved. The pin stays.
+  - **Mirrored ahead of the pin, on the branch** (ADR 2026-12.w2fp, the paired change `pqxdh`, knit-next ADR
+    2026-11.d97g; knit-ios #70): post-quantum DM sessions and identity keys, to the contract's revision 21. Phase 4
+    copied `ratchet-v1.json` and `keyed-v1.json` with `sync-vectors.py --only … --knit-next ~/source/knit-next-pqxdh` from
+    knit-next's `feat/pqxdh` at `1e86c71d1` (Android's first handoff; its vectors are `b1e062a09`'s). The post-quantum
+    entries (`kats.mlkem1024`, `kats.mldsa87`, `kats.pqxdh`, `dmV4`, `negative[18..24]`, `pqkeysRejects`,
+    `pqkeysAccepts`, `frames.alicePqKeys`, `frames.aliceProfilePq`) are replayed; no earlier ratchet or keyed entry
+    moved. From `wire-v1.json` only `keyReqContentPq` was taken, verbatim, appended to the pinned copy: a whole sync
+    also brings 34 entries from knit-next `main` past the pin that this build does not model (group lanes and talk, app
+    updates, MeshCore, read receipts, thumbnails), which wait for the pin move. So that copy's `source` still names the
+    pin, and `sync-vectors.py --check` reads it as stale against `1e86c71d1`. The pin stays.
 - The `.agents/context/` files in this repo (`wire-format.md`, `ble-transport.md`, `crypto.md`,
   `custody.md`) were read at `02051b64`, and what moved was checked again at each pin since, last at `f018bc8ce`.
   Moving the pin means re-reading the files below and updating those four, in the same change, then running

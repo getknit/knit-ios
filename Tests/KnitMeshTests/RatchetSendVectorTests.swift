@@ -48,6 +48,23 @@ import Testing
             replay.sentByTheEngine + replay.sealedByTheFacade == transcript.steps.filter { $0.actor == "alice" && $0.op == "seal" }.count)
     }
 
+    /// `dmV4`'s v4 opening through both engines (the `pqxdh` contract, "Vectors"): Alice, ready toward Bob, sends her two
+    /// DMs from waiting rows, each a v4 frame carrying the init with the recorded `kem` draw, signed byte for byte as the
+    /// file lists; Bob's engine opens both under his KEM prekey and answers v3 under the post-quantum root; and Alice's next
+    /// DM, past his answer, goes v3. Every seal is one the pipeline makes by its own rules.
+    @Test(.enabled(if: PostQuantumGate.system.isAvailable(), "ML-KEM needs iOS 26 or macOS 26"))
+    func theV4OpeningThroughBothEngines() throws {
+        let transcript = try #require(RatchetVectorReplay.file.dmV4.first { $0.name == "v4Opening" })
+        let replay = try SendReplay(transcript, engines: ["alice", "bob"])
+        for step in transcript.steps {
+            try replay.run(step)
+        }
+        #expect(replay.spent, "both took every draw their plans list")
+        let seals = transcript.steps.filter { $0.op == "seal" }
+        #expect(replay.sentByTheEngine == seals.count && replay.sealedByTheFacade == 0, "every seal through an engine")
+        #expect(seals.map(\.version) == [4, 4, 3, 3])
+    }
+
     @Test(arguments: ["resealNewFirst", "resealOldFirst"])
     func theResealPairThroughBothEngines(name: String) throws {
         let transcript = try #require(RatchetVectorReplay.file.dm.first { $0.name == name })
@@ -139,7 +156,8 @@ private final class SendReplay {
         let plaintext = try Replay.bytes(hex)
         let v3 = step.version == EncEnvelope.Version.compactRatchet
         let row = try sentRow(step, plaintext, by: actor, to: peer)
-        if let row, step.signed != false, sealsByItsRules(row, plaintext: plaintext, v3: v3) {
+        let v4 = step.version == EncEnvelope.Version.pqInit
+        if let row, step.signed != false, sealsByItsRules(row, plaintext: plaintext, v3: v3, v4: v4) {
             var waiting = row
             waiting.pendingKey = true
             actor.stores.messages.save(waiting)
@@ -185,8 +203,12 @@ private final class SendReplay {
         )
     }
 
-    /// Whether the pipeline seals `row` as the step did: the same plaintext, in the scheme the peer's pinned bits choose.
-    private func sealsByItsRules(_ row: MessageRecord, plaintext: [UInt8], v3: Bool) -> Bool {
+    /// Whether the pipeline seals `row` as the step did: the same plaintext, in the scheme the peer's pinned bits choose, or
+    /// the named layout under a pending v4 init, which the session row picks whatever is offered (the `pqxdh` contract, §6).
+    private func sealsByItsRules(_ row: MessageRecord, plaintext: [UInt8], v3: Bool, v4: Bool = false) -> Bool {
+        if v4 {
+            return MeshEngine.content(of: row).encoded == plaintext
+        }
         let bytes = MeshEngine.content(of: row).sealBytes(v3: CryptoScheme.readsCryptoV3(Replay.file.profiles.capabilities))
         return bytes.plaintext == plaintext && (bytes.scheme == EncEnvelope.Version.compactRatchet) == v3
     }
@@ -309,9 +331,10 @@ private final class SendReplay {
         }
         var plain = pinned
         plain.capabilities = Capabilities(rawValue: pinned.capabilities ?? 0).subtracting(.ratchet).rawValue
-        actor.stores.peers.upsert(plain)
+        // Unguarded both ways: a peer whose `pqkeys` is pinned keeps its ratchet bits through a plain upsert (`pqxdh` §8).
+        actor.stores.peers.upsertUnlocked(plain)
         actor.engine.receiveAdmitted(frame)
-        actor.stores.peers.upsert(pinned)
+        actor.stores.peers.upsertUnlocked(pinned)
     }
 
     /// Bob's receipts for every DM of Alice's he opened before his reset, so only the one the file seals again is unacked:

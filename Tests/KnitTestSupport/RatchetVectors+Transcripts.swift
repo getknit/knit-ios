@@ -18,6 +18,10 @@ extension RatchetVectors {
         public let fixtures: TranscriptFixtures?
         /// The group a group-addressed negative is addressed to, by party name.
         public let groupMembers: [String]?
+        /// What a `negative` case is when it is no transcript: `encapsulationKey` (revision 20), or `nil` for a transcript.
+        public let kind: String?
+        /// The case itself, when `kind` is `encapsulationKey`; it then has no parties, draws or steps.
+        public let encapsulationKey: EncapsulationKeyCase?
     }
 
     /// Rows a pipeline replay's receiver holds before it starts.
@@ -106,16 +110,22 @@ extension RatchetVectors {
         public let holdsPrekeys: [String]
         /// The prekey it pins for each peer, by name in `profiles.prekeys`.
         public let pins: [String: String]
+        /// The KEM prekeys it holds, by name (`transcriptFormat.pq`): `bobKem1` and `aliceKem1`, each `kpkid` 1.
+        public let holdsKemPrekeys: [String]?
+        /// The peers it is ready toward at the start, with the KEM prekey it holds for each; a later `pinKem` step makes
+        /// it ready toward another.
+        public let kemPins: [String: String]?
     }
 
-    /// One injected value: an X25519 pair (`keyPair`, `priv` from `fixtureBytes(32, seed)`), a v2 IV (`iv`), or a group
-    /// epoch seed (`groupSeed`, `fixtureBytes(32, seed)`). v3 draws no IV.
+    /// One injected value: an X25519 pair (`keyPair`, `priv` from `fixtureBytes(32, seed)`), a v2 IV (`iv`), a group
+    /// epoch seed (`groupSeed`, `fixtureBytes(32, seed)`), or one ML-KEM-1024 encapsulation (`kem`, its `kct` and `secret`
+    /// handed back from the encapsulation seam, since this port cannot seed one). v3 draws no IV.
     public struct TranscriptDraw: Decodable, Sendable {
         /// Its place in the party's plan.
         public let index: Int
         /// The fixture seed.
         public let seed: Int
-        /// `keyPair`, `iv` or `groupSeed`.
+        /// `keyPair`, `iv`, `groupSeed` or `kem`.
         public let kind: String
         /// A pair's private scalar.
         public let priv: String?
@@ -125,6 +135,12 @@ extension RatchetVectors {
         public let iv: String?
         /// A group seed's 32 bytes.
         public let groupSeed: String?
+        /// SHA-256 of the encapsulation key a `kem` draw encapsulated to.
+        public let ekSha256: String?
+        /// The ciphertext a `kem` draw produced.
+        public let kct: String?
+        /// The shared secret a `kem` draw produced.
+        public let secret: String?
     }
 
     /// One step. Which fields it carries depends on `op`: `seal`, `open`, `advance`, and stage 3b's `reset` and `skip`.
@@ -208,6 +224,18 @@ extension RatchetVectors {
         /// In `carol`, `true` on a seal the sealing party's own pipeline makes in answer to the open before it (its
         /// `sealDmReceipt` tick), not one its user sends: checked through that open, never sealed on its own.
         public let sealedByPipeline: Bool? // swiftlint:disable:this discouraged_optional_boolean - absent in the file means false
+        /// A v4 seal's or re-root's peer KEM prekey, by name.
+        public let peerKemPrekey: String?
+        /// A `pinKem` step's KEM prekey, by name: from it on the actor is ready toward the peer, and has locked it.
+        public let kemPrekey: String?
+        /// A `pinKem` step's KEM prekey id.
+        public let kpkid: Int?
+        /// A re-root's offered plaintext, `CTL_PQ_ROOT`.
+        public let plaintextOffered: String?
+        /// What a re-root sealed: the offered plaintext, or `CTL_SESSION_RESET` over the actor's own pending classical reset.
+        public let plaintextSealed: String?
+        /// Whether a re-root asks the peer to re-seal its unacked day, as a reset does.
+        public let reSealsWindow: Bool? // swiftlint:disable:this discouraged_optional_boolean - absent in the file means false
 
         private enum CodingKeys: String, CodingKey {
             case step = "step"
@@ -248,6 +276,12 @@ extension RatchetVectors {
             case groupId = "groupId"
             case resealOf = "resealOf"
             case sealedByPipeline = "sealedByPipeline"
+            case peerKemPrekey = "peerKemPrekey"
+            case kemPrekey = "kemPrekey"
+            case kpkid = "kpkid"
+            case plaintextOffered = "plaintextOffered"
+            case plaintextSealed = "plaintextSealed"
+            case reSealsWindow = "reSealsWindow"
         }
     }
 
@@ -295,105 +329,5 @@ extension RatchetVectors {
             case flags = "flags"
             case initial = "init"
         }
-    }
-
-    /// The actor's ratchet state for one peer after a step: secrets as SHA-256 hex, root tags as 16 hex digits, skipped
-    /// keys as contiguous index runs.
-    public struct TranscriptState: Decodable, Sendable {
-        /// Whose state, by party name.
-        public let of: String
-        /// For which peer, by party name.
-        public let peer: String
-        /// The session, or `nil` for none.
-        public let session: TranscriptSession?
-        /// The receive chains, by epoch then root tag.
-        public let recvEpochs: [TranscriptRecvEpoch]
-        /// How many skipped keys are stored.
-        public let skippedKeyCount: Int
-        /// The skipped keys, as runs per epoch and root tag.
-        public let skippedKeys: [TranscriptSkippedRun]
-        /// Our own epochs, the most recently minted first.
-        public let localEpochs: [TranscriptLocalEpoch]
-    }
-
-    /// A session as a state lists it. Its `sendEpochExportSha256` is not read: the spool's epoch export is not in this
-    /// port (ADR 2026-10.5sk9), and the engine keeps no export half.
-    public struct TranscriptSession: Decodable, Sendable {
-        /// SHA-256 of the root.
-        public let rootSha256: String
-        /// Whether the session is confirmed.
-        public let confirmed: Bool
-        /// Whether we initiated it.
-        public let weAreInitiator: Bool
-        /// When it was established.
-        public let establishedAt: Int64
-        /// Our pending init's ephemeral.
-        public let initEphPub: String?
-        /// The peer prekey our init names.
-        public let initPkid: Int
-        /// The peer init we last resolved.
-        public let peerInitEphPub: String?
-        /// The peer epoch we DH against.
-        public let peerBasePub: String?
-        /// Its number.
-        public let peerBaseEpoch: Int
-        /// Our send epoch.
-        public let sendEpoch: Int
-        /// Its key.
-        public let sendEpochPub: String?
-        /// SHA-256 of the next chain key.
-        public let sendChainKeySha256: String?
-        /// Frames sealed in it.
-        public let sendCount: Int
-        /// When it started.
-        public let sendEpochStartedAt: Int64
-        /// The peer epoch it is based on.
-        public let sendEpochBaseEpoch: Int
-        /// The highest of our epochs the peer sealed against.
-        public let highestPeAcked: Int
-        /// SHA-256 of the root being drained.
-        public let prevRootSha256: String?
-        /// Our role under it.
-        public let prevRootWeAreInitiator: Bool
-        /// When it stops draining.
-        public let prevRootExpiresAt: Int64
-        /// When we last sealed a reset.
-        public let lastResetSentAt: Int64
-    }
-
-    /// One receive chain as a state lists it.
-    public struct TranscriptRecvEpoch: Decodable, Sendable {
-        /// The peer's epoch.
-        public let epoch: Int
-        /// The tag of the root that derived it, as 16 hex digits.
-        public let rootTag: String
-        /// Its next index.
-        public let next: Int
-        /// SHA-256 of its chain key.
-        public let chainKeySha256: String
-        /// When it last opened a frame.
-        public let lastUsedAt: Int64
-    }
-
-    /// A run of skipped keys: one epoch, one root, contiguous indices.
-    public struct TranscriptSkippedRun: Decodable, Sendable {
-        /// The peer's epoch.
-        public let epoch: Int
-        /// The tag of the root that derived them.
-        public let rootTag: String
-        /// The first index.
-        public let fromIdx: Int
-        /// The last index.
-        public let toIdx: Int
-    }
-
-    /// One of our epochs as a state lists it.
-    public struct TranscriptLocalEpoch: Decodable, Sendable {
-        /// Its number.
-        public let epoch: Int
-        /// When it was minted.
-        public let createdAt: Int64
-        /// Its public key.
-        public let pub: String
     }
 }

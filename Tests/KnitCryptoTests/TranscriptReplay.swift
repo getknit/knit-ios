@@ -10,6 +10,7 @@ struct TranscriptReplay {
     /// A DM frame as the engine reads it: what a seal step made, or what an open step lists.
     private struct Frame: Equatable {
         let header: RatchetHeader
+        let scheme: DmScheme
         let nonce: [UInt8]?
         let ct: [UInt8]
         let aad: [UInt8]
@@ -70,12 +71,16 @@ struct TranscriptReplay {
         var rows = actor.rows[peer.name] ?? RatchetRows()
         let drawn = actor.draws.count
         var initiation: RatchetEngine.Initiation?
+        // A party ready toward its peer starts a v4 session (`transcriptFormat.pq`).
+        let kem = actor.kemPins[peer.name]
+        #expect(kem?.name == step.peerKemPrekey, "\(label): the KEM prekey sealed against")
         if rows.session == nil {
             initiation = try actor.engine.initiate(
                 peerId: peer.nodeId,
                 identity: actor.identity,
                 peerIdentity: peer.identity.bundle,
                 peerPrekey: pin.prekey,
+                peerKem: kem?.key,
                 now: step.now
             )
         }
@@ -96,9 +101,11 @@ struct TranscriptReplay {
         #expect(result.header == (try #require(step.header).ratchetHeader), "\(label): the header")
         #expect(hexString(result.nonce ?? []) == step.nonce, "\(label): the nonce")
         #expect(hexString(result.ct) == step.ct, "\(label): the ciphertext")
-        let envelope = EncEnvelope(version: step.version ?? 0, nonce: result.nonce ?? [], ct: result.ct, keys: [], ratchet: result.header)
+        #expect(result.scheme.envelopeVersion == step.version, "\(label): the version the row picked")
+        let envelope = EncEnvelope(
+            version: result.scheme.envelopeVersion, nonce: result.nonce ?? [], ct: result.ct, keys: [], ratchet: result.header)
         #expect(hexString(envelope.encoded) == step.encEnvelope, "\(label): the envelope")
-        sealed[step.step] = Frame(header: result.header, nonce: result.nonce, ct: result.ct, aad: aad)
+        sealed[step.step] = Frame(header: result.header, scheme: result.scheme, nonce: result.nonce, ct: result.ct, aad: aad)
     }
 
     /// A DM opened as `InboundPipeline.decryptAndDeliverV2` opens one through `RatchetSessions.contextFor` and
@@ -106,9 +113,12 @@ struct TranscriptReplay {
     /// (`RatchetSessions.kt:143-160`: a minute for `FLAG_RESET`, else an hour), stamped when an open adopts a root.
     private mutating func open(_ step: RatchetVectors.TranscriptStep, actor: ReplayParty, sender: ReplayParty) throws {
         let label = "\(transcript.name) step \(step.step)"
+        let version = try #require(step.version)
+        let scheme = try #require(DmScheme(envelopeVersion: version))
         let frame = Frame(
             header: try #require(step.header).ratchetHeader,
-            nonce: step.version == EncEnvelope.Version.compactRatchet ? nil : hexBytes(try #require(step.nonce)),
+            scheme: scheme,
+            nonce: scheme == .named ? hexBytes(try #require(step.nonce)) : nil,
             ct: hexBytes(try #require(step.ct)),
             aad: hexBytes(try #require(step.aad))
         )
@@ -119,7 +129,7 @@ struct TranscriptReplay {
         let header = frame.header
         let resetRequested = header.flags & RatchetHeader.resetFlag != 0
         let floor: Int64 = resetRequested ? 60_000 : 3_600_000
-        let context = RatchetEngine.OpenContext(
+        var context = RatchetEngine.OpenContext(
             selfNodeId: actor.nodeId,
             peerId: sender.nodeId,
             session: rows.session,
@@ -129,15 +139,19 @@ struct TranscriptReplay {
             identity: actor.identity,
             peerIdentity: sender.identity.bundle,
             prekeyForInit: header.initial.flatMap { initial in actor.prekey(id: initial.pkid) },
+            kemPrekeyForInit: header.initial?.pq.flatMap { pq in actor.kem(id: pq.kpkid) },
             allowReplacement: step.now &- (actor.lastReplacementAt[sender.name] ?? 0) >= floor,
             resetRequested: resetRequested
         )
+        // A party ready toward its peer has locked it (`transcriptFormat.pq`, `pinKem`).
+        context.peerLocked = actor.kemPins[sender.name] != nil
         if let refusal = aboveTheEngine[step.step] {
             try refuse(frame, as: refusal, at: actor, context: context, now: step.now)
             return
         }
         #expect(step.layer == "engine", "\(label): an engine-layer open")
-        let outcome = try actor.engine.open(context, header: header, nonce: frame.nonce, ct: frame.ct, aad: frame.aad, now: step.now)
+        let outcome = try actor.engine.open(
+            context, header: header, scheme: frame.scheme, nonce: frame.nonce, ct: frame.ct, aad: frame.aad, now: step.now)
         #expect(outcome.vectorName == step.expect, "\(label): the outcome")
         #expect(outcome.opened.map { opened in hexString(opened.plaintext) } == step.plaintext, "\(label): the plaintext")
         if let opened = outcome.opened {
@@ -162,10 +176,12 @@ struct TranscriptReplay {
             break
         case .throwsOut:
             #expect(throws: RatchetCryptoError.self, "\(transcript.name): out of the engine, never a typed AEAD_FAIL") {
-                try actor.engine.open(context, header: frame.header, nonce: frame.nonce, ct: frame.ct, aad: frame.aad, now: now)
+                try actor.engine.open(
+                    context, header: frame.header, scheme: frame.scheme, nonce: frame.nonce, ct: frame.ct, aad: frame.aad, now: now)
             }
         case .refuses(let failure, _):
-            let outcome = try actor.engine.open(context, header: frame.header, nonce: frame.nonce, ct: frame.ct, aad: frame.aad, now: now)
+            let outcome = try actor.engine.open(
+                context, header: frame.header, scheme: frame.scheme, nonce: frame.nonce, ct: frame.ct, aad: frame.aad, now: now)
             #expect(outcome.failure == failure, "\(transcript.name): the engine's refusal")
         }
     }
@@ -198,7 +214,14 @@ extension RatchetVectors.TranscriptHeader {
             ek: hexBytes(ek),
             pe: pe,
             n: n,
-            initial: initial.map { initial in RatchetInit(eph: hexBytes(initial.eph), pkid: initial.pkid, at: initial.at) },
+            initial: initial.map { initial in
+                RatchetInit(
+                    eph: hexBytes(initial.eph),
+                    pkid: initial.pkid,
+                    at: initial.at,
+                    pq: initial.pq.map { pq in PqInit(kpkid: pq.kpkid, kct: hexBytes(pq.kct ?? "")) }
+                )
+            },
             flags: flags
         )
     }

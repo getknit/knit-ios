@@ -19,6 +19,11 @@ final class ReplayParty {
     var rows: [String: RatchetRows] = [:]
     /// When it last adopted a replacement from each peer: `RatchetSessions`' in-memory floor (`RatchetSessions.kt:103-104`).
     var lastReplacementAt: [String: Int64] = [:]
+    /// The KEM prekeys it holds (`holdsKemPrekeys`, `transcriptFormat.pq`), each from its fixed seed.
+    let kems: [KemPrekey]
+    /// The peers it is ready toward, by name, with the KEM prekey it encapsulates to and that prekey's name: the start's
+    /// `kemPins`, and each later `pinKem` step's. Ready means locked too, so a classical init from that peer is refused.
+    var kemPins: [String: (name: String, key: RatchetEngine.PeerKemKey)] = [:]
 
     var nodeId: NodeId { identity.nodeId }
 
@@ -36,14 +41,50 @@ final class ReplayParty {
             pinned[peer] = (prekeyName, try #require(PeerPrekey(verifying: held.info, signedBy: bundle)))
         }
         pins = pinned
+        let signer = identity
+        kems = try (entry.holdsKemPrekeys ?? []).map { kemName in
+            try KemPrekey.mint(id: 1, seed: try Self.kemSeed(kemName, file: file), signedBy: signer, createdAt: 0)
+        }
+        var ready: [String: (name: String, key: RatchetEngine.PeerKemKey)] = [:]
+        for (peer, kemName) in entry.kemPins ?? [:] {
+            ready[peer] = (kemName, try Self.peerKem(kemName, file: file))
+        }
+        kemPins = ready
         let plan = DrawPlan(owner: name, plan: transcript.draws[name] ?? [])
         draws = plan
-        engine = RatchetEngine(keyPair: { plan.keyPair() }, iv: { plan.iv() })
+        engine = RatchetEngine(
+            keyPair: { plan.keyPair() },
+            iv: { plan.iv() },
+            encapsulate: { key throws(PostQuantumError) in try plan.encapsulate(to: key) }
+        )
     }
 
     /// The prekey this party holds for an init's `pkid`, as `IdentityKeyStore.prekeyPrivFor` finds it.
     func prekey(id: Int) -> SignedPrekey? {
         holds.first { $0.id == id }
+    }
+
+    /// The KEM prekey this party holds for a v4 init's `kpkid`, as `PrekeyRing.kemPrekey(id:)` finds it.
+    func kem(id: Int) -> KemPrekey? {
+        kems.first { $0.id == id }
+    }
+
+    /// The fixed seed `d‖z` of the KEM prekey `name` (`transcriptFormat.pq`: `bobKem1` from `kats.mlkem1024`, `aliceKem1` from
+    /// `kats.pqxdh.pqkeysSigningBytes`), each `fixtureBytes(64, seed)`.
+    static func kemSeed(_ name: String, file: RatchetVectors.File) throws -> [UInt8] {
+        let kats = file.kats
+        let seeds = [
+            kats.mlkem1024.prekey: (kats.mlkem1024.seed, kats.mlkem1024.seedSeed),
+            kats.pqxdh.pqkeysSigningBytes.kemPrekey: (kats.pqxdh.pqkeysSigningBytes.kemSeed, kats.pqxdh.pqkeysSigningBytes.kemSeedSeed),
+        ]
+        let (seed, fixture) = try #require(seeds[name], "a KEM prekey the file seeds: \(name)")
+        #expect(hexBytes(seed) == fixtureBytes(PostQuantumCrypto.kemSeedByteCount, seed: fixture), "\(name) is fixtureBytes(64, seed)")
+        return hexBytes(seed)
+    }
+
+    /// The KEM prekey `name` as a peer ready toward its owner encapsulates to it: `kpkid` 1, as every one in the file is.
+    static func peerKem(_ name: String, file: RatchetVectors.File) throws -> RatchetEngine.PeerKemKey {
+        RatchetEngine.PeerKemKey(id: 1, publicKey: try PostQuantumCrypto.kemPublicKey(seed: try kemSeed(name, file: file)))
     }
 
     private static func identity(_ name: String, file: RatchetVectors.File) throws -> IdentityKeys {
@@ -101,6 +142,16 @@ final class DrawPlan: Sendable {
             return RatchetCrypto.randomNonce()
         }
         return hexBytes(iv)
+    }
+
+    /// A `kem` draw handed back from the encapsulation seam, as this port cannot seed ML-KEM: the recorded ciphertext and
+    /// secret, once the key it was asked to encapsulate to is the one the draw names by digest.
+    func encapsulate(to key: [UInt8]) throws(PostQuantumError) -> PostQuantumCrypto.Encapsulation {
+        guard let draw = next("kem"), let kct = draw.kct, let secret = draw.secret else {
+            throw .encapsulation
+        }
+        #expect(sha256Hex(key) == draw.ekSha256, "\(owner)'s kem draw \(draw.index) encapsulates to the key it names")
+        return (kct: hexBytes(kct), secret: hexBytes(secret))
     }
 
     /// A group epoch seed, as A9's group engine draws one from the same plan as the DM engine.

@@ -87,7 +87,8 @@ public struct RatchetEngine: Sendable {
     /// ciphertext `kct`, never the secret, so every seal rebuilds the init from the row until the peer answers, as v4.
     ///
     /// Throws where Tink throws: a peer key X25519 refuses (a low-order or malformed identity key or prekey), and a KEM
-    /// prekey the encapsulation refuses (``RatchetCryptoError/postQuantum(_:)``).
+    /// prekey the modulus check or the encapsulation refuses (``RatchetCryptoError/postQuantum(_:)``), the check first, so
+    /// the encapsulation seam is never called for a key it fails, and nothing is drawn after the ephemeral.
     public func initiate(
         peerId: NodeId,
         identity: IdentityKeys,
@@ -101,6 +102,12 @@ public struct RatchetEngine: Sendable {
         let root: [UInt8]
         var pq = PqSession()
         if let peerKem {
+            // The modulus check runs here, ahead of the seam, as Android runs it ahead of its encapsulation (the `pqxdh`
+            // contract, §4 step 6, revision 2; `negative.malformedEncapsulationKey`): so a replay's recorded seam is never
+            // handed a key the system's encapsulation would refuse.
+            guard PostQuantumCrypto.acceptsEncapsulationKey(peerKem.publicKey) else {
+                throw .postQuantum(.invalidKey)
+            }
             let sent: PostQuantumCrypto.Encapsulation
             do {
                 sent = try encapsulate(peerKem.publicKey)

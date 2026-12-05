@@ -346,6 +346,10 @@ extension RatchetSessions {
             fresh.pq.previousPostQuantum = held?.pq.postQuantum ?? false
         }
         fresh.prevRootExpiresAt = held == nil ? 0 : request.now &+ RatchetEngine.previousRootMilliseconds
+        // Our own undecryptable floor outlives the root it was stamped under: a re-root stamps no new one (§9), so the last
+        // reset's stays on the row, as Android's does (`dmV4`'s `reRootOverOwnReset`, step 10), and a restart cannot reopen
+        // the floor early. A reset's own stamp overwrites it in `commitSeal`.
+        fresh.lastUnreadableResetAt = held?.lastUnreadableResetAt ?? 0
         // Our reset is no race lost: whatever the slot holds now is never ours to reclaim, the drained root included, since a
         // reset over our own first contact's lost race abandons that init for good (`:771-774`, knit-next ADR 2026-10.4mjm).
         fresh.prevRootOwnInitAt = nil

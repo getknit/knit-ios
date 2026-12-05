@@ -44,10 +44,19 @@ import Testing
         "v3NonEmptyNonce": [2: .notCalled("a v3 envelope's nonce is empty: InboundPipeline.nonceShapeValid (P5)")],
         "v2EmptyNonce": [2: .refuses(.badHeader, "a v2 nonce is 12 bytes: the engine refuses it as nonceShapeValid does")],
         "v3ToGroup": [2: .notCalled("a DM form addressed to a group: InboundPipeline.decryptAndDeliverV2 (P5)")],
+        // Android's pipeline refuses both by version before its engine (`InboundPipeline.pqShapeValid`); this engine checks
+        // the header against the envelope's scheme before any key work too (the `pqxdh` contract, §6, "Bad headers").
+        "v4WithoutPq": [1: .refuses(.badHeader, "a v4 init with no KEM half: a bad header by version")],
+        "v3WithPq": [1: .refuses(.badHeader, "a v3 init with a KEM half: a bad header by version")],
     ]
 
     static let dmNames = file.dm.map(\.name).filter { deferred[$0] == nil }
-    static let negativeNames = file.negative.map(\.name)
+    /// The `negative` cases that are transcripts; `malformedEncapsulationKey` is none (`kind`, revision 20), and
+    /// ``PostQuantumVectorTests`` replays it.
+    static let negativeNames = file.negative.filter { $0.kind == nil }.map(\.name)
+    /// The post-quantum transcripts the engine alone replays: those whose every step is a seal or an open. The rest need
+    /// the session layer's re-root and reset, and ``RatchetPqSessionTests`` replays every one of them.
+    static let dmV4Names = file.dmV4.filter { $0.steps.allSatisfy { ["seal", "open"].contains($0.op) } }.map(\.name)
     static let carolNames = file.carol.map(\.name)
 
     @Test(arguments: dmNames) func dmTranscriptReplaysAtTheEngine(_ name: String) throws {
@@ -56,6 +65,12 @@ import Testing
 
     @Test(arguments: negativeNames) func negativeTranscriptRefusesAtTheEngine(_ name: String) throws {
         try replay(#require(Self.file.negative.first { $0.name == name }))
+    }
+
+    /// Alice's v4 opening, every frame byte for byte: her seals rebuild the init from the row with the recorded `kem` draw,
+    /// Bob decapsulates under his KEM prekey, and from his answer on both seal v3 under the post-quantum root.
+    @Test(arguments: dmV4Names) func postQuantumTranscriptReplaysAtTheEngine(_ name: String) throws {
+        try replay(#require(Self.file.dmV4.first { $0.name == name }))
     }
 
     /// Carol is the iPhone. Every opener here is v3, as Android seals the init-bearing opener to a v3 reader, so the
@@ -70,9 +85,13 @@ import Testing
         let dm = Set(Self.file.dm.map(\.name))
         #expect(Set(Self.deferred.keys).isSubset(of: dm))
         #expect(dm.count == 15)
-        #expect(Self.negativeNames.count == 18)
+        #expect(Self.negativeNames.count == 24)
+        #expect(Self.file.negative.count == 25 && Self.file.negative.filter { $0.kind != nil }.map(\.name) == ["malformedEncapsulationKey"])
+        #expect(Self.dmV4Names == ["v4Opening"])
         #expect(Self.carolNames.count == 8)
-        let replayed = Self.file.dm.filter { Self.deferred[$0.name] == nil } + Self.file.negative + Self.file.carol
+        let replayed =
+            Self.file.dm.filter { Self.deferred[$0.name] == nil } + Self.file.negative.filter { $0.kind == nil }
+            + Self.file.carol + Self.file.dmV4.filter { Self.dmV4Names.contains($0.name) }
         for transcript in replayed {
             let steps = Set(transcript.steps.filter { $0.op == "open" && $0.layer == "pipeline" }.map(\.step))
             #expect(steps == Set((Self.aboveTheEngine[transcript.name] ?? [:]).keys), "\(transcript.name)")

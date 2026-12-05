@@ -43,12 +43,17 @@ enum RatchetVectorReplay {
         let keys = try identity(party.identity)
         let held = try prekey(try #require(party.holdsPrekeys.first))
         let pair = held.pair
-        let ring = try PrekeyRing.load(for: keys, from: KeptSecretStore(keys.storedForm)) { pair }
+        let kemSeed = try party.holdsKemPrekeys?.first.map(kemSeed(_:))
+        let ring = try ring(for: keys, prekey: pair, kemSeed: kemSeed)
         // A seed of the party's own, so two engines in one replay never draw the same frame ids.
         let seed = UInt64(truncatingIfNeeded: keys.nodeId.string.utf8.reduce(7) { $0 &* 31 &+ Int($1) })
+        // A party of the post-quantum transcripts (`transcriptFormat.pq`) runs with post-quantum on, which a build needs to
+        // open v4 at all (contract §2); one ready toward its peer (`kemPins`) has the peer's `pqkeys` pinned below.
+        let ready = party.kemPins?[peer]
+        let postQuantum = ready != nil || kemSeed != nil
         let fixture = EngineFixture(
             TestPeer(keys: keys),
-            configuration: MeshConfiguration(ratchet: true),
+            configuration: postQuantum ? .postQuantumOn : MeshConfiguration(ratchet: true),
             prekeys: ring,
             wall: wall,
             seed: seed,
@@ -56,6 +61,10 @@ enum RatchetVectorReplay {
         )
         fixture.engine.presentation.answersInits = false
         #expect(fixture.engine.prekeyRing?.newest?.id == held.info.id, "the start minted the file's prekey")
+        if let kemSeed {
+            // With post-quantum on, the start's rotation mints the KEM prekey beside the X25519 one, `kpkid` 1, from that seed.
+            #expect(fixture.engine.prekeyRing?.kemPrekey(id: 1)?.seed == kemSeed, "the start minted the file's KEM prekey")
+        }
         let other = try #require(transcript.parties[peer])
         let otherKeys = try identity(other.identity)
         let pinned = try prekey(try #require(party.pins[peer]))
@@ -71,6 +80,9 @@ enum RatchetVectorReplay {
                 prekeyProfileAt: 1
             )
         )
+        if let ready {
+            try makeReady(fixture, toward: otherKeys, kemPrekey: ready, at: wall)
+        }
         return fixture
     }
 
@@ -210,7 +222,21 @@ final class VectorDraws: Sendable {
 
     /// An engine on this plan.
     var engine: RatchetEngine {
-        RatchetEngine(keyPair: { self.keyPair() }, iv: { self.iv() })
+        RatchetEngine(
+            keyPair: { self.keyPair() },
+            iv: { self.iv() },
+            encapsulate: { key throws(PostQuantumError) in try self.encapsulate(to: key) }
+        )
+    }
+
+    /// A `kem` draw handed back from the encapsulation seam (`transcriptFormat.pq`): the recorded ciphertext and secret, once
+    /// the key asked for is the one the draw names by digest.
+    private func encapsulate(to key: [UInt8]) throws(PostQuantumError) -> PostQuantumCrypto.Encapsulation {
+        guard let draw = next("kem"), let kct = draw.kct.flatMap(Hex.decode), let secret = draw.secret.flatMap(Hex.decode) else {
+            throw .encapsulation
+        }
+        #expect(BlobHash(of: key).string == draw.ekSha256, "\(owner)'s kem draw \(draw.index) encapsulates to the key it names")
+        return (kct: kct, secret: secret)
     }
 
     /// A group engine on this plan, sharing it with ``engine`` as A9's parties' two engines share one source
@@ -258,7 +284,8 @@ final class VectorDraws: Sendable {
 /// A party's ratchet state for one peer, digested as the file states it (`TranscriptJson.state`, knit-next's
 /// `TranscriptJson.kt:40-130` on the A9 branch): secrets as SHA-256 hex, root tags as 16 hex digits, chains by epoch then
 /// tag, skipped keys as contiguous runs, and our epochs the most recently minted first. Kotlin's `sendEpochExportSha256`
-/// is not compared: this port keeps no export half.
+/// is not compared: this port keeps no export half. The session's post-quantum half is compared once a v4 root or init
+/// touched it (`transcriptFormat.pq`), and must be absent before.
 struct StoredStateDigest: Equatable {
     var session: [String]?
     var chains: [String]
@@ -275,7 +302,7 @@ struct StoredStateDigest: Equatable {
                 "\(held.sendEpochBaseEpoch)", "\(held.highestPeAcked)", held.prevRoot.map(Self.sha) ?? "-",
                 "\(held.prevRootWeAreInitiator)",
                 "\(held.prevRootExpiresAt)", "\(held.lastResetSentAt)",
-            ]
+            ] + Self.pq(held)
         }
         chains = records.recvEpochs
             .sorted { ($0.epoch, $0.rootTag) < ($1.epoch, $1.rootTag) }
@@ -306,7 +333,7 @@ struct StoredStateDigest: Equatable {
                 "\(stated.sendEpochBaseEpoch)", "\(stated.highestPeAcked)", stated.prevRootSha256 ?? "-",
                 "\(stated.prevRootWeAreInitiator)",
                 "\(stated.prevRootExpiresAt)", "\(stated.lastResetSentAt)",
-            ]
+            ] + Self.pq(stated.pq)
         }
         chains = state.recvEpochs.map { "\($0.epoch)/\($0.rootTag)/\($0.next)/\($0.chainKeySha256)/\($0.lastUsedAt)" }
         skippedKeyCount = state.skippedKeyCount

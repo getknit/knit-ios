@@ -79,6 +79,47 @@ import Testing
     }
 }
 
+/// The post-quantum `negative` cases (the `pqxdh` contract, "Vectors", revisions 7, 13 and 20) through Bob's engine's inbound
+/// path, as `InboundPipelineTest` replays them: Bob holds his KEM prekey 1 from its fixed seed and no session with Alice, and
+/// each of Alice's v4 inits, mutated as the case says, is refused with the drop it names and nothing committed or sent. A
+/// reset-triggering one counts one undecryptable frame toward a reset, and the others count nothing.
+@Suite(.enabled(if: PostQuantumGate.system.isAvailable(), "ML-KEM needs iOS 26 or macOS 26"))
+struct RatchetPqPipelineVectorTests {
+    private typealias Replay = RatchetVectorReplay
+
+    static let names = ["shortKct", "v4WithoutPq", "v3WithPq", "tamperedKct", "unknownKpkid", "kpkidBelowOne"]
+
+    @Test func everyPostQuantumNegativeIsReplayedHere() {
+        let pq = Replay.file.negative.filter { $0.kind == nil && $0.parties.values.contains { $0.holdsKemPrekeys != nil } }
+        #expect(pq.map(\.name) == Self.names)
+        #expect(pq.allSatisfy { $0.pipelineReplay == true })
+    }
+
+    @Test(arguments: names)
+    func bobRefusesAlicesMutatedV4InitWithNothingCommitted(name: String) throws {
+        let transcript = try #require(Replay.file.negative.first { $0.name == name })
+        let step = try #require(transcript.steps.last)
+        #expect(step.actor == "bob" && step.op == "open" && step.dropNormative == true)
+        let bob = try Replay.receiver(transcript, as: "bob", peer: "alice", wall: step.now)
+        #expect(bob.engine.prekeyRing?.kemPrekey(id: 1) != nil, "Bob holds his KEM prekey 1")
+        #expect(bob.engine.prekeyRing?.kemPrekey(id: 2) == nil, "and no other: kpkid 2 is the newest plus one")
+        let alice = try Replay.identity("alice").nodeId
+        bob.transport.clear()
+        bob.engine.receiveAdmitted(try Replay.frame(of: step))
+
+        let drop = try #require(step.drop)
+        let reason = try #require(Replay.dropReason(drop))
+        #expect(bob.engine.dropped[reason] == 1, "\(name): \(bob.engine.dropped)")
+        #expect(bob.engine.dropped.values.reduce(0, +) == 1, "\(name): one drop alone, \(bob.engine.dropped)")
+        let counted = step.resetTriggering == true ? 1 : 0
+        #expect(bob.engine.ratchet.floors(for: alice).undecryptableIds == counted, "\(name): counted toward a reset")
+        #expect(bob.stores.ratchet.records(of: alice) == RatchetPeerRecords(session: nil, localEpochs: [], recvEpochs: [], skippedKeys: []))
+        #expect(bob.transport.written(.chat).isEmpty && bob.transport.written(.receipt).isEmpty, "\(name): nothing sent")
+        #expect(bob.stores.messages.message(step.frameId ?? "") == nil)
+        try Replay.expectState(step, in: bob, for: alice, name)
+    }
+}
+
 /// A9's `carol` section through the iPhone's engine (ADR 2026-10.5sk9, phases P5a, P5b and P5d): every step where Carol, the
 /// iPhone, opens what Android sends her, races and first contacts both ways, each against the state Android's own pipeline
 /// left, every DM she writes, sent through her engine from a waiting row, and every tick her pipeline seals back for a

@@ -15,9 +15,10 @@ import Testing
         #expect(item.encoded == bytes, "\(name) did not re-encode to its pinned bytes")
     }
 
-    @Test func thereAreNinetyThreeVectors() {
-        // A new fixture in knit-next needs a typed test here when this build models its type.
-        #expect(GoldenVectors.names.count == 93)
+    @Test func thereAreNinetyFourVectors() {
+        // A new fixture in knit-next needs a typed test here when this build models its type. The 94th, `keyReqContentPq`,
+        // was taken ahead of the pin by the `pqxdh` change, alone of `feat/pqxdh`'s copy (`.agents/context/knit-next.md`).
+        #expect(GoldenVectors.names.count == 94)
     }
 
     /// knit-next's fixtures for what this build does not model yet, taken at `9c3d487b`: calls (knit-next ADR
@@ -228,6 +229,13 @@ let typedFixtures: [TypedFixture] = [
     TypedFixture("reactionPayloadRetraction", ReactionContent(messageId: "m1")),
     TypedFixture("groupLeaveContent", GroupLeaveContent(groupId: "g-1")),
     TypedFixture("keyReqContent", KeyRequestContent(nodeIds: ["a", "b"])),
+    // The `pqxdh` contract, §5: post-quantum wants after `nodeIds`, which is still written, empty; a want's version 0 is
+    // an ordinary one (`GoldenVectorTest.kt:1059-1067` on knit-next's `feat/pqxdh`, its `nodeId(40)` written out).
+    TypedFixture(
+        "keyReqContentPq",
+        KeyRequestContent(
+            nodeIds: [], pq: [PqWant(nodeId: "faxtmpkejnjfsydhnz2xza4kse", version: 1_756_100_005_000), PqWant(nodeId: "b", version: 0)])
+    ),
     TypedFixture("blobReqContent", BlobRequestContent(hash: "h1")),
     TypedFixture("blobReqContentResumed", BlobRequestContent(hash: "h1", offset: 400_000)),
     // knit-next ADR 2026-10.2drc: a root's ask with its DM's deadline, and an echo's with no budget left.

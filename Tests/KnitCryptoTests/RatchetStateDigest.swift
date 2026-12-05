@@ -5,7 +5,8 @@ import KnitTestSupport
 /// A party's ratchet state for one peer, digested as `ratchet-v1.json` lists it (`TranscriptJson.state`, knit-next's
 /// `TranscriptJson.kt:40-75`): secrets as SHA-256 hex, root tags as 16 hex digits, skipped keys as contiguous runs,
 /// chains by epoch then tag, and our epochs the most recently minted first. Kotlin's `sendEpochExportSha256` is not
-/// compared: this port keeps no export half (ADR 2026-10.5sk9).
+/// compared: this port keeps no export half (ADR 2026-10.5sk9). A session's post-quantum half is compared once a v4 root or
+/// init touched it, as the file lists it (`transcriptFormat.pq`), and must be absent before.
 struct RatchetStateDigest: Equatable {
     struct Session: Equatable {
         let rootSha256: String
@@ -28,6 +29,7 @@ struct RatchetStateDigest: Equatable {
         let prevRootWeAreInitiator: Bool
         let prevRootExpiresAt: Int64
         let lastResetSentAt: Int64
+        let pq: RatchetVectors.TranscriptPq?
     }
 
     struct Chain: Equatable {
@@ -82,7 +84,8 @@ extension RatchetStateDigest {
                 prevRootSha256: stated.prevRootSha256,
                 prevRootWeAreInitiator: stated.prevRootWeAreInitiator,
                 prevRootExpiresAt: stated.prevRootExpiresAt,
-                lastResetSentAt: stated.lastResetSentAt
+                lastResetSentAt: stated.lastResetSentAt,
+                pq: stated.pq
             )
         }
         chains = state.recvEpochs.map { row in
@@ -94,9 +97,10 @@ extension RatchetStateDigest {
         localEpochs = state.localEpochs.map { epoch in Epoch(epoch: epoch.epoch, createdAt: epoch.createdAt, pub: epoch.pub) }
     }
 
-    /// What we hold.
-    init(_ rows: RatchetRows) {
-        session = rows.session.map(Self.session(of:))
+    /// What we hold, with the row's `lastUnreadableResetAt`, which the session layer keeps beside the session and the
+    /// engine's rows do not.
+    init(_ rows: RatchetRows, lastUnreadableResetAt: Int64 = 0) {
+        session = rows.session.map { held in Self.session(of: held, lastUnreadableResetAt: lastUnreadableResetAt) }
         chains = rows.chains.values
             .sorted { lhs, rhs in (lhs.epoch, lhs.rootTag) < (rhs.epoch, rhs.rootTag) }
             .map(Self.chain(of:))
@@ -108,8 +112,10 @@ extension RatchetStateDigest {
             .map { epoch in Epoch(epoch: epoch.epoch, createdAt: epoch.createdAt, pub: hexString(epoch.publicKey)) }
     }
 
-    private static func session(of held: RatchetEngine.SessionState) -> Session {
-        Session(
+    private static func session(of held: RatchetEngine.SessionState, lastUnreadableResetAt: Int64) -> Session {
+        let pq = held.pq
+        let touched = pq.postQuantum || pq.previousPostQuantum || pq.kpkid != nil || pq.kct != nil
+        return Session(
             rootSha256: sha256Hex(held.root),
             confirmed: held.confirmed,
             weAreInitiator: held.weAreInitiator,
@@ -129,7 +135,15 @@ extension RatchetStateDigest {
             prevRootSha256: held.prevRoot.map(sha256Hex),
             prevRootWeAreInitiator: held.prevRootWeAreInitiator,
             prevRootExpiresAt: held.prevRootExpiresAt,
-            lastResetSentAt: held.lastResetSentAt
+            lastResetSentAt: held.lastResetSentAt,
+            pq: touched
+                ? RatchetVectors.TranscriptPq(
+                    rootIsPq: pq.postQuantum,
+                    prevRootIsPq: pq.previousPostQuantum,
+                    initKpkid: pq.kpkid,
+                    initKctSha256: pq.kct.map(sha256Hex),
+                    lastUnreadableResetAt: lastUnreadableResetAt
+                ) : nil
         )
     }
 

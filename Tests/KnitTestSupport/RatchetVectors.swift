@@ -21,6 +21,9 @@ public enum RatchetVectors {
         public let carol: [Transcript]
         /// The group form's transcripts, over one group of Alice, Bob and Carol.
         public let group: [GroupTranscript]
+        /// The post-quantum DM transcripts (the `pqxdh` contract, "Vectors"): a v4 opening, a re-root, and a re-root over
+        /// the initiator's own pending reset, in `dm`'s layout with `transcriptFormat.pq`'s additions.
+        public let dmV4: [Transcript]
     }
 
     /// Ratchet profiles delivered in `sequence` to one fresh receiver, and the pin it holds for the sender after each
@@ -114,6 +117,13 @@ public enum RatchetVectors {
         public let aesGcm: AESGCM
         /// The spool's exports, of which this port checks the root's alone (ADR 2026-11.adrq).
         public let export: Export
+        /// One ML-KEM-1024 prekey from its seed, and a ciphertext to it (the `pqxdh` contract, "Vectors").
+        public let mlkem1024: MLKEM1024
+        /// Alice's ML-DSA-87 identity key from her Ed25519 seed, and a signature under it.
+        public let mldsa87: MLDSA87
+        /// The v4 root over `x3dh`'s exchange and Bob's KEM prekey, the v4 header binding and nonce, and the two signed
+        /// byte strings a `pqkeys` frame carries.
+        public let pqxdh: PQXDH
     }
 
     /// The spool's exports, marked non-normative in the file: the root's, which DM scopes derive from, and the epoch's,
@@ -281,6 +291,18 @@ public enum RatchetVectors {
         public let pkid: Int
         /// When the session started, in epoch milliseconds.
         public let at: Int64
+        /// A v4 init's post-quantum half, absent on a classical one.
+        public let pq: PqInit?
+    }
+
+    /// A v4 init's post-quantum half: the KEM prekey's id and its ciphertext, or in `kats.pqxdh` the ciphertext's digest.
+    public struct PqInit: Decodable, Sendable {
+        /// The KEM prekey id.
+        public let kpkid: Int
+        /// The ciphertext, where a step lists it.
+        public let kct: String?
+        /// SHA-256 of the ciphertext, where a known answer lists it in place of the ciphertext.
+        public let kctSha256: String?
     }
 
     /// One prekey's signed bytes, and its owner's signature over them.
