@@ -34,8 +34,9 @@ public struct MessageContent: CBORRepresentable, Equatable {
         /// 2026-11.prsp).
         public static let presenceKey = 11
         /// A DM session's re-root onto a post-quantum root (`CTL_PQ_ROOT`, the `pqxdh` contract, §9), with no other field,
-        /// sent only inside a v4 session. Named here; nothing sends or acts on it yet, so it is the silent no-op every
-        /// unknown code is.
+        /// sent only inside a v4 session: the re-root's marker that says "not a reset" (ADR 2026-12.w2fp), except over our own
+        /// pending classical reset, which carries `CTL_SESSION_RESET` instead (§9, revision 18). A receiver acts on nothing
+        /// but the init it rides; there is no echo, since the init's answer confirms it.
         public static let pqRoot = 14
     }
 

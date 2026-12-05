@@ -293,3 +293,81 @@ import Testing
         #expect(lab[0].engine.postQuantumState.pacer.inFlightCount <= PqRootPacer.maxInFlight)
     }
 }
+
+// MARK: The re-root over our pending reset
+
+extension PostQuantumEraLabTests {
+    /// A re-root over our own classical reset, which never reached the peer, asks what that reset asked (§9, revision 18): it
+    /// carries `CTL_SESSION_RESET`, so the peer, who holds us locked, runs its reset arm and re-seals its unacked day on the
+    /// new root. The peer's DM sealed on the era our reset left never reaches us as sealed (the drained root would still read
+    /// it), so only that re-seal brings it: once. The reset stays held, so the peer never refuses it nor answers with a reset
+    /// of its own; the larger id resets, and the classical root's responder, the smaller, waits out its skew, so no at-once
+    /// re-root of its own goes inside the five minutes.
+    @Test func aReRootOverOurHeldClassicalResetRunsThePeersResetArm() throws {
+        let lab = try pair(aliceKeeps: false, bobKeeps: false, aliceAccepts: true, bobAccepts: true)
+        let (me, peer) = (1 - smaller, smaller)
+        try send(lab, me, peer, "hi")
+        try send(lab, peer, me, "hello")
+        try pin(lab, peer, of: me)
+        #expect(lab[peer].engine.postQuantumCounts.pqReRootsSent == 0, "the classical root's responder waits out its skew")
+        lab.hold(from: me, to: peer)
+        lab.hold(from: peer, to: me)
+        let before = lab[me].transport.written(.chat).count
+        guard case .sent = lab[me].engine.sendRatchetReset(to: lab[peer].me.nodeId) else {
+            Issue.record("the classical reset goes")
+            return
+        }
+        lab.carry()
+        let reset = Set(lab[me].transport.written(.chat).dropFirst(before).map(\.envelope.id))
+        let pending = try #require(lab[me].engine.ratchet.session(of: lab[peer].me.nodeId))
+        #expect(pending.weAreInitiator && !pending.confirmed && !pending.pq.postQuantum, "our classical reset is pending")
+        let dark = try send(lab, peer, me, "sealed on the era the reset left")
+        let original = try #require(lab.chats(from: peer, to: me, id: dark).first).wire.signed
+        lab.advance(Self.minute + 1000)
+        let roots = (lab[me].engine.postQuantumCounts.pqRoots, lab[peer].engine.postQuantumCounts.pqRoots)
+        try pin(lab, me, of: peer)
+        let mine = try send(lab, me, peer, "after the re-root")
+        #expect(lab[me].engine.postQuantumCounts.pqReRootsSent == 1, "the DM's re-root replaced our pending reset")
+        // The dark DM's first seal never reaches us; the reset never reaches the peer. Everything else does.
+        settle(lab, me, peer, keeping: Self.without(original, ids: reset))
+        let held = lab[me].stores.custody.frame(dark, now: lab[me].clock.wallMilliseconds())?.signed
+        #expect(held != nil && held != original, "only the re-seal reached us")
+        #expect(lab.thread(me, with: peer).filter { $0.hasPrefix(dark) }.count == 1, "the dark DM lands once, re-sealed")
+        #expect(lab.thread(peer, with: me).filter { $0.hasPrefix(mine) }.count == 1, "our DM lands once")
+        #expect(lab.seals(from: peer, to: me, id: dark) == 2, "the original and the reset arm's re-seal")
+        #expect(lab[me].engine.postQuantumCounts.pqRoots > roots.0 && lab[peer].engine.postQuantumCounts.pqRoots > roots.1)
+        #expect(lab[me].engine.ratchet.session(of: lab[peer].me.nodeId)?.pq.postQuantum == true)
+        #expect(lab[peer].engine.ratchet.session(of: lab[me].me.nodeId)?.pq.postQuantum == true)
+        #expect(lab.sessionsAgree(me, peer), "\(lab.describe(me, peer))")
+        #expect(resetLines(lab, peer) == 0, "the peer never answered with a reset of its own")
+    }
+
+    /// Without the frame signed as `signed` and the frames `ids` name.
+    private static func without(_ signed: [UInt8], ids: Set<String>) -> ([EngineLab.Carried]) -> [EngineLab.Carried] {
+        { items in
+            items.filter { item in
+                guard case .frame(let written) = item else {
+                    return true
+                }
+                return written.wire.signed != signed && !ids.contains(written.envelope.id)
+            }
+        }
+    }
+
+    /// Four custody looks with both directions between `first` and `second` held, released each time through `keep`, so
+    /// nothing `keep` leaves out crosses, a back-fill included.
+    private func settle(
+        _ lab: EngineLab, _ first: Int, _ second: Int, keeping keep: @escaping ([EngineLab.Carried]) -> [EngineLab.Carried]
+    ) {
+        for round in 0...4 {
+            lab.release(from: first, to: second, order: keep)
+            lab.release(from: second, to: first, order: keep)
+            guard round < 4 else {
+                return
+            }
+            lab.hold(from: first, to: second)
+            lab.hold(from: second, to: first)
+            lab.look(1)
+        }
+    }
+}

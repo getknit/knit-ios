@@ -104,8 +104,10 @@ The payload types:
   shell never does. This port models none of the last four, but checks each one's type (knit-ios #14): a short video
   (knit-ios #9), a commons post's file name and key (knit-ios #11), and the body's formatting (knit-next ADR
   2026-10.p95v), whose byte string is the same under `MessageContent`'s `"s"` and the v3 plaintext's label 17.
-- `ProfileContent { name, status, avatarHash?, pubKey?, deviceTag?, protoVersion?, capabilities?, prekey?, version?, openToChat = false, loraNode?, loraKey? }`
-- `ReceiptContent { ackId }`, `ReactionContent { messageId, emoji? }`, `KeyReqContent { nodeIds }`,
+- `ProfileContent { name, status, avatarHash?, pubKey?, deviceTag?, protoVersion?, capabilities?, prekey?, version?, openToChat = false, loraNode?, loraKey?, pqv? }`.
+  `pqv` (the `pqxdh` contract, §5) is the sender's newest `pqkeys` version, present exactly when the profile carries
+  `CAP_PQ`; absent reads as 0.
+- `ReceiptContent { ackId }`, `ReactionContent { messageId, emoji? }`, `KeyReqContent { nodeIds, pq? }`,
   `BlobReqContent { hash, offset?, pull?, until?, fastOnly? }`, `TypingContent { groupId? }`. Android sets `fastOnly`
   only toward a Wi-Fi Aware route, so an iPhone never gets one.
 - `BlobHaveContent { hashes }` and `BlobHasContent { items: [BlobHasItem { hash, state, size?, held?, eta? }], load?, re? }`,
@@ -121,7 +123,15 @@ The payload types:
   `until` is the root's deadline for that, epoch ms on the frame's clock (knit-next ADR 2026-10.2drc, ADR
   2026-10.8hek). Every ask carries its want's budget, 0 included, and its deadline when it has one. An absent `pull`
   reads as 1, a fetch only.
-- `EncEnvelope { v = 1, nonce, ct, keys: [WrappedKey { to, wk }], r: RatchetHeader?, g: GroupRatchetHeader? }`
+- `EncEnvelope { v = 1, nonce, ct, keys: [WrappedKey { to, wk }], r: RatchetHeader?, g: GroupRatchetHeader? }`. A
+  v4 envelope writes `nonce` and `keys` empty, and its `r.init` carries `pq: PqInit { kpkid, kct }`, declared last after
+  `eph`, `pkid` and `at`, with `kct` 1,568 bytes (`crypto.md`, "The v4 init form").
+- `KeyReqContent.pq` (the `pqxdh` contract, §5) is `[PqWant { n, v }]`, a node id and the lowest `pqkeys` version
+  wanted, at most 32 written or read. `nodeIds` is still written, empty when nothing is asked there.
+- `PqKeysContent { version, kem: PqPrekey { id, pub, sig }, idk: PqIdentity { pub, sig } }`, every field required:
+  `version` is a wall clock in ms, `pub` is 1,568 bytes, `sig` 64, `idk.pub` 2,592 and `idk.sig` 4,627 (the `pqxdh`
+  contract, §4; `crypto.md`, "Post-quantum keys and the lock"). A signed frame is about 9 kB, and one whose `signed` is
+  past `MAX_PQKEYS_SIGNED_BYTES` (10,240) is dropped at the door before decode.
 
 `ProfileContent.pubKey` is effectively required: a profile without it is dropped. Keep every field we
 decode, including the ones we don't use (`prekey`, `loraNode`), so a profile we carry for others is never
@@ -132,13 +142,15 @@ thinned.
 These only ever grow. A value is never reused, even after it is retired.
 
 - **Frame types are strings:** `chat`, `groupupdate`, `groupleave`, `profile`, `receipt`, `reaction`,
-  `blobreq`, `blobhave`, `blobhas`, `blobprog`, `blobcancel`, `keyreq`, `typing`, `commons`, `talk`, `link`.
+  `blobreq`, `blobhave`, `blobhas`, `blobprog`, `blobcancel`, `keyreq`, `typing`, `commons`, `talk`, `link`, `pqkeys`.
   `meshpost` is burned. `link` (knit-next `aac6ee180`, `Wire.kt:104`) is a direct Internet link's signal, which only a
   spool's signal lane carries: Android never floods one whatever its envelope says (`MeshRouter.kt:214`) and spends no
   key request on one (`NO_KEY_REQUEST_TYPES`). This port has no `.link` yet, so a re-wrapped copy would pass the relay
   gate (`MeshEngine.swift:285`) and could spend a key request (knit-next.md, "Owed here").
   - `isReplayable` covers chat, reaction, receipt, groupupdate and groupleave.
   - `isCustodial` is `isReplayable` plus `profile`.
+  - `pqkeys` (the `pqxdh` contract, §4 and §5) is neither, after the `commons` precedent: flooded with a canonical
+    22-character id, never in custody, a digest or a custody round, and fetched on demand through `keyreq`'s `pq`.
 - **`MessageContent.ctl`:**
 
   | Code | Meaning |
@@ -154,13 +166,18 @@ These only ever grow. A value is never reused, even after it is retired.
   | 9 | transfer |
   | 10 | call (`CTL_CALL`, only toward a profile carrying `CALL`) |
   | 11 | presence key (`CTL_PRESENCE_KEY`, knit-next ADR 2026-11.xp6d; named form only, the plaintext padded to 128 bytes, its map under `pk` naming `g`, `k`, `ng`, `nk` and `p`), only point to point over a proven link, `relay = false`, toward a peer carrying `BLIND_ADVERT` |
+  | 12 | app update (`CTL_APP_UPDATE`), Android's |
+  | 13 | group talk key (`CTL_GROUP_TALK_KEY`), Android's |
+  | 14 | post-quantum root (`CTL_PQ_ROOT`, the `pqxdh` contract, §9), with no other field, only on the v4 init of a re-root |
 
   An unknown value is a silent no-op. This port decodes ctl 11's `pk` as kotlinx does (`PresenceKeyPayload`: `g` and
   `k` required, `ng`, `nk` and `p` nullable, a wrong kind failing the whole content), keeps it named-only
   (`MessageContentV2.encode` refuses it), never sends one, and acts on none yet; Android sends it none until this port
   claims `BLIND_ADVERT`.
-- **`EncEnvelope.v`:** 1 is static keys, 2 is the epoch ratchet, and 3 is the compact ratchet. An envelope
-  version we cannot open is dropped locally, counted, and still relayed and carried.
+- **`EncEnvelope.v`:** 1 is static keys, 2 is the epoch ratchet, 3 is the compact ratchet, and 4 is a DM frame that
+  carries a post-quantum init (the `pqxdh` contract, §6), until its session confirms. An envelope version we cannot open
+  is dropped locally as `.cannotOpen`, counted, and still relayed and carried: every shipped build does that with v4,
+  and so does this one with post-quantum off. The compact group form takes the next free version, not 4.
 - **Capabilities** (a Long in `ProfileContent.capabilities`, the low byte in the advert, hex in HELLO):
 
   | Bit | Name | Bit | Name |
@@ -175,7 +192,9 @@ These only ever grow. A value is never reused, even after it is retired.
   | `0x4000` | `CALL` | `0x8000` | `WALKIE` |
   | `0x10000` | `LORA_DIRECT` | `0x20000` | `INET_LINK` |
   | `0x40000` | `LINK_PROOF` | `0x80000` | `BLIND_ADVERT` |
-  | `0x100000` | `LINK_SEAL` | | |
+  | `0x100000` | `LINK_SEAL` | `0x200000` | Android's |
+  | `0x400000` | Android's | `0x800000` | Android's |
+  | `0x1000000` | `PQ` | | |
 
   `DOORBELL` and `BLOB_HAVE` sit above the advert's 8 bits and are read from the HELLO alone. Android sends `0x2FFF`
   since `403cd861`, and `0xFFF` before it; it never claims `DOORBELL`. `CALL` and `WALKIE` ride its signed profile
@@ -184,7 +203,8 @@ These only ever grow. A value is never reused, even after it is retired.
   (with a prekey) picks v2 DMs, `CRYPTO_V3` picks v3, `INLINE_ACK`, `FILES`, `LINK_PREVIEW` and
   `DIRECT_TRANSFER` gate features. The rest are diagnostic.
 
-  `LORA_DIRECT` and `INET_LINK` are Android's, and this port names neither. `LINK_PROOF` (ADR 2026-11.hpmt, knit-next
+  `LORA_DIRECT`, `INET_LINK` and the three bits from `0x200000` to `0x800000` are Android's, and this port names
+  none of them. `LINK_PROOF` (ADR 2026-11.hpmt, knit-next
   ADR 2026-11.264w) is in `Capabilities.local`, so the HELLO reads `1c215f` (`1c315f` with the doorbell) and the signed
   profile `0x1C015F` or `0x1C000F` (`0x1C055F` or `0x1C040F` in the app, which has link previews in every build
   and signs `CAP_LINK_PREVIEW` too; ADR 2026-11.hcvg, ADR 2026-11.j45a). It is read twice: from the HELLO, to decide whether a link runs the proof exchange,
@@ -211,6 +231,13 @@ These only ever grow. A value is never reused, even after it is retired.
   The keys come from HKDF-SHA256 over the X25519 secret with `salt = eD ‖ eR` and info `knit/link/v1/seal/d2r` or
   `knit/link/v1/seal/r2d`; the PROOF on a sealed link signs `knit/link/v2/proof ‖ role ‖ eD ‖ eR ‖ u32be(len hD) ‖ hD
   ‖ u32be(len hR) ‖ hR` (`ble-transport.md`, "The sealed form"; `crypto.md`, "The sealed form").
+
+  `PQ` (`0x1000000`, `Capabilities.pq`, the `pqxdh` contract, §1 and §5; ADR 2026-12.w2fp) says "I seal and open v4,
+  and I have published my `pqkeys`". It rides the signed profile alone, beside the ratchet's bits and exactly while the
+  profile carries `pqv`, so with post-quantum on the app signs `0x11C055F`. It is never in `Capabilities.local`, a
+  HELLO or an advert. It is only the hint to fetch: a sender seals v4 toward a peer once it holds that peer's verified
+  KEM prekey from a `pqkeys` frame no older than 28 days. Once a pinned profile has carried it, no later profile clears
+  it.
 
 ## Signatures, ids and clocks
 
@@ -273,6 +300,8 @@ photos in chats the same day (ADR 2026-10.6cas), the blob holder query on 2026-1
 | a photo in a DM or a group | sealed with `AttachmentCrypto`: the hash, type and key inside the sealed content, the hash alone beside `enc`; from 1,000,000 bytes its plaintext length too, sealed (`attachmentSize`, knit-next ADR 2026-10.js2p); a picture held already goes as its blob and key, or a room picture under its own hash with no key (ADR 2026-10.f3mv) | kept with the message, its blob wanted, or held from our own sealed copy when a key-less one's author was in that chat; opened in memory with the key when shown |
 | a photo in a room post | `attachmentHash` and `attachmentMime` in the clear, and `attachmentSize` from 1,000,000 bytes; the blob is the photo | kept with the post, its blob wanted |
 | `chat` DM, `enc.v = 2` or `3` (the ratchet) | toward a peer whose profile carries `CAP_RATCHET`: v3 when it also carries `CAP_CRYPTO_V3` and the content has a compact form, v2 otherwise (ADR 2026-10.b4yk) | yes, with the switch on (`crypto.md`) |
+| `chat` DM, `enc.v = 4` (a post-quantum init) | with post-quantum on, every DM frame of ours from a post-quantum init until its session confirms, signed, the named layout: toward a peer whose verified KEM prekey we hold, and on a re-root (ctl 14) | yes, with post-quantum on; otherwise dropped as `.cannotOpen`, carried and relayed (`crypto.md`, "The v4 init form") |
+| `pqkeys` | with post-quantum on, once on the first mint and on each KEM prekey rotation, flooded with a canonical id; byte for byte, `relay = false`, in answer to a `keyreq`'s `pq`; never custodied | relayed in every build; pinned when its sender is pinned (`crypto.md`, "Post-quantum keys and the lock"); kept to serve on its Ed25519 signature in any mode (`custody.md`, "Key recovery") |
 | `chat` room post (no recipient, no group) | yes, signed and cleartext | yes |
 | `chat` group message, `enc.v = 1`, roster in `group` | while any other member lacks `CAP_RATCHET` or a valid prekey, or with the switch off: wrapped to each keyed member | yes, after the roster rules (`GroupRoster`) |
 | `chat` group message, `enc.v = 2` (the group ratchet) | when every other member's profile carries `CAP_RATCHET` and a valid prekey, and the epoch's seed seals to each of them (ADR 2026-10.b4yk) | yes, with the switch on (`crypto.md`) |
@@ -280,7 +309,7 @@ photos in chats the same day (ADR 2026-10.6cas), the blob holder query on 2026-1
 | `groupleave`, `GroupLeaveContent`, no `group` | on leave | yes: the sender departs |
 | `receipt`, `relay = true`, `sentAt` set | our DM acks | yes: ✓✓ on our DMs |
 | `receipt`, `relay = false`, no `sentAt` | room and group ticks over the link | yes: Android's room and group ticks to us |
-| `keyreq` (`relay = false`, signed) | when a sender's key is missing | answer with cached signed profiles |
+| `keyreq` (`relay = false`, signed) | when a sender's key is missing; with post-quantum on, also with `pq` wants for a kept peer's `pqkeys` | answer with cached signed profiles, and each `pq` want from the `pqkeys` frames we keep (only our own to an asker outside our keep set) |
 | `blobreq` (unsigned, `relay = false`, `sentAt` 0, no `offset`, the want's `pull` and `until`) | to the best holder a query found, or blind: the author, then the hop the frame came from, then every other neighbour once a 5 s grace is up; a cycle at most every 45 s, on a link-up or the 60 s tick (knit-next ADRs 2026-10.f7gg and 2026-10.6e5t) | serve it if held, as FILE records of kind ATTACHMENT, the whole file whatever `offset` says; otherwise want it with one hop less of its `pull`, never asking the asker back that cycle, unless that leaves less than none or its `until` has passed; taken only from the link that carried it when its sender is that link's peer, as the other four blob-control types are (`blobControlNotFromLink`); never flood it (ADR 2026-10.ym9y, ADR 2026-10.8hek) |
 | `blobhave` (unsigned, `relay = false`, `sentAt` 0, ≤ 32 hashes) | in every build, the app's and knit-peer's (`MeshConfiguration.queriesBlobHolders`, ADR 2026-10.m9uq's amendment of 2026-10-09): to each neighbour whose HELLO carries `CAP_BLOB_HAVE`, one frame per neighbour per step | answer every one, from the link that carried it and only when its sender is that link's peer, within 16 a burst and one a second; never flood it |
 | `blobhas` (unsigned, `relay = false`, `sentAt` 0) | the answer: NONE, HAVE with the size, SENDING, or FETCHING per hash, our `load` and the query's `re`; never an `eta` | taken only from a neighbour queried this cycle for a hash it names; a state this build does not know is never HAVE; a SENDING `eta` holds the ask on that holder until then plus 30 s, the `eta` taken as at most 15 min (ADR 2026-10.ds45) |

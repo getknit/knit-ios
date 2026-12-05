@@ -69,13 +69,13 @@ extension Copy {
             )
         }
 
-        /// The label for a peer's classical init our post-quantum session with it refused (the `pqxdh` contract, §8).
+        /// The label for a DM a locked peer sealed classically, an init or a v1 DM, that this phone refused (the `pqxdh` contract, §8).
         private static var downgradeRefused: String {
             NSLocalizedString(
                 "diagnostics.drop.ratchet-downgrade-refused",
                 bundle: .main,
                 value: "Dropped: weaker encryption refused",
-                comment: "A drop counter: a forward-secret DM that tried to replace a post-quantum session with a weaker one"
+                comment: "A drop counter: a DM sealed with older, weaker encryption by a contact whose post-quantum key this phone pinned"
             )
         }
 

@@ -43,7 +43,7 @@ honest.
   dedup window held the id at the first pass lets it through. It records nothing, so it never comes round again
   (knit-next ADR 2026-10.dmgw, `MeshManager.kt` at `4f3cd995`).
 
-- **Since 2026-12-05 (draft, the `pqxdh` contract at revision 18; ADR 2026-12.w2fp):** three more causes re-seal our
+- **Since 2026-12-05 (the `pqxdh` contract at revision 18; ADR 2026-12.w2fp):** three more causes re-seal our
   unacked DMs of the last 24 h, each with the same second pass (dmgw):
   - **a kind loss:** a peer's post-quantum init beat our own pending classical one, which a peer that locked us refused;
   - **a crossing over our own pending re-root or reset, won or lost:** the race put another root in the drained slot, so

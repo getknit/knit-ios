@@ -4,8 +4,9 @@ How knit-next derives identities and seals DMs at the pinned commit, and how thi
 `.agents/memory/decisions.md`). Since the flip it seals with the ratchet (v2, v3 and the group form) toward
 every peer whose profile carries it, and v1 toward the rest (ADR 2026-10.b4yk). The ratchet's switch is on by default;
 a Debug build's `-ratchet off` and knit-peer's `--no-ratchet` turn it off. The last section is its reference (ADR
-2026-10.5sk9). The `crypto-owner` reads it before it writes and the `crypto-reviewer` before it judges
-(`.agents/rules/owners.md`).
+2026-10.5sk9). Post-quantum roots a DM session in ML-KEM-1024 as well, between two phones that carry it, any iPhone among them
+on iOS 26 or later, and is off by default until its paired change's interop run (ADR 2026-12.w2fp; "Post-quantum keys and the lock"). The
+`crypto-owner` reads it before it writes and the `crypto-reviewer` before it judges (`.agents/rules/owners.md`).
 
 ## Keys
 
@@ -13,6 +14,8 @@ a Debug build's `-ratchet off` and knit-peer's `--no-ratchet` turn it off. The l
 - **Ed25519 signing key** (`sigPub`): every frame signature, and the signed prekey's signature.
 - **Signed prekey:** the ratchet's only; it rides `ProfileContent.prekey`. This port publishes none while the
   ratchet's switch is off ("The ratchet", below).
+- **ML-KEM-1024 prekey and ML-DSA-87 identity key:** post-quantum's, carried on a `pqkeys` frame, never the profile
+  ("Post-quantum keys and the lock", below).
 
 Android keeps the private keys in a file wrapped by AndroidKeyStore, outside the database, so a database
 wipe keeps the identity. On iOS they live in the Keychain as `…AfterFirstUnlockThisDeviceOnly`.
@@ -339,7 +342,9 @@ Swift must count `utf16`, not `Character`s.
 
 - **Stored keys** are the CBOR map `{signingSeed, agreementScalar}`, two raw 32-byte private keys. The
   ratchet's prekeys join it as a third key, `prekeys`, and the inits our sessions anchored as a fourth, `answered`.
-  `PrekeyRing` writes both, and an older build ignores them ("Keys and the signed prekey", below).
+  `PrekeyRing` writes both, and an older build ignores them ("Keys and the signed prekey", below). It also keeps the
+  presence keys' generation, `presenceLast`, and post-quantum's `pqPrekeys` and `pqPublished` ("Post-quantum keys and
+  the lock"), each written back as stored by a writer that doesn't read it.
   `IdentityKeys.load(from:)` makes a new identity only when the store is empty or holds
   something unreadable. A store that cannot answer throws instead, so a Keychain read before the first unlock
   after a reboot never mints a new node id.
@@ -462,7 +467,8 @@ that an in-order chain would not survive. The session root never changes, and ea
     point's signature verifies, yet every seal against it would be refused. Anything else counts as no prekey, so the
     peer gets v1;
   - the prekey has its own watermark, the profile's `version`;
-  - a profile newer on that watermark with no prekey, or a bad one, clears the pin;
+  - a profile newer on that watermark with no prekey, or a bad one, clears the pin, unless the peer is locked
+    ("Post-quantum keys and the lock", below);
   - a profile older on the presentation's watermark and not on the prekey's still moves the prekey, and with it the
     capabilities, device tag and protocol version, which follow any profile not older on both (`:3310-3318`).
 
@@ -828,6 +834,7 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
 | 9 | transfer | `xf`, only toward `CAP_DIRECT_TRANSFER` | unknown here |
 | 10 | call | `cl`, only toward a profile carrying `CAP_CALL` (knit-next ADR 2026-10.3tee) | unknown here |
 | 11 | presence key | `pk{g, k, ng?, nk?, p?}`, point to point, padded to 128 bytes, named layout only (knit-next ADR 2026-11.xp6d) | handle (ADR 2026-11.sv5t) and send (ADR 2026-11.prsp): "Presence keys", below |
+| 14 | post-quantum root (`CTL_PQ_ROOT`) | nothing; rides the v4 init of a re-root, with `FLAG_RESET` | send on a re-root; on receipt the replacement is all it does ("The v4 init form", above) |
 
 - **A ctl is machinery:** never stored as a message, notified or acknowledged.
 - **An unknown code** still commits the chain advance and does nothing else (`InboundPipeline.kt:1191-1196`).
@@ -890,20 +897,52 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
     "cannot seal" (#172). A peer whose identity key X25519 refuses gets no v1 wrap either (`MessageCrypto.seal` answers
     `nil` with no wrap left), so its DM waits as `pendingKey`, as in Kotlin.
 - **A group message** takes the group form only when every other member has a bundle whose identity key X25519 takes,
-  `CAP_RATCHET` and a prekey, and the epoch's seed seals to all of them (`MeshManager.kt:1319-1353`). Any shortfall sends
-  that message as v1. A member whose identity key X25519 refuses is left out of the v1 wraps and never asked for its
-  key, so the rest still get the post (`recipientBundles`, `groupRatchetEligible`, #172;
+  `CAP_RATCHET` and a prekey, and the epoch's seed seals to all of them (`MeshManager.kt:1319-1353`). Any shortfall
+  sends that message as v1. A member whose identity key X25519 refuses is left out of the v1 wraps and never asked for
+  its key, so the rest still get the post (`recipientBundles`, `groupRatchetEligible`, #172;
   `PublicKeyBundle.hasUsableAgreementKey`).
-- **Resets and seeds** are v2, the named layout, but v4 under our own unconfirmed post-quantum init; **the group form** is
-  always v2.
+- **Resets and seeds** are v2, the named layout, but v4 under our own unconfirmed post-quantum init; **the group form**
+  is always v2.
 
-### The v4 init form (`pqxdh`, phase 3a)
+### Post-quantum keys and the lock (`pqxdh`)
+
+The `pqxdh` contract (§2 to §5 and §8; ADR 2026-12.w2fp, amended 2026-12-05) gives each identity two more keys and a
+frame to carry them. It is off by default until the paired change's interop run passes.
+
+- **The mode** (`PostQuantumMode`, decided once in `MeshEngine.init`): `off`, `on`, `kept` or `undecided`. On needs iOS
+  26 or macOS 26 (`PostQuantumGate`, injectable, always open on Linux), the switch (`MeshConfiguration.postQuantum`, a
+  Debug build's `-pq on|off`, knit-peer's `--pq`) and the ratchet. Once this identity has published `pqkeys` or pinned
+  a peer's ML-DSA key it stays on whatever the switch says, and every mode but `off` runs the ratchet.
+- **The ML-DSA-87 identity key is derived, never stored** (`PostQuantumIdentity`): ξ = HKDF(ikm = `signingSeed`, salt
+  = 0×32, info = `knit/pq/v1/mldsa87`, L = 32) is its seed. Signing is pure ML-DSA with an empty context, randomized on
+  both backends, so a signature is verified, never compared.
+- **The KEM prekey** is ML-KEM-1024, kept as its 64-byte seed `d‖z` in the identity's Keychain map under `pqPrekeys`
+  (`[{id, seed, createdAt, sig}]`, newest first), beside `pqPublished`, the last `pqkeys` version
+  (`PrekeyRing+PostQuantum`). `kpkid` has its own space from 1. A rotation of the X25519 prekey mints one in the same
+  write, and five are kept. `sig` is Ed25519 over `"knit/dm/v4/pqspk" ‖ u32be(id) ‖ pub`, kept from the mint. Keys are
+  built from the seeds inside the gate, never stored as CryptoKit types, which exist only from iOS 26.
+- **The `pqkeys` frame** (`PqKeysContent`, `wire-format.md`) carries `version`, the KEM prekey and the identity key,
+  whose signature covers `"knit/pq/v1/pqkeys" ‖ nodeId ‖ sigPub ‖ hpkePub ‖ u64be(version) ‖ u32be(kem.id) ‖ kem.pub`,
+  1,687 bytes. It is published on the first mint and on each rotation and at no other time (`ensurePqKeysPublished`,
+  `reservePqVersion`), kept with a pending flag in `own_pqkeys_frame`, and flooded once a neighbour is linked.
+- **Receiving one** (`handlePqKeys`) runs the contract's nine steps, cheapest first: a pinned sender who isn't us, the
+  frame signature, the lengths, the order (5 minutes ahead, 28 days old, the watermark), `kem.sig`, FIPS 203's modulus
+  check (`PostQuantumCrypto.acceptsEncapsulationKey`, since CryptoKit on macOS 27 takes a bad key at import), the pin,
+  `idk.sig`, then the pin itself. An unpinned sender's frame is dropped with no key request. Off and undecided builds
+  keep frames to serve after the cheap checks and pin nothing.
+- **The lock** (§8, revision 10). A peer is locked once its ML-DSA key is pinned and it is in the keep set
+  (`isAccepted(peer, Acquaintances, blocked:)`). A locked row's ratchet bits and X25519 prekey survive any profile
+  (`readProfileRow`; `PeerStore.upsertUnlocked` writes everyone else's), `CAP_PQ` is sticky for every pin, and a
+  `pqkeys` frame under another ML-DSA key is refused (`pqPinRefused`). What the lock refuses on the ratchet's side is
+  under "The v4 init form", next.
+
+### The v4 init form (`pqxdh`)
 
 A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract, §6 and §7; ADR 2026-12.w2fp).
 
 - **The scheme is the row's.** `RatchetEngine.seal` takes a `SealPlaintext` (the named layout always, the compact one
-  when the peer reads v3) and picks a `DmScheme` from the session inside the seal's unit: `.pqInit` (v4, named) while our
-  own post-quantum init is unconfirmed, then `.compact` (v3) when offered, else `.named` (v2). No caller picks it.
+  when the peer reads v3) and picks a `DmScheme` from the session inside the seal's unit: `.pqInit` (v4, named) while
+  our own post-quantum init is unconfirmed, then `.compact` (v3) when offered, else `.named` (v2). No caller picks it.
   `FLAG_RESET` is set on the header before the AEAD (`resetFlag`), since v3 and v4 bind it.
 - **Who initiates v4.** `RatchetSessions` takes a `peerKem` reader, built in `MeshEngine.init` over
   `PostQuantumReadiness.kem`: the peer's pinned KEM prekey while post-quantum is on and the `pqkeys` frame it came in is
@@ -917,39 +956,41 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
   work (a v4 without init or `pq`, a `kct` not 1,568 B, a `kpkid` below 1, `pq` on v2 or v3, a nonce on v3 or v4; a v4
   with `keys` is `RatchetInbound.frame`'s). Every root derivation reads `OpenContext.responderKeys(for:)`, so an unknown
   or rotated-out `kpkid` is `EPOCH_GONE`; a decapsulation that throws is the catch-all; a tampered `kct` is `AEAD_FAIL`.
-  The session layer checks the header before its stale-init check, which may decapsulate. The `pe = 0` base is the X25519
-  prekey alone only for the init the session is anchored on; any other init needs both halves, or reads `EPOCH_GONE`.
+  The session layer checks the header before its stale-init check, which may decapsulate. The `pe = 0` base is the
+  X25519 prekey alone only for the init the session is anchored on; any other init needs both halves, or reads
+  `EPOCH_GONE`.
 - **The kind rule.** In a race a post-quantum init beats a classical one whatever the ids, and a race lost by kind never
   reclaims; a classical init never replaces a post-quantum root (`Failed.downgradeRefused`, uncounted here: above
   `DUPLICATE` when flagged `FLAG_RESET`, below it otherwise). The remnant guard goes by kind first, then by ids
   (contract revision 13), so a post-quantum init over our classical root is never a remnant.
 - **Routing.** `RatchetInbound.isDmRatchetForm` is the wire rule (v2, v3, v4: the spool's DM scopes and the replays);
-  `opensDirect(_:postQuantum:)` is the routing gate (v4 only when post-quantum is not off). The unsigned door refuses any
-  init carrying `pq`.
-- **Counted** as `pqRoots` (`RatchetSessions.pqRoots`, `PostQuantumCounts`, `MeshControl`'s status): our mint at its seal's
-  commit, the peer's adoption at its open's commit.
-- **The target** (phase 3b). `RatchetSessions.pqTarget`, set by `MeshEngine.attachPostQuantumReads`, answers a
-  `PostQuantumTarget` inside the seal's unit: `.ready(kem)`, `.waiting` (a locked peer this phone is not ready toward, or
-  a read that failed, never classical) or `.classical`. Waiting, a seal with no session answers `waitsForPostQuantum`
+  `opensDirect(_:postQuantum:)` is the routing gate (v4 only when post-quantum is not off). The unsigned door refuses
+  any init carrying `pq`.
+- **Counted** as `pqRoots` (`RatchetSessions.pqRoots`, `PostQuantumCounts`, `MeshControl`'s status): our mint at its
+  seal's commit, the peer's adoption at its open's commit.
+- **The target.** `RatchetSessions.pqTarget`, set by `MeshEngine.attachPostQuantumReads`, answers a
+  `PostQuantumTarget` inside the seal's unit: `.ready(kem)`, `.waiting` (a locked peer this phone is not ready toward,
+  or a read that failed, never classical) or `.classical`. Waiting, a seal with no session answers `waitsForPostQuantum`
   and the DM waits; `sealStatic` never seals v1 to a locked peer; a `pqkeys` pin flushes (`postQuantumPinned`).
 - **The lock's refusal.** `OpenContext.peerLocked` (`RatchetSessions.pqLocked`, unreadable counts as locked) refuses a
   classical init with no session, in the race branch and in the replacement, past the anchor, the held roots and the
   staleness check; an init deriving the draining `prevRoot` is exempt. `MeshEngine.downgradeRefused` counts
-  `pqDowngradeRefused` for every signed refusal from a locked peer (re-serves and spool copies included) and, for a first
-  verdict that may be evidence, through `RatchetSessions.downgradeEvidence` (era, our own pq init, the race branch's pin
-  rule, the 6 h floor on `lastUnreadableResetAt`), sends the v4 reset or raises a `refusedClassicalInit` want. A direct
-  contact is reset at once; roster-only peers share `PqRosterResetBudget` (4 an hour), past which the 3-frame heuristic
-  decides (`pqRosterResetsDeclined`). A lock that cannot be read leaves the frame for the replay. `refusesV1Direct` refuses a locked peer's v1 DM, leaving it for the replay when the lock
-  cannot be read.
+  `pqDowngradeRefused` for every signed refusal from a locked peer (re-serves and spool copies included) and, for a
+  first verdict that may be evidence, through `RatchetSessions.downgradeEvidence` (era, our own pq init, the race
+  branch's pin rule, the 6 h floor on `lastUnreadableResetAt`), sends the v4 reset or raises a `refusedClassicalInit`
+  want. A direct contact is reset at once; roster-only peers share `PqRosterResetBudget` (4 an hour), past which the
+  3-frame heuristic decides (`pqRosterResetsDeclined`). A lock that cannot be read leaves the frame for the replay.
+  `refusesV1Direct` refuses a locked peer's v1 DM, leaving it for the replay when the lock cannot be read.
 - **The re-seals.** `OpenDelta.abandonedOwnInitAt` and `abandonedOwnReset` (the race) drive `resealAbandoned`: the whole
   unacked day after a kind loss or a race over our own pending re-root or reset, coalesced with a reset ctl in the same
-  frame, and our reset's ask again under the adopted root. A re-root over our own pending classical init re-seals the day
-  too (ADR 2026-09.2ved, amended).
+  frame, and our reset's ask again under the adopted root. A re-root over our own pending classical init re-seals the
+  day too (ADR 2026-09.2ved, amended).
 - **The re-root.** `RatchetResetPolicy.Cause.pqRoot` with `CTL_PQ_ROOT` (`pqRootPlaintext`), or `CTL_SESSION_RESET` over
-  our own pending classical reset, `ResetStamp.pqRoot` stamping `lastResetSentAt` alone; its send epochs number past every
-  local epoch still held (`initiate(afterEpoch:)`) and our receive state stays, where a reset restarts at 1 and purges; `resetPlan` declines it over a pq root, inside our pending reset's minute and while the
-  responder's skew wait runs. `reRootAtSeal` seals it in a DM's send unit before the DM; `reRootAtOnceIfDue` (smaller id,
-  keep set, a DM in 7 days, `PqRootPacer`: 4 in flight, 30 an hour, 15 min) runs at a pin, at accept and at the heal.
+  our own pending classical reset, `ResetStamp.pqRoot` stamping `lastResetSentAt` alone; its send epochs number past
+  every local epoch still held (`initiate(afterEpoch:)`) and our receive state stays, where a reset restarts at 1 and
+  purges; `resetPlan` declines it over a pq root, inside our pending reset's minute and while the responder's skew wait
+  runs. `reRootAtSeal` seals it in a DM's send unit before the DM; `reRootAtOnceIfDue` (smaller id, keep set, a DM in
+  7 days, `PqRootPacer`: 4 in flight, 30 an hour, 15 min) runs at a pin, at accept and at the heal.
 - **Ticks and key requests** start a session as any seal does, v4 toward a ready peer, accepted or not (§7 as written,
   the `quiet-ticks` contract).
 
@@ -1334,6 +1375,10 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
   - the unsigned live-link tick admitted. It must be a `relay = false` DM-form chat to us from a pinned peer. It is
     checked ahead of the exists-gate, must open as a v3 `CTL_RECEIPT` before anything commits, and is never
     custodied and never counted toward a reset (`InboundPipeline.kt:592-598`, `:1739-1768`).
+- **`CAP_PQ` (0x1000000)** (the `pqxdh` contract, §5): v4 opened and sealed, ctl 14, our `pqkeys` published and served,
+  and the downgrade lock kept. It rides the signed profile alone, beside the ratchet's bits and exactly while the
+  profile carries `pqv`, so with post-quantum on the app signs `0x11C055F`. It is never in `local`, a HELLO or an
+  advert, and a peer that pinned it keeps it, sticky.
 - **Android reads these bits from the pinned profile alone** (`CryptoScheme.kt:11-13`). That is why the dark phases
   could carry them on a Debug build's profile while the HELLO and the advert stayed `0xF`, and why the profile is what
   the switch gates: off, it carries neither the bits nor a prekey (P8), only `local` without them (`0x1C000F` since
@@ -1411,3 +1456,9 @@ injected sources (`MeshEngine`'s internal initializer takes both engines), so ea
 its signature. The file's `ratchet` section lists the prekeys, Carol's draws, Bob's one seal and each reader's steps.
 `EmittedVectorTests`, in `KnitMeshTests`, checks that the frames are current, and opens them through `AndroidPeer` and
 `GroupFormReader`. Carol's v1 profile keeps a literal `0xF`, so the flip moves no committed frame.
+
+The `pqxdh` entries arrive with Android's handoff and are not synced yet: `ratchet-v1.json`'s `kats.mlkem1024`,
+`kats.mldsa87`, `kats.pqxdh`, the `dmV4` transcript (its re-root pins the epoch numbering) and seven negatives, and
+`keyed-v1.json`'s `alicePqKeys`, `aliceProfilePq` and rejects. Neither backend seeds an encapsulation or an ML-DSA
+signature, so the replays feed the recorded values through seams. Carol's `pqkeys`, profile and v4 init then join
+`ios-emitted-v1.json`.

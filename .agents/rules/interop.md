@@ -48,6 +48,12 @@ Everything this repo puts on the air must match what Knit for Android does. Thes
   `link-seal` contract, §1 and §7). Every start whose profile would
   carry other capabilities than its last publish recorded republishes it as an edit, so no older profile of ours can
   take a bit back where a peer holds it (the `link-hello-proof` contract, §7).
+- **`CAP_PQ` (`0x1000000`) lives in the signed profile alone, beside the ratchet's bits.** It promises v4 opened and
+  sealed, ctl 14 and our `pqkeys` published (the `pqxdh` contract, §1 and §5; ADR 2026-12.w2fp). The profile carries it
+  exactly while post-quantum is on and a `pqkeys` frame is published, always with `pqv` beside it and only beside
+  `Capabilities.ratchetSuite` (`0x11C055F` in the app). Never add it to `Capabilities.local`, which the HELLO and the
+  advert send. A peer that pins it keeps it for good, so never sign it in a build that can't open v4.
+  `0x200000`, `0x400000` and `0x800000` are Android's: never reuse them.
 - **`CAP_LINK_PREVIEW` (`0x400`) lives in the signed profile alone.** It promises that this phone draws a link's
   preview card, and Android attaches one to a DM or a group only toward a pinned profile carrying it. The app signs it
   beside the rest in every build (`MeshConfiguration.linkPreviews`; ADR 2026-11.hcvg, ADR 2026-11.j45a), reading

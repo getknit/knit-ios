@@ -748,6 +748,21 @@ explicit direction.** Update this file in the change that ships an item.
     keeps it. `knit://r/…` opens Knit in a debug build. The site's file claiming `/r` for both bundle ids, and the app's
     `applinks:getknit.app`, which it already carries, would let the https form open Knit too.
 
+- **Post-quantum key agreement, begun 2026-12-04** in the paired change `pqxdh` (ADR 2026-12.w2fp, knit-next ADR
+  2026-11.d97g; getknit/knit #68, knit-ios #70). Its 1a and 1e: a DM session's root takes ML-KEM-1024 beside X25519
+  (v4), existing sessions re-root on their own, and each identity publishes an ML-DSA-87 key on a `pqkeys` frame that
+  peers pin, behind a downgrade lock. It needs iOS 26 or later.
+  - Done on `feat/pqxdh`, 2026-12-05: the primitives, the wire, our keys and the switch (`171bfc76`), the publish, the
+    pin and the lock (`d04d1d52`), fetching and the spool (`6516139c`, `33b9a83c`), and v4 with the lock's refusal, the
+    re-root and the re-seals (`4b875d1d`, `0983c1fa`). Post-quantum is off by default.
+  - Owed: Android's handoff and its vectors, Carol's emitted entries, the interop run, the flip to on, and trials T4 to
+    T7. Also a narrow fix for a first meeting's ~17-minute wait for a pin, under Bluetooth review (the ADR's open item).
+  - Deferred, each a later order: 1b, the LoRa compact DM's pair secret (LoRa is never on iOS, below); 1c, the link's
+    X-Wing key share; 1d, which needs no code for TLS on iOS 26, and a backup recovery key once iOS has backups; safety
+    number v2 and the contact card's `pq` field; Phase 2, post-quantum made mandatory at the next wire break; and Phase
+    3, sessions that heal with post-quantum generations.
+  - iPhones on iOS 18 to 25 stay classical. Phase 2 decides between raising the floor to iOS 26 and vendoring an
+    implementation, with App Store Connect's OS split read first (ADR 2026-12.w2fp).
 - **DM and group forward secrecy:** on since P8, 2026-10-19 ("Forward secrecy", above).
 - **Contacts:** contact links at a distance (`docs/CONTACT_CARD.md` in knit-next), and Android's Add contact,
   which pins a key from a scanned code. QR verification in person is in on a peer's profile (ADR 2026-10.65xx):

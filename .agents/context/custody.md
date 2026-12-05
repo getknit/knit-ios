@@ -262,19 +262,28 @@ publish it honestly.
   longer than the profile cap (8,192 bytes, ADR 2026-10.r88m) and keeps the pin, which is then in the state a
   contact card's pin is: no proof to serve until a profile under the cap arrives. The cache in memory holds at
   most 1,024 proofs and refills from the store.
-- **`pqkeys` frames** (the `pqxdh` contract, §5; ADR 2026-12.w2fp, phase 2b): never custodial, never in a digest.
-  With post-quantum on, a phone wants a peer's frame when the peer is in its keep set (accepted, never blocked), its
-  pinned profile carries `CAP_PQ` (the sticky `pqCapable`) and the pin columns say it holds none, one below the `pqv`,
-  or one older than 28 days; a `pqv` more than 5 minutes ahead waits. The table (`PqKeyWants`) is apart from the
-  profile wants: 64 wants, 16 of them for strangers (a refused classical init's one want, revision 8, never for a
-  blocked peer), full refuses and evicts nothing, the 30-minute life, which only a raise renews. A want ends at a pin,
-  its expiry, or once none of its reasons holds (a block, an un-accept, a group left). The first ask waits 30 s for the
-  flood, the next a cooldown doubling from 30 s to 15 minutes; the author while linked, joined after two asks (or
-  alone when it is unlinked) by one `CAP_PQ` neighbour more per ask, keep-set ones first, never a blocked one. The ask is a `keyreq`
-  with `nodeIds` empty and at most 32 `pq` wants. Any build answers from what it holds, the author for its own id, a
-  stranger for that alone (revision 10),
-  only at the version asked or above, byte for byte and `relay = false`, never forwarded or remembered, within a
-  40 KiB bucket refilling 1 KiB/s per keep-set asker and one such bucket all strangers share (`PqKeyAnswerBudget`).
+- **`pqkeys` frames** (the `pqxdh` contract, §5; ADR 2026-12.w2fp): never custodial, never in a digest, a custody
+  round or `custody-v1.json`, after the `commons` precedent. Every build relays one, and keeps it to serve once it
+  passes the cheap checks: the keep set's newest frame of each peer, and a 256 KiB pool for everyone else that evicts
+  flood-only strangers first, then peers linked now or on a roster we hold, oldest first, all within 2 MiB
+  (`PqKeysPool`, `pqkeys_frames`).
+  - **Wants.** With post-quantum on, a phone wants a peer's frame when the peer is in its keep set (accepted, never
+    blocked), its pinned profile carries `CAP_PQ` (the sticky `pqCapable`), and the pin columns say it holds none, one
+    below the `pqv`, or one older than 28 days; a `pqv` more than 5 minutes ahead waits. The table (`PqKeyWants`) is
+    apart from the profile wants: 64 wants, 16 of them for strangers (a refused classical init's one want, revision 8,
+    never for a blocked peer). A full table refuses and evicts nothing. A want lasts 30 minutes, which only a raise
+    renews, and ends sooner at a pin or once none of its reasons holds (a block, an un-accept, a group left).
+  - **Asks.** The first waits 30 s for the flood, the next a cooldown doubling from 30 s to 15 minutes. The author is
+    asked while linked; after two asks, or at once when it is unlinked, each ask adds one `CAP_PQ` neighbour, keep-set
+    ones first, never a blocked one. The ask is a `keyreq` with `nodeIds` empty and at most 32 `pq` wants.
+  - **Answers.** Any build answers from what it holds, the author for its own id, and an asker outside its keep set
+    (or on an unproven link) for the holder's own id alone (revisions 10 and 12). It answers only at the version asked
+    or above, byte for byte and `relay = false`, and never forwards or remembers an ask, within a 40 KiB bucket
+    refilling 1 KiB/s per keep-set asker and one such bucket all other askers share (`PqKeyAnswerBudget`).
+  - **The first meeting.** A flood that arrives before its sender's profile pins is dropped, and for the same 10-minute
+    seen window the answer to the ask that follows is held three ways: the holder's `crossed` check in `onPqRequest`,
+    `LinkManager.send`'s crossing memo, and the asker's own seen set. The pin then lands at the first ask after the
+    window, about 17 minutes in, inside the want's life. A narrower fix waits on a Bluetooth review (ADR 2026-12.w2fp).
 
 ## Profiles
 
