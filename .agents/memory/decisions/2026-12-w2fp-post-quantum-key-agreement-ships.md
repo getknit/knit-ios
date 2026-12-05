@@ -317,6 +317,28 @@ ours live on the spool, this port's numbers where the contract leaves them to ea
 - **Phase 3b** brings the lock's refusal and counting, its threshold-one reset, the re-root, the re-seals after a kind
   loss or a crossing re-root, no v1 to a locked peer, and knit-peer's T6 switches.
 
+**Amended 2026-12-05, phase 3b (draft, the `pqxdh` contract at revision 18):**
+
+- **Ready is a target, read in the seal's unit:** ready, waiting or classical. A lock or a row that cannot be read waits,
+  never classical. Waiting, no session starts and no v1 goes; the DM waits for the pin, which flushes it.
+- **`pqDowngradeRefused` counts every signed refusal from a locked peer,** before any reset gate: re-served, spool and
+  pre-pin v1 copies included (revision 16). The reset goes only for a first verdict that may be evidence, past the era
+  gate, our own pq init, the race branch's and the v1 DM's pin rule (`sentAt >= pinnedAt − skew`) and the 6 h floor,
+  which now reads `lastUnreadableResetAt`. Not ready, it raises one want instead. A lock that cannot be read refuses
+  uncounted and leaves the frame for the replay.
+- **Contacts uncapped, rosters capped** (revision 16): a direct contact is reset at once; peers in the keep set only
+  through a group roster share 4 resets an hour, past which they fall back to the 3-frame heuristic, counted
+  (`pqRosterResetsDeclined`).
+- **A re-root keeps the old root readable** (revisions 15 and 18): its send epochs number past every local epoch still
+  held, and it keeps our receive state; over our own pending classical reset it carries `CTL_SESSION_RESET`, and over our
+  own pending classical init it re-seals the whole unacked day (ADR 2026-09.2ved, amended).
+- **The re-root** goes at once only from the smaller id, toward the keep set, on a session with a DM in the last 7 days,
+  paced 4 in flight and 30 an hour in memory; else at the next DM the user sends, in that DM's own unit.
+- **Ticks and key requests start a session as any seal does,** v4 toward a ready peer, accepted or not (§7 as written; the
+  `quiet-ticks` contract). Brief 18's narrower reading is dropped.
+- **knit-peer's T6 forges are built apart from the engine** (`PqForge`): a classical init or v1 DM sealed from the stores,
+  never through a forging peer store, so nothing we hold moves, and injected on the links as `pad-profile`'s forge is.
+
 **Sources:**
 
 - knit-next ADR 2026-11.d97g,

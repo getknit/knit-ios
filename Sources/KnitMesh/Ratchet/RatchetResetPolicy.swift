@@ -181,6 +181,10 @@ extension RatchetResetPolicy {
         case unreadable
         /// The first start after a restore whose ratchet tables came back empty: every session present was made since.
         case afterWipe
+        /// The post-quantum re-root of a classical session toward a peer this phone is ready toward (the `pqxdh` contract,
+        /// §9): planned as ``onDemand`` is, past which the session layer's own rules decline it; it carries `CTL_PQ_ROOT`, and
+        /// stamps `lastResetSentAt` alone.
+        case pqRoot
     }
 
     /// What a reset will do, and the rule that decided it: the field and floor the vectors' `decidedBy` names.
@@ -217,6 +221,11 @@ extension RatchetResetPolicy {
             /// Our own init is pending, plain and classical, toward a peer this phone is ready toward: re-rooted with a
             /// post-quantum init, never marked (the `pqxdh` contract, §7, revision 1).
             case classicalInitTowardReady
+        }
+
+        /// This plan, declined for `reason`, by the rule that decided it.
+        func declined(_ reason: String) -> Self {
+            Self(action: .decline(reason), decidedBy: decidedBy)
         }
 
         /// What the reset does.

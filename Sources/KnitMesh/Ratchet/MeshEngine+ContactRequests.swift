@@ -224,8 +224,12 @@ extension MeshEngine {
             return
         }
         // Once the answer below is done, whichever way it went: our own seed re-sends held toward the peer go under their
-        // floors, at once rather than at the next trigger (the `quiet-ticks` contract §3, revision 7). No seed ack goes.
-        defer { flushPendingGroupKeys(for: peer, force: false) }
+        // floors, at once rather than at the next trigger (the `quiet-ticks` contract §3, revision 7). No seed ack goes. And
+        // entering the keep set locks the peer, so a classical session with it re-roots (the `pqxdh` contract, §8, §9).
+        defer {
+            flushPendingGroupKeys(for: peer, force: false)
+            reRootAtOnceIfDue(peer)
+        }
         if let debt = presentation.answers.takeDebt(of: peer) {
             answer(debt, of: peer)
             return

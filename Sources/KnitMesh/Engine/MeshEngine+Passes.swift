@@ -101,6 +101,8 @@ extension MeshEngine {
         retryIntros()
         retryWaitingDirectMessages()
         retryWaitingGroupMessages()
+        // Our at-once post-quantum re-roots, paced (the `pqxdh` contract, §9).
+        reRootAtOnceSweep()
         // Our presence keys' pass whatever the revision says: the weekly, clock and mark advances, and the resend under a
         // root the peer's reset moved, which no hook here announces (ADR 2026-11.prsp).
         noteOwnPresenceKeyPassOwed()

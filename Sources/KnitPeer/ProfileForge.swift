@@ -74,8 +74,14 @@ public enum ProfileForge {
     /// Our profile as `own` names it, read from `custody`, or from `kept`, our profile store's kept frame, when custody holds
     /// no row under its id, padded to exactly `signedBytes` of `signed` and signed by `identity` at the wall clock `now`. A
     /// kept frame is read only under that id and only when its signature verifies against `identity`.
+    ///
+    /// `edit` changes the content before the padding is searched: trial T6's `drop-pq-bit` takes `CAP_PQ` and `pqv` off (the
+    /// `pqxdh` contract, §8), with `signedBytes` `nil`, which pads nothing.
     public static func forge( // swiftlint:disable:this function_parameter_count - custody and the kept frame are two inputs
-        signedBytes: Int, own: OwnProfile, custody: any CustodyStore, kept: KeptProfileFrame, identity: IdentityKeys, now: Int64
+        signedBytes: Int?, own: OwnProfile, custody: any CustodyStore, kept: KeptProfileFrame, identity: IdentityKeys, now: Int64,
+        edit: (inout ProfileContent) -> Void = { _ in
+            // As published.
+        }
     ) throws(Refusal) -> Forged {
         guard own.version < now else {
             throw .versionNotBehindClock(version: own.version, now: now)
@@ -92,6 +98,7 @@ public enum ProfileForge {
         }
         let publishedAt = max(now, own.publishedAt + 1)
         content.version = now
+        edit(&content)
         let status = content.status
         let envelope = { (padding: Int) -> RelayEnvelope in
             var padded = content
@@ -104,8 +111,14 @@ public enum ProfileForge {
                 payload: padded.encoded
             )
         }
-        guard let padding = padding(reaching: signedBytes, by: { envelope($0).encoded.count }) else {
-            throw .unreachableLength(signedBytes: signedBytes)
+        let padding: Int
+        if let signedBytes {
+            guard let reached = Self.padding(reaching: signedBytes, by: { envelope($0).encoded.count }) else {
+                throw .unreachableLength(signedBytes: signedBytes)
+            }
+            padding = reached
+        } else {
+            padding = 0
         }
         let forged = envelope(padding)
         let signed = forged.encoded

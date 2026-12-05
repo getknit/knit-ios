@@ -160,6 +160,45 @@ public actor ProfileLies {
     /// Forges our profile at exactly `signedBytes` of `signed` (``ProfileForge``), keeps it as ``paddedProfile`` and
     /// answers it for the caller to send. The marker, naming its clocks, is written before it is answered.
     public func pad(signedBytes: Int) throws(Failure) -> ProfileForge.Forged {
+        try forgeProfile(signedBytes: signedBytes, what: "padded profile of \(signedBytes) signed bytes")
+    }
+
+    /// Trial T6's `drop-pq-bit` (the `pqxdh` contract, §8): our profile signed again at a higher version without `CAP_PQ` or
+    /// `pqv`, kept and answered as ``pad(signedBytes:)`` keeps its forge. A peer that pinned our key keeps the bit sticky.
+    public func dropPostQuantumBit() throws(Failure) -> ProfileForge.Forged {
+        try forgeProfile(signedBytes: nil, what: "profile without the post-quantum bit") { content in
+            content.capabilities = content.capabilities.map { $0 & ~Capabilities.pq.rawValue }
+            content.pqv = nil
+        }
+    }
+
+    /// Trial T6's `classical-init` (``PqForge``): `text` to `peer` under a fresh classical init, or in the v1 form when `v1`,
+    /// built apart from the engine, whose session with the peer stays as it is.
+    public func forgeClassical(to peer: NodeId, text: String, v1: Bool) throws(PqForge.Refusal) -> PqForge.Forged {
+        let content = MessageContent(body: text)
+        let now = clock.wallMilliseconds()
+        let made =
+            v1
+            ? try PqForge.v1Direct(to: peer, content: content, identity: identity, stores: stores, now: now)
+            : try PqForge.classicalInit(to: peer, content: content, identity: identity, stores: stores, now: now)
+        log.log(.info, "lying: forged a \(v1 ? "v1 DM" : "classical init") to \(peer) as \(made.id)")
+        return made
+    }
+
+    /// Trial T6's `forge-pqkeys` (``PqForge``): our `pqkeys` at the next version under a fresh ML-DSA key.
+    public func forgePqKeys() throws(PqForge.Refusal) -> PqForge.Forged {
+        let made = try PqForge.pqKeys(identity: identity, stores: stores, now: clock.wallMilliseconds())
+        log.log(.info, "lying: forged pqkeys \(made.id) under a fresh post-quantum key")
+        return made
+    }
+
+    /// ``pad(signedBytes:)`` and ``dropPostQuantumBit()``: the forge, its marker and the clocks it moves.
+    private func forgeProfile(
+        signedBytes: Int?, what: String,
+        edit: (inout ProfileContent) -> Void = { _ in
+            // As published.
+        }
+    ) throws(Failure) -> ProfileForge.Forged {
         let now = clock.wallMilliseconds()
         if let forged, now <= max(forged.version, forged.publishedAt) {
             throw .clockNotPastForge(now: now, forged: max(forged.version, forged.publishedAt))
@@ -172,17 +211,18 @@ public actor ProfileLies {
                 custody: stores.custody,
                 kept: stores.ownProfile.keptFrame(),
                 identity: identity,
-                now: now
+                now: now,
+                edit: edit
             )
         } catch {
-            log.log(.info, "lying: no padded profile of \(signedBytes) signed bytes: \(error)")
+            log.log(.info, "lying: no \(what): \(error)")
             throw .forge(error)
         }
         let clocks = ForgedClocks(version: made.version, publishedAt: made.publishedAt).merged(with: forged)
         try writeMarker(forged: clocks)
         forged = clocks
         paddedProfile = made
-        log.log(.info, "lying: padded profile \(made.id) to \(made.signedBytes) signed bytes")
+        log.log(.info, "lying: forged \(what) as \(made.id), \(made.signedBytes) signed bytes")
         return made
     }
 

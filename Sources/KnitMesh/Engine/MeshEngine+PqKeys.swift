@@ -210,6 +210,8 @@ extension MeshEngine {
             pqSatisfied(sender, version: content.version)
             // A profile's `pqv` may name a version past this one still.
             wantPqKeys(of: sender)
+            // DMs waiting for it go, a reset it owed goes, and a classical session may re-root (the `pqxdh` contract, §8, §9).
+            postQuantumPinned(sender)
         case .keyDiffers:
             postQuantumState.counts.pqPinRefused += 1
             log.log(.warning, "mesh refused a pqkeys frame: another post-quantum key is pinned for its sender")

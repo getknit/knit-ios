@@ -78,7 +78,7 @@ extension RatchetEngine {
             var touched = row
             touched?.lastUsedAt = now
             let reclaims = candidate.reclaimsAt != nil
-            let delta = OpenDelta(
+            var delta = OpenDelta(
                 session: settle(candidate, eraEffects: false),
                 recvEpoch: touched,
                 skippedInserts: [],
@@ -89,6 +89,8 @@ extension RatchetEngine {
                 openedRootTag: candidate.tag,
                 adoptedPqRoot: candidate.active && resolved.adoptsPqInit
             )
+            delta.abandonedOwnInitAt = resolved.abandonedOwnInitAt
+            delta.abandonedOwnReset = candidate.active && resolved.abandonedOwnReset
             return OpenOutcome.Opened(plaintext: plaintext, delta: delta)
         }
 
@@ -201,7 +203,7 @@ extension RatchetEngine {
             guard let plaintext = decrypt(with: RatchetCrypto.messageKey(chainKey)) else {
                 return nil
             }
-            let delta = OpenDelta(
+            var delta = OpenDelta(
                 session: settle(candidate, eraEffects: eraEffects),
                 recvEpoch: RecvEpoch(
                     epoch: header.se,
@@ -218,6 +220,8 @@ extension RatchetEngine {
                 openedRootTag: rootTag,
                 adoptedPqRoot: candidate.active && resolved.adoptsPqInit
             )
+            delta.abandonedOwnInitAt = resolved.abandonedOwnInitAt
+            delta.abandonedOwnReset = candidate.active && resolved.abandonedOwnReset
             return OpenOutcome.Opened(plaintext: plaintext, delta: delta)
         }
 

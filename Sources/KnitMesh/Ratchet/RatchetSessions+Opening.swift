@@ -50,6 +50,9 @@ extension RatchetSessions {
         let unit = transactor.atomically { () -> Opening<Work>? in
             let held = store.session(peer.nodeId).map(RatchetRecords.session)
             var context = context(for: frame.header, from: peer, held: held, now: now, sentAt: sentAt, prekeys: prekeys)
+            // The lock, read in this unit (the `pqxdh` contract, §8): a classical init from a locked peer, or one whose lock could
+            // not be read, never establishes, races or replaces a session.
+            context.peerLocked = pqLocked(peer.nodeId)
             context.kemPrekeyForInit = frame.header.initial?.pq.flatMap { pq in
                 kemPrekeys(pq.kpkid).flatMap { $0.id == pq.kpkid ? $0 : nil }
             }

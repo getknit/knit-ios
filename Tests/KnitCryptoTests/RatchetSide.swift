@@ -41,6 +41,8 @@ final class RatchetSide {
     private(set) var retiredKems: [Int: KemPrekey] = [:]
     /// Whether a v4 init's `kpkid` finds our KEM prekey; `false` plays one rotated out since.
     var kemResolvable = true
+    /// Whether the peer is locked here (the `pqxdh` contract, §8): its classical inits are refused.
+    var peerLocked = false
 
     init(_ nodeId: NodeId, engine: RatchetEngine = RatchetEngine()) throws {
         self.nodeId = nodeId
@@ -150,7 +152,7 @@ final class RatchetSide {
         sealedSinceLostRace: Bool = false
     ) throws -> RatchetEngine.OpenOutcome {
         let header = frame.header
-        let context = RatchetEngine.OpenContext(
+        var context = RatchetEngine.OpenContext(
             selfNodeId: nodeId,
             peerId: other.nodeId,
             session: session,
@@ -168,6 +170,7 @@ final class RatchetSide {
             predatesSession: predatesSession,
             sealedSinceLostRace: sealedSinceLostRace
         )
+        context.peerLocked = peerLocked
         let outcome = try engine.open(
             context, header: header, scheme: frame.openedAs, nonce: frame.nonce, ct: frame.ct, aad: Self.aad, now: now)
         if let opened = outcome.opened {

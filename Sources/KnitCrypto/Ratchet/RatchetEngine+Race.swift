@@ -53,6 +53,10 @@ extension RatchetEngine {
                 purge: true
             )
             lost.adoptsPqInit = theirs
+            // Our DMs under the classical init we abandon went to a peer that refused them (contract §8, revision 1), and a
+            // race over our own pending re-root or reset drops its drained root from the slot (revision 11): sealed again.
+            lost.abandonedOwnInitAt = Self.crossesOwnReRoot(session, now: now) ? 0 : (theirs && !ours ? session.establishedAt : nil)
+            lost.abandonedOwnReset = theirs && !ours && session.lastResetSentAt > 0 && session.lastResetSentAt >= session.establishedAt
             return lost
         }
         // We win: keep our root, read the loser's draining, and anchor its init. The loser's root is never ours to reclaim.
@@ -60,7 +64,7 @@ extension RatchetEngine {
         resolved.prevRootWeAreInitiator = false
         resolved.prevRootOwnInitAt = nil
         resolved.pq.previousPostQuantum = theirs
-        return ResolvedSession(
+        var won = ResolvedSession(
             session: resolved,
             candidates: [
                 RootCandidate(root: session.root, senderIsInitiator: false, active: true),
@@ -68,6 +72,18 @@ extension RatchetEngine {
             ],
             purge: false
         )
+        // Won, a race over our own pending re-root or reset still drops its drained root from the slot (revision 11).
+        won.abandonedOwnInitAt = Self.crossesOwnReRoot(session, now: now) ? 0 : nil
+        return won
+    }
+
+    /// Whether a race over `session` resolves over our own pending re-root or reset whose drained root sits in the slot
+    /// (`lastResetSentAt == establishedAt`, a live `prevRoot`; the `pqxdh` contract, §8, revision 11): won or lost, the race
+    /// puts another root in the slot, so that root's frames still in flight open nowhere, and our last 24 h of unacked DMs
+    /// are sealed again.
+    static func crossesOwnReRoot(_ session: SessionState, now: Int64) -> Bool {
+        session.lastResetSentAt > 0 && session.lastResetSentAt == session.establishedAt && session.prevRoot != nil
+            && session.prevRootExpiresAt > now
     }
 
     /// The stamp of our own init, lost to a race, when a frame that opens under `session`'s draining `prevRoot` moves us

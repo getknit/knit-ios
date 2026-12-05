@@ -38,9 +38,13 @@ public final class RatchetSessions {
     let store: any RatchetStore
     let transactor: any StoreTransactor
     let engine: RatchetEngine
-    /// The peer's KEM prekey while this phone is ready toward it, else `nil` (the `pqxdh` contract, §7): read inside a seal's
-    /// unit at `now`, so a session or a re-root started there is post-quantum exactly when it may be.
-    let peerKem: (NodeId, Int64) -> RatchetEngine.PeerKemKey?
+    /// Where this phone stands toward a peer post-quantum (``PostQuantumTarget``, the `pqxdh` contract, §7 and §8): read inside
+    /// a seal's unit at `now`, so a session or a re-root started there is post-quantum exactly when it may be, and none
+    /// starts toward a locked peer this phone is not ready toward. The engine sets it once it is built.
+    var pqTarget: (NodeId, Int64) -> PostQuantumTarget
+    /// Whether a peer is locked, its ML-DSA key pinned and it in the keep set, read inside an open's unit; a lock the store
+    /// could not read counts as locked (the `pqxdh` contract, §8, revision 10). The engine sets it once it is built.
+    var pqLocked: (NodeId) -> Bool = { _ in false }
     /// Where the facade's diagnostics go: a seal X25519 refused, and a reset gate's verdict (`log`, knit-next
     /// `RatchetSessions.kt:45-46` at `4f3cd995`).
     let log: any KnitLog
@@ -91,8 +95,8 @@ public final class RatchetSessions {
     private var anchorsToKeep: [NodeId: [UInt8]] = [:]
 
     /// A session service for `identity` over `store`, whose units `transactor` runs, logging to `log`. `engine` draws from
-    /// the system's generator unless a test or a vector replay passes another. `peerKem` answers a peer's KEM prekey while
-    /// this phone is ready toward it, read inside the unit of the seal that asks; with none, every session it starts is
+    /// the system's generator unless a test or a vector replay passes another. `pqTarget` answers where this phone stands
+    /// toward a peer post-quantum, read inside the unit of the seal that asks; with none, every session it starts is
     /// classical, as before post-quantum.
     public init(
         identity: IdentityKeys,
@@ -100,14 +104,14 @@ public final class RatchetSessions {
         transactor: any StoreTransactor,
         engine: RatchetEngine = RatchetEngine(),
         log: any KnitLog = SilentLog(),
-        peerKem: @escaping (NodeId, Int64) -> RatchetEngine.PeerKemKey? = { _, _ in nil }
+        pqTarget: @escaping (NodeId, Int64) -> PostQuantumTarget = { _, _ in .classical }
     ) {
         self.identity = identity
         self.store = store
         self.transactor = transactor
         self.engine = engine
         self.log = log
-        self.peerKem = peerKem
+        self.pqTarget = pqTarget
     }
 
     /// The session held with `peer`, read outside any unit (`sessionFor`, `RatchetSessions.kt:533-538`), for diagnostics
@@ -200,7 +204,8 @@ public final class RatchetSessions {
         }
         if let sealed = settlement.resetSealedAt {
             lastResetSentAt[peer] = sealed
-            lastUnreadableResetAt[peer] = sealed
+            // Every reset but the re-root starts our own undecryptable floor too (the `pqxdh` contract, §9).
+            lastUnreadableResetAt[peer] = settlement.unreadableReset ? sealed : lastUnreadableResetAt[peer]
         }
         if settlement.clearsUndecryptable {
             undecryptable[peer] = nil
@@ -306,7 +311,7 @@ public final class RatchetSessions {
         guard ids.count >= RatchetResetPolicy.distinctFrames else {
             return false
         }
-        return now &- max(held?.lastResetSentAt ?? 0, lastResetSentAt[peer] ?? 0) >= RatchetResetPolicy.resetMilliseconds
+        return unreadableFloorOpen(held, peer: peer, now: now)
     }
 
     /// Whether a frame from `peer` that failed as `EPOCH_GONE` was sealed against our local epoch `pe` that this phone

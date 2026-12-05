@@ -20,6 +20,9 @@ extension RatchetEngine {
         /// Whether the frame's classical init was refused by the kind rule (the `pqxdh` contract, §8): it never replaces a
         /// post-quantum root, and when nothing held opens the frame the verdict is ``OpenOutcome/Failed/downgradeRefused``.
         var refusedDowngrade = false
+        /// ``OpenDelta/abandonedOwnInitAt`` and ``OpenDelta/abandonedOwnReset``, set by the race.
+        var abandonedOwnInitAt: Int64?
+        var abandonedOwnReset = false
     }
 
     /// A flagged init refused by the floor alone, and our prekeys it names, which are what derive its root: the X25519
@@ -121,9 +124,29 @@ extension RatchetEngine {
             if context.predatesSession, try derivesPreviousRoot(context, session: session, initial: initial, now: now) {
                 return ResolvedSession(session: session, candidates: candidates, purge: false)
             }
+            // The lock (the `pqxdh` contract, §8): a classical init from a locked peer never races our own. Our init stays,
+            // and the frame is read under what we hold, refused when nothing opens it. An init that derives the draining
+            // `prevRoot` is exempt: it is an era we left, read there.
+            if try refusesAsDowngrade(context, session: session, initial: initial, now: now) {
+                var refused = ResolvedSession(session: session, candidates: candidates, purge: false)
+                refused.refusedDowngrade = true
+                return refused
+            }
             return try resolveRace(context, session: session, initial: initial, now: now)
         }
         return try resolveReplacement(context, session: session, candidates: candidates, header: header, initial: initial, now: now)
+    }
+
+    /// Whether the lock refuses `initial` (the `pqxdh` contract, §8, revisions 1 and 10): a classical init from a locked peer
+    /// (``OpenContext/peerLocked``), unless it derives the `prevRoot` `session` still drains, an era we left whose frames
+    /// still open there. Placed after the anchor, the held-root path and the staleness check, by its callers.
+    func refusesAsDowngrade(
+        _ context: OpenContext, session: SessionState, initial: RatchetInit, now: Int64
+    ) throws(RatchetCryptoError) -> Bool {
+        guard context.peerLocked, initial.pq == nil else {
+            return false
+        }
+        return try !derivesPreviousRoot(context, session: session, initial: initial, now: now)
     }
 
     /// A replacement (`:670-695` at `f018bc8ce`): the peer lost its state, or reset, and re-initiated. Only an init newer
@@ -149,7 +172,8 @@ extension RatchetEngine {
         // The kind rule (the `pqxdh` contract, §8, revision 10), past the anchor, the held roots and the staleness check: a
         // classical init never replaces a post-quantum root, from any peer, so the frame is read under what we hold, the
         // remnant included, and refused when nothing opens it. Before the floor, so it is never held and re-opened.
-        if initial.pq == nil, session.pq.postQuantum {
+        let locked = try refusesAsDowngrade(context, session: session, initial: initial, now: now)
+        if initial.pq == nil, session.pq.postQuantum || locked {
             var refused = remnants
             refused.refusedDowngrade = true
             return refused
@@ -189,7 +213,7 @@ extension RatchetEngine {
     /// a reset waits for the resetter's next, as on Android.
     static func flooredAtStart(_ session: SessionState, initial: RatchetInit, context: OpenContext) -> FlooredReset? {
         guard !context.allowEraChange, !context.initAnsweredBefore, !session.weAreInitiator, context.resetRequested,
-            initial.at > session.establishedAt, !(initial.pq == nil && session.pq.postQuantum),
+            initial.at > session.establishedAt, initial.pq != nil || !(session.pq.postQuantum || context.peerLocked),
             let keys = context.responderKeys(for: initial)
         else {
             return nil

@@ -35,6 +35,26 @@ extension MeshEngine {
     /// 2026-10.5sk9).
     @discardableResult
     func sendSessionReset(to peer: NodeId, now: Int64, cause: RatchetResetPolicy.Cause) -> RatchetResetAttempt {
+        sendReset(to: peer, now: now, cause: cause, plaintext: RatchetSessions.resetPlaintext)
+    }
+
+    /// The post-quantum re-root toward `peer` (the `pqxdh` contract, §9): a v4 init flagged `FLAG_RESET` carrying `CTL_PQ_ROOT`
+    /// and nothing else, through the reset's path, its plan and the peer's floors, which the session layer declines unless
+    /// the session held is classical and this phone is ready toward the peer. It stamps `lastResetSentAt` alone.
+    @discardableResult
+    func sendPqRoot(to peer: NodeId, now: Int64) -> RatchetResetAttempt {
+        let held = ratchet.session(of: peer)
+        let attempt = sendReset(to: peer, now: now, cause: .pqRoot, plaintext: RatchetSessions.pqRootPlaintext)
+        // Over our own pending classical init, a reset or a first contact, the re-root re-seals our whole unacked day (§9,
+        // revision 18): the peer may never read what we sealed under it.
+        if case .sent = attempt, let held, held.weAreInitiator, !held.confirmed, !held.pq.postQuantum {
+            resealRecentDirectMessages(to: peer)
+        }
+        return attempt
+    }
+
+    /// ``sendSessionReset(to:now:cause:)`` and ``sendPqRoot(to:now:)``: `plaintext` sealed as `cause` asks.
+    private func sendReset(to peer: NodeId, now: Int64, cause: RatchetResetPolicy.Cause, plaintext: [UInt8]) -> RatchetResetAttempt {
         guard configuration.ratchet else {
             return .declined("the ratchet is off")
         }
@@ -55,14 +75,18 @@ extension MeshEngine {
         }
         let id = newFrameId()
         let aad = MessageCrypto.header(id: id, senderId: nodeId.string, sentAt: now, thread: peer.string)
-        let sealing = ratchet.sealResetDm(
-            to: bundle, prekey: prekey, plaintext: RatchetSessions.resetPlaintext, aad: aad, now: now, cause: cause)
+        let sealing = ratchet.sealResetDm(to: bundle, prekey: prekey, plaintext: plaintext, aad: aad, now: now, cause: cause)
         switch sealing {
         case .settled(.sealed(let envelope, let plan)):
             keepAnchorSealed(to: peer)
             let reRooted = plan.action == .reRoot
             originate(chatEnvelope(id: id, sentAt: now, recipient: peer, group: nil, content: ChatContent(enc: envelope)))
-            log.log(.info, "ratchet reset to \(peer) sent \(reRooted ? "under a fresh root" : "under the session held") as \(id)")
+            if cause == .pqRoot {
+                postQuantumState.counts.pqReRootsSent += 1
+                log.log(.info, "ratchet post-quantum re-root to \(peer) sent as \(id)")
+            } else {
+                log.log(.info, "ratchet reset to \(peer) sent \(reRooted ? "under a fresh root" : "under the session held") as \(id)")
+            }
             return .sent(envelope, reRooted: reRooted)
         case .settled(.declined(let reason, _)):
             return .declined(reason)

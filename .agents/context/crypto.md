@@ -928,8 +928,30 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
   init carrying `pq`.
 - **Counted** as `pqRoots` (`RatchetSessions.pqRoots`, `PostQuantumCounts`, `MeshControl`'s status): our mint at its seal's
   commit, the peer's adoption at its open's commit.
-- **Phase 3b's:** the downgrade lock's refusal and its threshold-one reset, the re-root of classical sessions, the
-  re-seal after adopting over our classical init or crossing re-roots, and no v1 to a locked peer.
+- **The target** (phase 3b). `RatchetSessions.pqTarget`, set by `MeshEngine.attachPostQuantumReads`, answers a
+  `PostQuantumTarget` inside the seal's unit: `.ready(kem)`, `.waiting` (a locked peer this phone is not ready toward, or
+  a read that failed, never classical) or `.classical`. Waiting, a seal with no session answers `waitsForPostQuantum`
+  and the DM waits; `sealStatic` never seals v1 to a locked peer; a `pqkeys` pin flushes (`postQuantumPinned`).
+- **The lock's refusal.** `OpenContext.peerLocked` (`RatchetSessions.pqLocked`, unreadable counts as locked) refuses a
+  classical init with no session, in the race branch and in the replacement, past the anchor, the held roots and the
+  staleness check; an init deriving the draining `prevRoot` is exempt. `MeshEngine.downgradeRefused` counts
+  `pqDowngradeRefused` for every signed refusal from a locked peer (re-serves and spool copies included) and, for a first
+  verdict that may be evidence, through `RatchetSessions.downgradeEvidence` (era, our own pq init, the race branch's pin
+  rule, the 6 h floor on `lastUnreadableResetAt`), sends the v4 reset or raises a `refusedClassicalInit` want. A direct
+  contact is reset at once; roster-only peers share `PqRosterResetBudget` (4 an hour), past which the 3-frame heuristic
+  decides (`pqRosterResetsDeclined`). A lock that cannot be read leaves the frame for the replay. `refusesV1Direct` refuses a locked peer's v1 DM, leaving it for the replay when the lock
+  cannot be read.
+- **The re-seals.** `OpenDelta.abandonedOwnInitAt` and `abandonedOwnReset` (the race) drive `resealAbandoned`: the whole
+  unacked day after a kind loss or a race over our own pending re-root or reset, coalesced with a reset ctl in the same
+  frame, and our reset's ask again under the adopted root. A re-root over our own pending classical init re-seals the day
+  too (ADR 2026-09.2ved, amended).
+- **The re-root.** `RatchetResetPolicy.Cause.pqRoot` with `CTL_PQ_ROOT` (`pqRootPlaintext`), or `CTL_SESSION_RESET` over
+  our own pending classical reset, `ResetStamp.pqRoot` stamping `lastResetSentAt` alone; its send epochs number past every
+  local epoch still held (`initiate(afterEpoch:)`) and our receive state stays, where a reset restarts at 1 and purges; `resetPlan` declines it over a pq root, inside our pending reset's minute and while the
+  responder's skew wait runs. `reRootAtSeal` seals it in a DM's send unit before the DM; `reRootAtOnceIfDue` (smaller id,
+  keep set, a DM in 7 days, `PqRootPacer`: 4 in flight, 30 an hour, 15 min) runs at a pin, at accept and at the heal.
+- **Ticks and key requests** start a session as any seal does, v4 toward a ready peer, accepted or not (§7 as written,
+  the `quiet-ticks` contract).
 
 ### The group form
 

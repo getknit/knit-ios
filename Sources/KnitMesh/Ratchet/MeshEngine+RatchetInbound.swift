@@ -61,8 +61,8 @@ extension MeshEngine {
         // The inits of the peer's that a session of ours anchored, kept in the identity's item across a reinstall (ADR
         // 2026-10.wcex), and the one this open anchors, if it does.
         let answeredBefore = { [ring = prekeyRing] (eph: [UInt8]) in ring?.answered(eph, by: sender, now: now) ?? false }
-        // The session as the open leaves it: whether it is anchored on the frame's init, and whether its anchor is kept.
-        var after: RatchetEngine.SessionState?
+        // The open's delta: the session it leaves, anchored on the frame's init or not, and what it owes our sent DMs.
+        var delta: RatchetEngine.OpenDelta?
         // The era judgements read the envelope's signed `sentAt` as it arrived, never `clampFuture`'s (knit-next ADR 026,
         // `cf447a9b`), as ``unreadable(_:epochGoneBase:)`` does: `InboundPipeline.kt:1810`, `:1833` at `f018bc8ce`.
         let answer = ratchet.open(
@@ -77,7 +77,7 @@ extension MeshEngine {
             // we never held or have rotated out takes the missing-prekey path.
             kemPrekeys: { [ring = prekeyRing] in ring?.kemPrekey(id: $0) },
             alongside: { opened -> RatchetArrival? in
-                after = opened.delta.session
+                delta = opened.delta
                 decided = directArrival(OpenedContent(opened, of: enc), envelope, from: sender, route: route, parksSeeds: parksSeeds)
                 guard case .arrival(let arrival) = decided else {
                     return nil
@@ -85,13 +85,14 @@ extension MeshEngine {
                 return arrival
             }
         )
-        let anchored = frame.header.initial.flatMap { after?.peerInitEphPub == $0.eph ? $0.eph : nil }
+        let anchored = frame.header.initial.flatMap { delta?.session.peerInitEphPub == $0.eph ? $0.eph : nil }
         switch answer {
         case .settled(.opened(_, let arrival)):
-            committed(arrival, open, answering: true, anchored: anchored, after: after)
+            committed(arrival, open, answering: true, anchored: anchored, after: delta?.session)
+            resealAbandoned(delta, arrival: arrival, open)
         case .settled(.openedStale(_, let arrival)):
             // An init kept from a session we lost, read under the roots held: never answered.
-            committed(arrival, open, answering: false, anchored: anchored, after: after)
+            committed(arrival, open, answering: false, anchored: anchored, after: delta?.session)
         case .settled(.stale(let failure, let resetsAtOnce)):
             resolvedStale(open, failure: failure, resetsAtOnce: resetsAtOnce)
         case .settled(.refused(let failure)):
@@ -220,6 +221,12 @@ extension MeshEngine {
             holdFlooredReset(open)
             return
         }
+        // Never evidence for the heuristic: the lock counts it apart, and answers it at a threshold of one (the `pqxdh`
+        // contract, §8).
+        if failure == .downgradeRefused {
+            downgradeRefused(open)
+            return
+        }
         if RatchetInbound.reopensOnFailure(failure, route: open.route) {
             reopenGuarded(open)
         }
@@ -262,7 +269,8 @@ extension MeshEngine {
         guard !open.route.isSpool, !open.route.guarded else {
             return
         }
-        if resetsAtOnce {
+        // The reinstalled-node reset waits for a peer whose profile carries `CAP_PQ` until its pqkeys pin (brief 24).
+        if resetsAtOnce, !reinstallResetWaits(for: open.sender) {
             switch sendSessionReset(to: open.sender, now: open.now, cause: .unreadable) {
             case .sent:
                 log.log(.info, "mesh reset to \(open.sender) at once: \(open.envelope.id) rode an init a lost session of ours answered")

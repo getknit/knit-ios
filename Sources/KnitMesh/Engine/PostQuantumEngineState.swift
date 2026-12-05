@@ -18,6 +18,13 @@ internal struct PostQuantumEngineState {
     /// The version of our kept `pqkeys` frame this process flooded, so a pending flag whose clear failed never floods it
     /// twice in one process (the `pqxdh` contract, §4, revision 9).
     var floodedVersion: Int64?
+    /// The pace of our at-once re-roots (the `pqxdh` contract, §9).
+    var pacer = PqRootPacer()
+    /// The budget roster-only peers' threshold-one resets share (§8, revision 16).
+    var rosterResets = PqRosterResetBudget()
+    /// The peers whose reinstalled-node reset (ADR 2026-10.wcex) waits for their `pqkeys` to pin (§8, "Restore"): a pin fires
+    /// it. In memory: the next stale init the peer sends asks again.
+    var owedResets: Set<NodeId> = []
 
     /// The state of an engine whose mode is `mode`, nothing counted or derived yet.
     init(mode: PostQuantumMode) {
@@ -55,6 +62,13 @@ public struct PostQuantumCounts: Sendable, Equatable {
     public internal(set) var pqKeysAnswersSkipped = 0
     /// `pqkeys` wants refused because the want table, or its share for strangers, was full.
     public internal(set) var pqKeysWantsRefused = 0
+    /// Classical inits, and v1 DMs addressed to us, refused from a locked peer (`pqDowngradeRefused`, contract §10).
+    public internal(set) var pqDowngradeRefused = 0
+    /// Post-quantum re-roots of a classical session we sealed (§9), at once or at the next seal.
+    public internal(set) var pqReRootsSent = 0
+    /// Threshold-one resets toward roster-only peers the hourly budget declined, each left to the 3-frame heuristic (§8,
+    /// revision 16).
+    public internal(set) var pqRosterResetsDeclined = 0
 
     /// No counts yet.
     public init() {

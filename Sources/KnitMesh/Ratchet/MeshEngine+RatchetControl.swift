@@ -91,6 +91,10 @@ extension MeshEngine {
             // However its open went: a root adopted, a race won or lost, or a marker under the session held
             // (`InboundPipeline.kt:1313-1324`). The re-seal is a send, so it waits for the commit.
             arrival.resealsUnacked = true
+        case MessageContent.Control.pqRoot:
+            // The post-quantum re-root (the `pqxdh` contract, §9): the replacement it rode is all. No re-seal, no seed flush,
+            // no row; our answer to its init confirms the sender, with no echo.
+            break
         default:
             break
         }

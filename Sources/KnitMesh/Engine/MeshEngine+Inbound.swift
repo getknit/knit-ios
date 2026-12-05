@@ -233,8 +233,8 @@ extension MeshEngine {
             handleRatchetDirect(envelope, enc, sender: sender, route: route)
             return
         }
-        // A control message is machinery: never shown, notified or acknowledged.
-        guard let content = open(enc, envelope), content.ctl == nil else {
+        // A locked peer's v1 DM is refused (the `pqxdh` contract, §8); a control message is machinery, never shown.
+        guard !refusesV1Direct(envelope, enc, from: sender, route: route), let content = open(enc, envelope), content.ctl == nil else {
             return
         }
         deliverChat(envelope, Self.delivered(content), sender: sender, recipient: recipient, route: route)

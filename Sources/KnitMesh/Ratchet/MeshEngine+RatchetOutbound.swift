@@ -109,6 +109,11 @@ extension MeshEngine {
     /// `message` sealed v1 to `bundle`, the one the read that chose its scheme gave, under its own id and `sentAt`, or
     /// `nil` when v1 refuses the key, a low-order point.
     private func sealStatic(_ message: MessageRecord, to recipient: NodeId, _ bundle: PublicKeyBundle) -> EncEnvelope? {
+        // Never v1 to a locked peer, nor to one whose lock could not be read (the `pqxdh` contract, §8): the DM waits.
+        guard !readLockedOrUnreadable(recipient) else {
+            log.log(.info, "mesh DM \(message.id) not sealed v1: its peer's post-quantum key is pinned")
+            return nil
+        }
         let header = MessageCrypto.header(id: message.id, senderId: nodeId.string, sentAt: message.sentAt, thread: recipient.string)
         return try? MessageCrypto.seal(Self.content(of: message).encoded, header: header, to: [recipient: bundle])
     }
@@ -136,6 +141,9 @@ extension MeshEngine {
         let aad = MessageCrypto.header(id: message.id, senderId: nodeId.string, sentAt: message.sentAt, thread: recipient.string)
         let sealing = riders.isEmpty ? plan : plan.carrying(riders, in: Self.content(of: message))
         let unit = stores.transactor.atomically { () -> RatchetSend? in
+            // The next seal the user starts re-roots a classical session toward a peer we are ready toward first (the `pqxdh`
+            // contract, §9, revision 10): a DM's first seal or a waiting DM's flush, never a re-seal.
+            let reRoot = purpose == .first ? reRootAtSeal(to: recipient, plan, now: now) : nil
             guard let sealed = ratchetSeal(message, to: recipient, sealing, aad: aad, now: now) else {
                 return nil
             }
@@ -150,11 +158,19 @@ extension MeshEngine {
                 // Custody keeps the first bytes it stored under an id, so a re-seal writes nothing over the original.
                 let carried = custody.carryOwn(
                     CarriedFrame(envelope: envelope, sig: wire.sig, signed: wire.signed), in: stores.custody, now: now)
-                return RatchetSend(frame: SignedFrame(wire: wire, envelope: envelope), sealed: sealed, carried: carried)
+                return RatchetSend(frame: SignedFrame(wire: wire, envelope: envelope), sealed: sealed, carried: carried, reRoot: reRoot)
             }
         }
         switch unit {
         case .committed(let send):
+            if let reRoot = send.reRoot {
+                fly(reRoot, to: recipient)
+                // Over our own pending classical init, a reset or a first contact, the re-root re-seals our whole unacked day
+                // (the `pqxdh` contract, §9, revision 18), this DM aside, which goes under the new session below.
+                if reRoot.overPendingClassicalInit {
+                    resealRecentDirectMessages(to: recipient, excluding: message.id)
+                }
+            }
             fly(send, to: recipient, purpose: purpose)
             // A v1 fallback carried none of them: a v1 reader never looks (`MeshManager.kt:1190-1202`).
             settleRiders(riders, toward: recipient, rode: send.sealed.form != .fallback)
@@ -201,11 +217,16 @@ extension MeshEngine {
             let scheme = DmScheme(envelopeVersion: envelope.version) ?? .named
             return RatchetSealed(envelope: envelope, form: .ratchet(scheme), settlement: settlement)
         case .settled(.unavailable), .settled(.refusedKey), .joined(.unavailable, _), .joined(.refusedKey, _):
-            // v1 refuses a low-order identity key as the ratchet does, and the DM then waits (Kotlin throws, `:1307`).
+            // v1 refuses a low-order identity key as the ratchet does, and the DM then waits (Kotlin throws, `:1307`). Never
+            // v1 to a locked peer, or one whose lock could not be read (the `pqxdh` contract, §8): the DM waits.
             guard let envelope = sealStatic(message, to: recipient, plan.bundle) else {
                 return nil
             }
             return RatchetSealed(envelope: envelope, form: .fallback, settlement: nil)
+        case .settled(.waitsForPostQuantum), .joined(.waitsForPostQuantum, _):
+            // A locked peer this phone is not ready toward: the DM waits, neither classical nor v1, until its pqkeys pin.
+            log.log(.info, "mesh DM \(message.id) waits for its peer's post-quantum keys")
+            return nil
         case .failed, .settled(.sealed), .settled(.declined), .joined(.declined, _), .settled(.quiet), .joined(.quiet, _):
             // A store failed, which fails the caller's unit with it. A seal settles by itself only as the outermost unit,
             // which inside ours it never is; were it to, this seal is dropped unsent, and the key it spent is never used
@@ -256,7 +277,12 @@ extension MeshEngine {
     /// (``RatchetInbound/Origin/startReplay``), which re-opens resets whose first verdict came before the restart and
     /// re-sealed then: signing the ids again would answer nothing that re-seal did not.
     func resealRecentDirectMessages(to peer: NodeId) {
-        let unacked = unackedToReseal(peer)
+        resealRecentDirectMessages(to: peer, excluding: nil)
+    }
+
+    /// ``resealRecentDirectMessages(to:)`` but for the DM `excluding` names: one about to go under the new session itself.
+    func resealRecentDirectMessages(to peer: NodeId, excluding: String?) {
+        let unacked = unackedToReseal(peer).filter { message in excluding.map { ExactKey($0) != ExactKey(message.id) } ?? true }
         // Recorded before the first copy leaves, so whoever sees one sees the pass owed too. A DM that cannot seal now is
         // owed the second try with the rest: it is still unacked (`MeshManager.kt:3936-3943` at `4f3cd995`).
         resetReseal.record(unacked.map(\.id), for: peer, now: clock.monotonicMilliseconds())
@@ -363,4 +389,6 @@ internal struct RatchetSend {
     let sealed: RatchetSealed
     /// Whether our custody stored it just now.
     let carried: Bool
+    /// The post-quantum re-root sealed ahead of it in the same unit, which goes on the air first (the `pqxdh` contract, §9).
+    var reRoot: ReRootSend?
 }

@@ -43,4 +43,14 @@ honest.
   dedup window held the id at the first pass lets it through. It records nothing, so it never comes round again
   (knit-next ADR 2026-10.dmgw, `MeshManager.kt` at `4f3cd995`).
 
+- **Since 2026-12-05 (draft, the `pqxdh` contract at revision 18; ADR 2026-12.w2fp):** three more causes re-seal our
+  unacked DMs of the last 24 h, each with the same second pass (dmgw):
+  - **a kind loss:** a peer's post-quantum init beat our own pending classical one, which a peer that locked us refused;
+  - **a crossing over our own pending re-root or reset, won or lost:** the race put another root in the drained slot, so
+    our frames under the old root open nowhere;
+  - **a re-root over our own pending classical init,** a reset or a first contact.
+
+  Each re-seals the whole day, with no time filter, so a DM that waited and was flushed under the abandoned init is not
+  lost. Coalesced with a reset's ask in the same frame, each id gets at most one more set of signed bytes per verdict.
+
 Every other frame id is still signed once.

@@ -7,6 +7,9 @@ extension ControlLines {
     static func fields(of counts: PostQuantumCounts) -> [String: JSONValue] {
         [
             "pqRoots": .int(Int64(counts.pqRoots)),
+            "pqDowngradeRefused": .int(Int64(counts.pqDowngradeRefused)),
+            "pqReRootsSent": .int(Int64(counts.pqReRootsSent)),
+            "pqRosterResetsDeclined": .int(Int64(counts.pqRosterResetsDeclined)),
             "pqKeysPinned": .int(Int64(counts.pqKeysPinned)),
             "pqPinRefused": .int(Int64(counts.pqPinRefused)),
             "pqKeysDoorRefused": .int(Int64(counts.pqKeysDoorRefused)),

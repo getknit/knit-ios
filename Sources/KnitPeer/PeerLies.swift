@@ -52,11 +52,20 @@ public struct PeerLyingParts: Sendable {
 /// - `{"cmd":"ask-blob","hash":H,"peer":NODE}`, a one-shot
 /// - `{"cmd":"impostor","legacy":B,"claim":NODE,"dial":NODE}` (each optional), `{"cmd":"impostor","clear":true}`: the link
 ///   manager's ``LinkManager/Impostor``, for the links that open from then on (the `link-hello-proof` trial's T4 and T5)
+/// - `{"cmd":"classical-init","peer":NODE,"text":T,"form":"v1"}` (`text` and `form` optional): a DM to a peer that locked us
+///   under a fresh classical init, or v1 (the `pqxdh` trial T6; ``PqForge``), injected on every link
+/// - `{"cmd":"drop-pq-bit"}`: our profile at a higher version without `CAP_PQ` or `pqv`, injected as `pad-profile`'s is
+/// - `{"cmd":"forge-pqkeys"}`: our `pqkeys` at the next version under a fresh ML-DSA key, injected
+///
+/// The three T6 forges share the radio's one injected frame with `pad-profile`; `{"cmd":"pad-profile","clear":true}` stops
+/// whichever is set.
 ///
 /// Each reply carries `lying`, what ``status()`` answers, beside its own fields.
 internal final class PeerLies: Sendable {
     /// The commands' names.
-    static let names: Set<String> = ["lie-blobhas", "junk", "advertise-photo", "pad-profile", "ask-blob", "impostor"]
+    static let names: Set<String> = [
+        "lie-blobhas", "junk", "advertise-photo", "pad-profile", "ask-blob", "impostor", "classical-init", "drop-pq-bit", "forge-pqkeys",
+    ]
     /// What each answers on a node run without `--lying`.
     static let refusal = "lying switches need knit-peer run --lying"
 
@@ -83,6 +92,8 @@ internal final class PeerLies: Sendable {
         var legacy: Bool? // swiftlint:disable:this discouraged_optional_boolean
         var claim: String?
         var dial: String?
+        var text: String?
+        var form: String?
 
         /// The line's fields, or `nil` when it is not an object of them.
         static func parse(_ line: String) -> Self? {
@@ -130,6 +141,12 @@ internal final class PeerLies: Sendable {
                 fields = try await padProfile(request)
             case "impostor":
                 fields = try await impostor(request)
+            case "classical-init":
+                fields = try await classicalInit(request)
+            case "drop-pq-bit":
+                fields = inject(try await profile.dropPostQuantumBit())
+            case "forge-pqkeys":
+                fields = inject(try await PqForgeWire(profile.forgePqKeys()))
             default:
                 fields = try askBlob(request)
             }
@@ -251,6 +268,22 @@ internal final class PeerLies: Sendable {
         return [:]
     }
 
+    /// Trial T6's `classical-init`: the forge to `peer`, injected on every link.
+    private func classicalInit(_ request: Request) async throws -> [String: JSONValue] {
+        guard let text = request.peer else {
+            throw Refusal.missing("peer")
+        }
+        let peer = try Self.node(text)
+        let forged = try await profile.forgeClassical(to: peer, text: request.text ?? "T6 classical init", v1: request.form == "v1")
+        return inject(PqForgeWire(forged))
+    }
+
+    /// `forged` on every link from now on, as `pad-profile`'s forge is, and the reply's fields.
+    private func inject(_ forged: some ForgedWire) -> [String: JSONValue] {
+        let written = parts.radio.setPaddedProfile(LyingRadio.Forge(wire: forged.wire, id: forged.id))
+        return ["id": .string(forged.id), "signedBytes": .int(Int64(forged.wire.signed.count)), "written": .int(Int64(written))]
+    }
+
     private static func node(_ text: String) throws(Refusal) -> NodeId {
         guard let node = NodeId(text) else {
             throw Refusal(message: "not a node id: \(text)")
@@ -282,5 +315,24 @@ internal final class PeerLies: Sendable {
 
     private static func byNode(_ counts: [NodeId: Int]) -> JSONValue {
         .object(counts.reduce(into: [:]) { $0[$1.key.string] = .int(Int64($1.value)) })
+    }
+}
+
+/// A forge the radio injects: its signed bytes and its id.
+internal protocol ForgedWire {
+    var wire: WireEnvelope { get }
+    var id: String { get }
+}
+
+extension ProfileForge.Forged: ForgedWire {}
+
+/// ``PqForge/Forged`` as the radio injects it.
+internal struct PqForgeWire: ForgedWire {
+    let wire: WireEnvelope
+    let id: String
+
+    init(_ forged: PqForge.Forged) {
+        wire = forged.wire
+        id = forged.id
     }
 }

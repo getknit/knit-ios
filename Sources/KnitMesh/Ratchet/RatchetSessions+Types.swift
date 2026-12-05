@@ -44,6 +44,10 @@ extension RatchetSessions {
         /// #66, knit-next #377). Nothing changed: the seal would have confirmed the peer and opened the answer gate with no
         /// act of the user's (ADR 2026-11.a25p). The caller sends the frame's cleartext form or nothing, and never holds it.
         case quiet
+        /// No session, toward a locked peer this phone is not ready toward (the `pqxdh` contract, §8): nothing changed, and
+        /// nothing may go in its place, neither a classical init nor v1. A DM waits while this phone asks for the peer's
+        /// `pqkeys`, and goes once they pin.
+        case waitsForPostQuantum
     }
 
     /// An open's result (`peekOpen` and `commitOpen`, `RatchetSessions.kt:161-221`, in one phase).
@@ -170,6 +174,8 @@ extension RatchetSessions {
         let initAnsweredAt: Int64?
         /// We sealed a reset at this time, which answers the heuristic's ids.
         let resetSealedAt: Int64?
+        /// Whether that reset starts our own undecryptable floor: every cause but the post-quantum re-root (§9).
+        var unreadableReset = true
         /// Our init's answer is moot: we left that root.
         let clearsConfirmedAt: Bool
         /// An open moved the session row's root, previous root or confirmation without any of the above: a first session
@@ -236,9 +242,17 @@ extension RatchetSessions {
             )
         }
 
-        /// A reset sealed at `now`, under a fresh root when `reRooted`.
+        /// A reset sealed at `now`, under a fresh root when `reRooted`, starting our own undecryptable floor when `unreadable`.
         static func reset(to peer: NodeId, at now: Int64, reRooted: Bool) -> Self {
-            Self(peer: peer, replacementAdoptedAt: nil, initAnsweredAt: nil, resetSealedAt: now, clearsConfirmedAt: reRooted)
+            reset(to: peer, at: now, reRooted: reRooted, unreadable: true)
+        }
+
+        /// ``reset(to:at:reRooted:)``, starting our own undecryptable floor only when `unreadable`.
+        static func reset(to peer: NodeId, at now: Int64, reRooted: Bool, unreadable: Bool) -> Self {
+            var settlement = Self(
+                peer: peer, replacementAdoptedAt: nil, initAnsweredAt: nil, resetSealedAt: now, clearsConfirmedAt: reRooted)
+            settlement.unreadableReset = unreadable
+            return settlement
         }
 
         /// Every row dropped.

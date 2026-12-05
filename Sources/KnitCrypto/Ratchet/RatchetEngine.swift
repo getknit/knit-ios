@@ -78,6 +78,10 @@ public struct RatchetEngine: Sendable {
     /// prekey its init names, the one the receiver resolves by `init.pkid`: one based on a prekey the peer had rotated to
     /// since was unreadable there until a reset.
     ///
+    /// `afterEpoch` numbers the new session's send epochs after an old era's (the `pqxdh` contract, §9, revision 15): a
+    /// re-root keeps the old root readable while it drains, so its local epoch keys must not be overwritten by the new era's
+    /// of the same number. A reset restarts at 1 (knit-next ADR 027), its default.
+    ///
     /// With `peerKem`, the peer's KEM prekey while we are ready toward it, the init is post-quantum (the `pqxdh` contract,
     /// §6 and §7): the root also takes the secret an encapsulation to that key gives, and the row keeps `kpkid` and the
     /// ciphertext `kct`, never the secret, so every seal rebuilds the init from the row until the peer answers, as v4.
@@ -90,6 +94,7 @@ public struct RatchetEngine: Sendable {
         peerIdentity: PublicKeyBundle,
         peerPrekey: PeerPrekey,
         peerKem: PeerKemKey? = nil,
+        afterEpoch: Int = 0,
         now: Int64
     ) throws(RatchetCryptoError) -> Initiation {
         let ephemeral = keyPair()
@@ -127,6 +132,7 @@ public struct RatchetEngine: Sendable {
             initEphPub: ephemeral.publicKey,
             initPkid: peerPrekey.id,
             peerBasePub: peerPrekey.publicKey,
+            sendEpoch: afterEpoch,
             pq: pq
         )
         let started = try startSendEpoch(session, basePub: peerPrekey.publicKey, baseEpoch: 0, now: now)
@@ -232,6 +238,11 @@ public struct RatchetEngine: Sendable {
     ) throws(RatchetCryptoError) -> OpenOutcome {
         guard Self.headerSane(header, scheme: scheme), Self.nonceSane(nonce, scheme: scheme) else {
             return .failed(.badHeader)
+        }
+        // With no session there is nothing an anchor, a held root or a staleness check could read it under: a classical init
+        // from a locked peer would only establish, which the lock refuses (the `pqxdh` contract, §8).
+        if context.session == nil, context.peerLocked, let initial = header.initial, initial.pq == nil {
+            return .failed(.downgradeRefused)
         }
         guard let resolved = try resolveSession(context, header: header, now: now) else {
             return .failed(Self.sessionFailure(context, header: header))

@@ -216,6 +216,10 @@ extension RatchetEngine {
         /// Our ML-KEM-1024 prekey a v4 init names by `kpkid`, while we keep it (``PrekeyRing/kemPrekey(id:)``); `nil` with no
         /// init, a classical init, or a `kpkid` we never held or have rotated out (the `pqxdh` contract, §6).
         public var kemPrekeyForInit: KemPrekey?
+        /// Whether the peer is locked (the `pqxdh` contract, §8, revision 10): its ML-DSA key pinned and it in the keep set,
+        /// or a lock the store could not read, which counts as locked. A classical init from it never establishes, races or
+        /// replaces a session (``OpenOutcome/Failed/downgradeRefused``).
+        public var peerLocked = false
         /// Whether an init that would replace a resolved session may do so now. The session layer floors replacements
         /// per peer, an hour, or a minute for an init flagged `FLAG_RESET` (knit-next ADR 023); `false` leaves the init
         /// inert, and the frame is read under the roots already held.
@@ -367,6 +371,14 @@ extension RatchetEngine {
         /// `pqRoots` (the `pqxdh` contract, §10, revision 7): an establish, a replacement or a race lost to a v4 init, read
         /// under the root it adopted. Never a reclaim, and never an init already resolved.
         public var adoptedPqRoot = false
+        /// When this open adopted the peer's post-quantum init over our own unconfirmed classical one (the kind rule, the
+        /// `pqxdh` contract, §8): that init's `establishedAt`, our clock, from which our DMs sealed under it, which a locked
+        /// peer refused, are sealed again. 0 when a race resolved over our own pending re-root or reset, won or lost, whose
+        /// drained root left the slot (revision 11): the whole re-seal window. `nil` otherwise.
+        public var abandonedOwnInitAt: Int64?
+        /// With ``abandonedOwnInitAt``, whether the classical init abandoned was our own reset, so its ask goes again under
+        /// the adopted root (revision 10).
+        public var abandonedOwnReset = false
 
         /// Whether the frame opened under the root the session holds once this open commits
         /// (`RatchetSessions.OpenedUnder`, `RatchetSessions.kt:290-292` at knit-next `cad69c77b`; the pz9g predicate):

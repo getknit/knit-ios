@@ -10,11 +10,11 @@ import Testing
 /// layout is offered, resets and marks go v4 toward a ready peer, the re-root's drained slot keeps its kind, and `pqRoots`
 /// counts our mint and the peer's adoption once each.
 @Suite struct RatchetSessionsPqTests {
-    private static let now: Int64 = 1_700_000_000_000
-    private static let aad = Array("aad".utf8)
+    static let now: Int64 = 1_700_000_000_000
+    static let aad = Array("aad".utf8)
 
     /// One side of a facade pair that keeps a KEM prekey, and is ready toward its peer while ``ready`` holds the peer's.
-    private final class Side {
+    final class Side {
         let identity = IdentityKeys.generate()
         let prekey: SignedPrekey
         let kem: KemPrekey
@@ -24,6 +24,8 @@ import Testing
 
         final class Readiness {
             var key: RatchetEngine.PeerKemKey?
+            /// Whether the peer is locked while not ready: a seal then waits.
+            var locked = false
         }
 
         /// How many decapsulations this side's engine ran.
@@ -34,7 +36,9 @@ import Testing
             var ring = try PrekeyRing.load(for: identity, from: KeptSecretStore(identity.storedForm))
             kem = try #require(try ring.mintKemPrekeyIfNone(now: 0))
             let box = readiness
-            let read: (NodeId, Int64) -> RatchetEngine.PeerKemKey? = { _, _ in box.key }
+            let read: (NodeId, Int64) -> PostQuantumTarget = { _, _ in
+                box.key.map { .ready($0) } ?? (box.locked ? .waiting : .classical)
+            }
             let counter = decapsulations
             let counting: PostQuantumCrypto.Decapsulate = { kct, seed throws(PostQuantumError) in
                 counter.withLock { $0 += 1 }
@@ -42,7 +46,13 @@ import Testing
             }
             let engine = RatchetEngine(decapsulate: counting)
             sessions = RatchetSessions(
-                identity: identity, store: store, transactor: MemoryTransactor(stores: [store]), engine: engine, peerKem: read)
+                identity: identity, store: store, transactor: MemoryTransactor(stores: [store]), engine: engine, pqTarget: read)
+        }
+
+        /// Locked toward the peer, so a seal with no ready key waits; and the facade's lock read for its opens.
+        func lock(_ locked: Bool) {
+            readiness.locked = locked
+            sessions.pqLocked = { _ in locked }
         }
 
         /// Ready toward `peer`: its KEM prekey as an init encapsulates to it, or not ready with `nil`.
@@ -64,6 +74,22 @@ import Testing
                 throw RatchetSessionSide.Unexpected()
             }
             return envelope
+        }
+
+        func reRoot(to peer: Side, now: Int64) throws -> RatchetSessions.ResetSealing {
+            let answer = sessions.sealResetDm(
+                to: peer.identity.bundle,
+                prekey: try peerPrekey(of: peer),
+                plaintext: RatchetSessions.pqRootPlaintext,
+                aad: aad,
+                now: now,
+                cause: .pqRoot
+            )
+            guard case .settled(let sealing) = answer else {
+                Issue.record("expected a settled re-root, got \(answer)")
+                throw RatchetSessionSide.Unexpected()
+            }
+            return sealing
         }
 
         func reset(to peer: Side, now: Int64) throws -> RatchetSessions.ResetSealing {

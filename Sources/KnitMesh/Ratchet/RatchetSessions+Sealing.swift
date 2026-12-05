@@ -7,6 +7,10 @@ extension RatchetSessions {
     /// (`InboundPipeline.kt:1927`), which makes the peer re-seal its recent unacked DMs to us and re-send its group seeds.
     public static let resetPlaintext = MessageContent(body: "", ctl: MessageContent.Control.sessionReset).encoded
 
+    /// The post-quantum re-root's plaintext (the `pqxdh` contract, §9): `CTL_PQ_ROOT` and no other field, the named layout v4
+    /// seals. It asks nothing of the peer: the replacement it rides is all.
+    public static let pqRootPlaintext = MessageContent(body: "", ctl: MessageContent.Control.pqRoot).encoded
+
     /// A session an initiation started, and its first send epoch.
     typealias Initiated = RatchetEngine.Initiation
 
@@ -153,13 +157,16 @@ extension RatchetSessions {
             do {
                 var initiation: RatchetEngine.Initiation?
                 if held == nil {
-                    guard let prekey else {
+                    switch try start(toward: peer, prekey: prekey, now: now) {
+                    case .started(let started):
+                        initiation = started
+                    case .refused(let refusal):
+                        unsealed = refusal ?? unsealed
                         return nil
                     }
-                    initiation = try initiate(toward: peer, prekey, now: now)
                 }
                 guard let session = initiation?.session ?? held,
-                    let sealed = try commitSeal(session, minted: initiation?.epoch, request: request, resetAt: nil)
+                    let sealed = try commitSeal(session, minted: initiation?.epoch, request: request, stamp: nil)
                 else {
                     return nil
                 }
@@ -177,6 +184,32 @@ extension RatchetSessions {
             }
         }
         return answer(unit, settlement: settlement, otherwise: unsealed)
+    }
+
+    /// What a seal with no session held starts: an initiation, or a refusal that leaves the unit untouched (`nil` for
+    /// ``Sealing/unavailable``).
+    private enum Start {
+        case started(RatchetEngine.Initiation)
+        case refused(Sealing?)
+    }
+
+    /// The session a seal with none held starts toward `peer` from its verified `prekey`, as the post-quantum target read in
+    /// this unit allows (the `pqxdh` contract, §7, §8): v4 toward a ready peer, classical toward one neither ready nor locked,
+    /// and nothing toward a locked peer this phone is not ready toward (``Sealing/waitsForPostQuantum``), never a classical
+    /// init or v1. A tick or a key request starts one as any seal does, accepted peer or not, as the `quiet-ticks` contract
+    /// pins and Android does (§7 as written).
+    private func start(toward peer: PublicKeyBundle, prekey: PeerPrekey?, now: Int64) throws(RatchetCryptoError) -> Start {
+        guard let prekey else {
+            return .refused(nil)
+        }
+        switch pqTarget(peer.nodeId, now) {
+        case .waiting:
+            return .refused(.waitsForPostQuantum)
+        case .ready(let kem):
+            return .started(try initiate(toward: peer, prekey, kem: kem, now: now))
+        case .classical:
+            return .started(try initiate(toward: peer, prekey, kem: nil, now: now))
+        }
     }
 
     /// Seals a session reset toward `peer`, the marker ``resetPlaintext`` names, unless the peer would refuse it
@@ -206,30 +239,29 @@ extension RatchetSessions {
         guard let prekey else {
             return .settled(.noPrekey)
         }
-        let request = SealRequest(plaintext: SealPlaintext(named: plaintext), aad: aad, prekey: prekey, now: now)
+        var request = SealRequest(plaintext: SealPlaintext(named: plaintext), aad: aad, prekey: prekey, now: now)
         var unsealed = ResetSealing.noPrekey
         var settlement = Settlement.unchanged(peer.nodeId)
         let unit = transactor.atomically { () -> ResetSealing? in
             let held = store.session(peer.nodeId).map(RatchetRecords.session)
-            let kem = peerKem(peer.nodeId, now)
-            let plan = RatchetResetPolicy.plan(
-                for: held,
-                prekeyId: prekey.id,
-                now: now,
-                cause: cause,
-                answeredAt: confirmedAt[peer.nodeId],
-                replacedAt: replacedAt[peer.nodeId],
-                towardReadyPeer: kem != nil
-            )
+            let target = pqTarget(peer.nodeId, now)
+            let plan = resetPlan(for: held, toward: peer.nodeId, prekey: prekey, target: target, cause: cause, now: now)
             if case .decline(let reason) = plan.action {
                 unsealed = .declined(reason: reason, plan: plan)
                 return nil
             }
             do {
-                guard let reset = try sealReset(plan, held: held, to: peer, prekey: prekey, kem: kem, request: request) else {
+                let stamp = cause == .pqRoot ? ResetStamp.pqRoot(now) : .reset(now)
+                // A re-root over our own pending classical reset asks what that reset asked (§9, revision 18): it carries
+                // `CTL_SESSION_RESET`, so the peer runs its reset arm, the day's re-seal and the seed flush.
+                if cause == .pqRoot, let held, Self.pendingResetInit(held) != nil, !held.pq.postQuantum {
+                    request = SealRequest(plaintext: SealPlaintext(named: Self.resetPlaintext), aad: aad, prekey: prekey, now: now)
+                }
+                guard let reset = try sealReset(plan, held: held, to: peer, prekey: prekey, kem: target.kem, request: request, stamp: stamp)
+                else {
                     return nil
                 }
-                settlement = .reset(to: peer.nodeId, at: now, reRooted: reset.reRooted)
+                settlement = .reset(to: peer.nodeId, at: now, reRooted: reset.reRooted, unreadable: cause != .pqRoot)
                 settlement.pqRoot = reset.reRooted && reset.sealed.session.pq.postQuantum
                 // A reset sealed by a quiet responder ends its quiet, re-root or mark: the peer may adopt it, so the init we
                 // left is kept, or a reinstall would rebuild that root afresh (ADR 2026-10.wcex, amended by ADR 2026-11.a25p).
@@ -250,9 +282,10 @@ extension RatchetSessions {
 
     /// A session started toward `peer` from its verified `prekey`, post-quantum while this phone is ready toward it, as the
     /// reader answers inside the caller's unit (the `pqxdh` contract, §7).
-    private func initiate(toward peer: PublicKeyBundle, _ prekey: PeerPrekey, now: Int64) throws(RatchetCryptoError) -> Initiated {
-        let kem = peerKem(peer.nodeId, now)
-        return try engine.initiate(peerId: peer.nodeId, identity: identity, peerIdentity: peer, peerPrekey: prekey, peerKem: kem, now: now)
+    private func initiate(
+        toward peer: PublicKeyBundle, _ prekey: PeerPrekey, kem: RatchetEngine.PeerKemKey?, now: Int64
+    ) throws(RatchetCryptoError) -> Initiated {
+        try engine.initiate(peerId: peer.nodeId, identity: identity, peerIdentity: peer, peerPrekey: prekey, peerKem: kem, now: now)
     }
 
     /// The reset `plan` decided, sealed and committed inside the caller's unit: the marker under the session `held`
@@ -270,19 +303,38 @@ extension RatchetSessions {
     /// With `kem`, the peer's KEM prekey while this phone is ready toward it, the re-root's init is post-quantum, v4 (the
     /// `pqxdh` contract, §7). The drained slot's post-quantum kind follows the root it keeps: the held drained root's when
     /// that is what stays, else the held root's (crypto's phase 3 design pass).
-    private func sealReset( // swiftlint:disable:this function_parameter_count - the plan, the row and both of the peer's prekeys
+    private func sealReset( // swiftlint:disable:this function_parameter_count - the plan, the row, both prekeys and the stamp
         _ plan: RatchetResetPolicy.Plan,
         held: RatchetEngine.SessionState?,
         to peer: PublicKeyBundle,
         prekey: PeerPrekey,
         kem: RatchetEngine.PeerKemKey?,
-        request: SealRequest
+        request: SealRequest,
+        stamp: ResetStamp
     ) throws(RatchetCryptoError) -> (sealed: RatchetEngine.SealResult, reRooted: Bool)? {
         if plan.action == .mark, let held {
-            return try commitSeal(held, minted: nil, request: request, resetAt: request.now).map { (sealed: $0, reRooted: false) }
+            return try commitSeal(held, minted: nil, request: request, stamp: stamp).map { (sealed: $0, reRooted: false) }
         }
+        // A re-root, unlike a reset, keeps the old root readable while it drains (the `pqxdh` contract, §9, revisions 15 and
+        // 18): its send epochs number on past every local epoch still held for the peer, the session's own and a drained
+        // root's alike (a re-root over our own unanswered reset keeps the older root, whose epochs the reset renumbered from
+        // 1), so no old epoch key is overwritten, and our receive state stays.
+        let reRoot: Bool
+        if case .pqRoot = stamp {
+            reRoot = true
+        } else {
+            reRoot = false
+        }
+        let heldEpochs = store.records(of: peer.nodeId).localEpochs.map(\.epoch).max() ?? 0
         let initiation = try engine.initiate(
-            peerId: peer.nodeId, identity: identity, peerIdentity: peer, peerPrekey: prekey, peerKem: kem, now: request.now)
+            peerId: peer.nodeId,
+            identity: identity,
+            peerIdentity: peer,
+            peerPrekey: prekey,
+            peerKem: kem,
+            afterEpoch: reRoot ? max(held?.sendEpoch ?? 0, heldEpochs) : 0,
+            now: request.now
+        )
         var fresh = initiation.session
         if let held, Self.pendingResetInit(held) != nil, held.prevRootExpiresAt > request.now {
             fresh.prevRoot = held.prevRoot
@@ -297,45 +349,13 @@ extension RatchetSessions {
         // Our reset is no race lost: whatever the slot holds now is never ours to reclaim, the drained root included, since a
         // reset over our own first contact's lost race abandons that init for good (`:771-774`, knit-next ADR 2026-10.4mjm).
         fresh.prevRootOwnInitAt = nil
-        // Abandon our receive side with the root, as the peer drops its rows when it adopts this init
-        // (`RatchetSessions.kt:459-463`); since the root tag this is hygiene.
-        store.purgeReceiveState(peer.nodeId)
-        return try commitSeal(fresh, minted: initiation.epoch, request: request, resetAt: request.now).map { (sealed: $0, reRooted: true) }
-    }
-
-    /// Seals `request` under `session` and stores the advanced session, stamped with `resetAt` for a reset, with the epoch
-    /// the seal or an initiation minted, inside the caller's unit (`store.commitSend`, `RatchetSessions.kt:259`, `:433`,
-    /// `:464`). `nil` when the engine will not seal: a new epoch due with no base, or a session missing its chain or init.
-    ///
-    /// The request's prekey reaches the engine through ``RatchetEngine/prekeyBase(_:peerPrekey:)``, as every Kotlin seal
-    /// site passes it (`sealDm`, `sealResetDm`'s mark, knit-next `RatchetSessions.kt:281`, `:461` at `4f3cd995`,
-    /// #174; its re-root passes the fresh session's own prekey, which the rule hands through unchanged): a row an older
-    /// build initiated, holding no base, seals a new epoch only while the pinned prekey is still the one its init names,
-    /// and otherwise answers `nil`, the caller's fallback.
-    func commitSeal(
-        _ session: RatchetEngine.SessionState,
-        minted: RatchetEngine.LocalEpoch?,
-        request: SealRequest,
-        resetAt: Int64?
-    ) throws(RatchetCryptoError) -> RatchetEngine.SealResult? {
-        let sealing = try engine.seal(
-            session,
-            plaintext: request.plaintext,
-            aad: request.aad,
-            peerPrekey: RatchetEngine.prekeyBase(session, peerPrekey: request.prekey),
-            now: request.now,
-            resetFlag: resetAt != nil
-        )
-        guard let sealed = sealing else {
-            return nil
+        // A reset abandons our receive side with the root, as the peer drops its rows when it adopts this init
+        // (`RatchetSessions.kt:459-463`); since the root tag this is hygiene. A re-root keeps it: the peer's frames on the old
+        // root still on their way open there.
+        if !reRoot {
+            store.purgeReceiveState(peer.nodeId)
         }
-        var advanced = sealed.session
-        advanced.lastResetSentAt = resetAt ?? advanced.lastResetSentAt
-        // Every reset this build seals is a real one, so it starts our own undecryptable floor too; phase 3's re-root will
-        // stamp `lastResetSentAt` alone (the `pqxdh` contract, §9).
-        advanced.lastUnreadableResetAt = resetAt ?? advanced.lastUnreadableResetAt
-        store.commitSend(RatchetRecords.record(advanced), newLocalEpoch: (minted ?? sealed.newLocalEpoch).map { RatchetRecords.record($0) })
-        return sealed
+        return try commitSeal(fresh, minted: initiation.epoch, request: request, stamp: stamp).map { (sealed: $0, reRooted: true) }
     }
 
     /// The init ephemeral of our own reset, still unanswered, over a root it replaced; `nil` for every other session
