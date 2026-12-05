@@ -33,8 +33,9 @@ import Testing
         + "her presence keys in a ctl 11 padded to 128 bytes (ADR 2026-11.prsp); "
         + "ratchet says how to open them. Carol's link proofs as dialer and responder, under link, with every HELLO at "
         + "caps 40009 (link-hello-proof), and her sealed links as dialer and responder, under link.seal, with every HELLO "
-        + "at caps 140009 (link-seal). Written by knit-ios with KNIT_WRITE_VECTORS=1; IosEmittedVectorTest checks "
-        + "it. See vectors/README.md."
+        + "at caps 140009 (link-seal). Post-quantum (the pqxdh contract): her pqkeys frame, her profile with CAP_PQ, a "
+        + "v4 init she seals to Alice and her v3 answer to Alice's, under pq. Written by knit-ios with "
+        + "KNIT_WRITE_VECTORS=1; IosEmittedVectorTest checks it. See vectors/README.md."
     /// What a check says of a committed frame this build no longer sends.
     static let stale = "is not what this build sends; regenerate with KNIT_WRITE_VECTORS=1, then sync-vectors.py --export"
 
@@ -177,6 +178,7 @@ import Testing
         #expect(isCurrentDm(dmWire, from: carol, to: bob))
         let ratchet = try EmittedRatchetFrames.vectors(
             carol: carol, alice: try keyed("alice"), bob: bob, committed: EmittedVectors.committed)
+        let pq = try EmittedPqFrames.vectors(carol: carol, alice: try keyed("alice"), committed: EmittedVectors.committed)
         let vectors = EmittedVectors(
             about: Self.about,
             identities: ["carol": identityEntry(carol)],
@@ -187,9 +189,11 @@ import Testing
                 "carolDmToBob": VectorFrame(sender: "carol", recipient: "bob", body: dmBody, wire: dmWire),
             ]
             .merging(try groupFrames(committed, carol: carol, bob: bob)) { first, _ in first }
-            .merging(ratchet.frames) { first, _ in first },
+            .merging(ratchet.frames) { first, _ in first }
+            .merging(pq.frames) { first, _ in first },
             ratchet: ratchet.section,
-            link: try EmittedLinkProofs.section(carol: carol, alice: try keyed("alice"), committed: EmittedVectors.committed?.link)
+            link: try EmittedLinkProofs.section(carol: carol, alice: try keyed("alice"), committed: EmittedVectors.committed?.link),
+            pq: pq.section
         )
         try VectorFile.write(vectors, to: EmittedVectors.fileName)
     }

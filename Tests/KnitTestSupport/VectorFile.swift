@@ -307,11 +307,13 @@ public struct EmittedVectors: Codable, Sendable, Equatable {
     public let ratchet: EmittedRatchet?
     /// Carol's link proofs (`link-hello-proof`); absent before it.
     public let link: EmittedLink?
+    /// What a reader needs to check Carol's post-quantum frames (the `pqxdh` contract); absent before it.
+    public let pq: EmittedPostQuantum?
 
     /// Makes the file's content.
     public init(
         about: String, identities: [String: VectorIdentity], safetyNumber: VectorSafetyNumber, frames: [String: VectorFrame],
-        ratchet: EmittedRatchet? = nil, link: EmittedLink? = nil
+        ratchet: EmittedRatchet? = nil, link: EmittedLink? = nil, pq: EmittedPostQuantum? = nil
     ) {
         self.about = about
         self.identities = identities
@@ -319,6 +321,7 @@ public struct EmittedVectors: Codable, Sendable, Equatable {
         self.frames = frames
         self.ratchet = ratchet
         self.link = link
+        self.pq = pq
     }
 
     /// The committed file, or `nil` before it has been written.
