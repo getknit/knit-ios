@@ -226,7 +226,7 @@ extension MeshEngine {
             }
             // The ratchet's forms only: its `DUPLICATE` is what makes opening a consumed one again harmless, and a seed is
             // never anything else. A v1 DM has no such guard.
-            return RatchetInbound.isDirectRatchet(enc)
+            return RatchetInbound.isDmRatchetForm(enc)
         }
         // A stable order by the sender's stamp, ties left in custody's order.
         let ordered = frames.enumerated().sorted { ($0.element.envelope.sentAt, $0.offset) < ($1.element.envelope.sentAt, $1.offset) }

@@ -297,6 +297,26 @@ ours live on the spool, this port's numbers where the contract leaves them to ea
   now accounted as it lands (SPOOL_PROTOCOL §9.6), which it was not: before, a re-wrap left the old wrapper listed and
   unaccounted, so it was pulled back once. The accounted set lives in memory, so a cold launch still pulls it once.
 
+**Amended 2026-12-05, phase 3a (draft, the `pqxdh` contract at revision 12):**
+
+- **The seal picks the form from the row.** `RatchetEngine.seal` takes the plaintext in every layout offered and picks
+  `DmScheme` inside the seal's unit: v4 while our own post-quantum init is unconfirmed, then v3 or v2 as before. Marks and
+  resets follow the row, and `FLAG_RESET` is set before the AEAD, which v3 and v4 bind.
+- **Ready is read inside the seal's unit,** through a reader the session layer is built with: post-quantum on (an
+  undecided mode is not), the peer's KEM prekey pinned from a `pqkeys` frame no older than 28 days. A plain pending
+  classical init toward a ready peer is re-rooted, never marked.
+- **The refusal's rank** (contract revision 13). A classical init that would replace a post-quantum root is refused as
+  `downgradeRefused`, uncounted in this phase: above `DUPLICATE` when flagged `FLAG_RESET`, as `RESET_FLOORED` is, since a
+  reset is never read; below it otherwise.
+- **A race lost by kind never reclaims,** since the winner never adopts our classical init and moving back would be a
+  downgrade. The remnant guard goes by kind first, then by ids (revision 13).
+- **The `pe = 0` base is the X25519 prekey alone only for the anchored init** (revision 13), so its frames still open
+  after its KEM prekey rotates out; any other v4 init needs both halves, or reads `EPOCH_GONE`.
+- **The header is checked before any key work** in the session layer too, ahead of the stale-init check, which may
+  decapsulate.
+- **Phase 3b** brings the lock's refusal and counting, its threshold-one reset, the re-root, the re-seals after a kind
+  loss or a crossing re-root, no v1 to a locked peer, and knit-peer's T6 switches.
+
 **Sources:**
 
 - knit-next ADR 2026-11.d97g,

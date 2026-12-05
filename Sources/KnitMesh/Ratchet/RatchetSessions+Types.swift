@@ -32,13 +32,13 @@ extension RatchetSessions {
         /// X25519 refused the peer's identity key or prekey, which a peer signs as it likes: nothing changed, handled as
         /// ``unavailable``, and nothing counts toward a reset.
         case refusedKey
-        /// An answer's seal (``RatchetSessions/sealAnswer(to:prekey:plaintext:aad:now:v3:ridesOwnFirstContact:)``) found no
+        /// An answer's seal (``RatchetSessions/sealAnswer(to:prekey:plaintext:aad:now:ridesOwnFirstContact:)``) found no
         /// session the peer holds: none at all, or our own init still unanswered. Nothing changed, and nothing may go in its
         /// place: never a cleartext or v1 form, since a sealed tick is never downgraded, and never dropped for good either.
         /// It waits for the session to be answered (`AnswerSeal.Declined`, knit-next `RatchetSessions.kt:390-403` at
         /// `989abec66`).
         case declined
-        /// A seal asked as one of our own unprompted ctls (``RatchetSessions/sealTick(to:prekey:plaintext:aad:now:v3:accepts:)``:
+        /// A seal asked as one of our own unprompted ctls (``RatchetSessions/sealTick(to:prekey:plaintext:aad:now:accepts:)``:
         /// a delivery tick, a seed's ack, a key request) found a quiet responder session, one the peer's init began and we
         /// have never sealed on, toward a peer the user has not accepted (``QuietSession/quietToward(_:accepts:)``; knit-ios
         /// #66, knit-next #377). Nothing changed: the seal would have confirmed the peer and opened the answer gate with no
@@ -97,36 +97,45 @@ extension RatchetSessions {
         case refusedKey
     }
 
-    /// A DM ratchet frame as an open reads it: the header, the carried v2 nonce (`nil` for v3, whose nonce derives), the
-    /// ciphertext with its tag, and the AAD, the v1 header `"{id}|{senderId}|{sentAt}|{recipientId}"`.
+    /// A DM ratchet frame as an open reads it: the header, the envelope's scheme (``DmScheme``), the carried v2 nonce
+    /// (`nil` for v3 and v4, whose nonce derives), the ciphertext with its tag, and the AAD, the v1 header
+    /// `"{id}|{senderId}|{sentAt}|{recipientId}"`.
     public struct Frame: Sendable, Equatable {
         /// The ratchet header.
         public let header: RatchetHeader
-        /// The 12-byte v2 IV, or `nil` for v3.
+        /// The envelope's version, as the engine reads it: how the header is bound and the nonce made.
+        public let scheme: DmScheme
+        /// The 12-byte v2 IV, or `nil` for v3 and v4.
         public let nonce: [UInt8]?
         /// The ciphertext followed by its tag.
         public let ct: [UInt8]
         /// The frame's v1 header, as bytes.
         public let aad: [UInt8]
 
-        /// A frame.
-        public init(header: RatchetHeader, nonce: [UInt8]?, ct: [UInt8], aad: [UInt8]) {
+        /// A frame of `scheme`.
+        public init(header: RatchetHeader, scheme: DmScheme, nonce: [UInt8]?, ct: [UInt8], aad: [UInt8]) {
             self.header = header
+            self.scheme = scheme
             self.nonce = nonce
             self.ct = ct
             self.aad = aad
         }
 
-        /// The frame a v2 or v3 envelope carries, or `nil` for any other. A v3 envelope's nonce is not read, since the
-        /// nonce derives (`decryptAndDeliverV2`'s `enc.nonce.takeIf { !v3 }`); that it is empty, and that a v2 one is 12
+        /// A v2 frame when it carries `nonce`, else a v3 one: the two forms before post-quantum, for a caller that seals no
+        /// v4.
+        public init(header: RatchetHeader, nonce: [UInt8]?, ct: [UInt8], aad: [UInt8]) {
+            self.init(header: header, scheme: nonce == nil ? .compact : .named, nonce: nonce, ct: ct, aad: aad)
+        }
+
+        /// The frame a v2, v3 or v4 envelope carries, or `nil` for any other. A v3 or v4 envelope's nonce is not read, since
+        /// the nonce derives (`decryptAndDeliverV2`'s `enc.nonce.takeIf { !v3 }`); that it is empty, and that a v2 one is 12
         /// bytes, is the pipeline's to check first (`InboundPipeline.kt:1025-1028`), which the engine's inbound path does
         /// with `RatchetInbound.frame(_:aad:)`.
         public init?(envelope: EncEnvelope, aad: [UInt8]) {
-            let v3 = envelope.version == EncEnvelope.Version.compactRatchet
-            guard let ratchet = envelope.ratchet, v3 || envelope.version == EncEnvelope.Version.ratchet else {
+            guard let ratchet = envelope.ratchet, let form = DmScheme(envelopeVersion: envelope.version) else {
                 return nil
             }
-            self.init(header: ratchet, nonce: v3 ? nil : envelope.nonce, ct: envelope.ct, aad: aad)
+            self.init(header: ratchet, scheme: form, nonce: form == .named ? envelope.nonce : nil, ct: envelope.ct, aad: aad)
         }
     }
 
@@ -176,6 +185,10 @@ extension RatchetSessions {
         /// stamped too (`commitOpen`, knit-next `RatchetSessions.kt:304-306` at `f018bc8ce`, the 2026-11-01 amendment to its
         /// ADR 2026-09.qerd).
         var peerReplaced = false
+        /// A post-quantum root this settlement counts toward `pqRoots` (the `pqxdh` contract, §10, revision 7): our own v4
+        /// init minted by a seal, or a peer's adopted by an open, an establish, a replacement or a race lost. Never a
+        /// reclaim, nor an init already resolved.
+        var pqRoot = false
         /// Every row dropped: the one settlement that clears `replacedAt` (`forget`, knit-next `RatchetSessions.kt:929`).
         private(set) var forgotten = false
         /// A seal that ended a quiet responder's quiet (``QuietSession/keepsAnchor(_:)``) under this anchor: the peer's init,

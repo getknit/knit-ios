@@ -27,8 +27,9 @@ import Testing
         return ScopeFrames.open(arrival, in: scope, me: alice, source: source, now: ScopeFixture.wall)
     }
 
-    @Test func aRatchetedDMBetweenThePairRidesEitherWayInV2AndV3() {
-        for version in [2, 3] {
+    /// v4, a session's post-quantum init, rides the DM scopes too (the `pqxdh` contract, revision 10).
+    @Test func aRatchetedDMBetweenThePairRidesEitherWayInV2V3AndV4() {
+        for version in [2, 3, 4] {
             #expect(ScopeFrames.eligible(Fixture.dm(1, version: version).envelope, me: alice, peer: bob))
             #expect(
                 ScopeFrames.eligible(Fixture.dm(1, from: Fixture.bob, to: Fixture.alice, version: version).envelope, me: alice, peer: bob))

@@ -14,12 +14,20 @@ extension RatchetEngine {
         /// nothing opens does ``RatchetEngine/open(_:header:nonce:ct:aad:now:)`` derive its root, and answer
         /// `RESET_FLOORED` for a root the session does not hold.
         var flooredReset: FlooredReset?
+        /// Whether the resolution adopts a post-quantum init, an establish, a replacement or a race lost to one: the
+        /// responder's count of `pqRoots` once the frame opens under the root adopted (the `pqxdh` contract, §10).
+        var adoptsPqInit = false
+        /// Whether the frame's classical init was refused by the kind rule (the `pqxdh` contract, §8): it never replaces a
+        /// post-quantum root, and when nothing held opens the frame the verdict is ``OpenOutcome/Failed/downgradeRefused``.
+        var refusedDowngrade = false
     }
 
-    /// A flagged init refused by the floor alone, and our prekey it names, which is what derives its root.
+    /// A flagged init refused by the floor alone, and our prekeys it names, which are what derive its root: the X25519
+    /// prekey and, for a v4 init, the KEM prekey, so a held v4 reset derives its root by decapsulating as `respond` does
+    /// (knit-next ADR 2026-11.sfms; the `pqxdh` contract, §6).
     struct FlooredReset {
         let initial: RatchetInit
-        let prekey: SignedPrekey
+        let keys: ResponderKeys
     }
 
     /// One root a frame may open under (`RootCandidate`, `:363-370`). Only the ``active`` one, the root the resolved
@@ -138,12 +146,21 @@ extension RatchetEngine {
         guard initial.at > session.establishedAt else {
             return remnants
         }
-        guard context.allowReplacement, let prekey = context.prekeyForInit else {
+        // The kind rule (the `pqxdh` contract, §8, revision 10), past the anchor, the held roots and the staleness check: a
+        // classical init never replaces a post-quantum root, from any peer, so the frame is read under what we hold, the
+        // remnant included, and refused when nothing opens it. Before the floor, so it is never held and re-opened.
+        if initial.pq == nil, session.pq.postQuantum {
+            var refused = remnants
+            refused.refusedDowngrade = true
+            return refused
+        }
+        let keys = context.responderKeys(for: initial)
+        guard context.allowReplacement, let keys else {
             // A flagged init the floor alone refused is remembered for the verdict, and the ladder still climbs (`:672-676`,
             // knit-next ADR 2026-11.sfms, #251). Only past `resolveSession`'s guard, so an init answered before a reinstall is
             // never floored.
             var refused = remnants
-            refused.flooredReset = context.resetRequested ? context.prekeyForInit.map { FlooredReset(initial: initial, prekey: $0) } : nil
+            refused.flooredReset = context.resetRequested ? keys.map { FlooredReset(initial: initial, keys: $0) } : nil
             return refused
         }
         // The remnant guard refuses an init re-served from an era the peer has already left (`:677-694`): we won a race
@@ -151,10 +168,10 @@ extension RatchetEngine {
         // session for a whole TTL. Adopting it would defect to the losing root while the peer stays on ours, both
         // confirmed and diverged for good. `FLAG_RESET` is exempt (knit-next ADR 024): a reset is minted fresh, is the
         // only signal a peer that lost its state can send, and abandons the losing root on its side too.
-        guard !Self.isRemnant(session, context) else {
+        guard !Self.isRemnant(session, context, initial: initial) else {
             return remnants
         }
-        return try replace(session, initial: initial, prekey: prekey, context: context, now: now)
+        return try replace(session, initial: initial, keys: keys, context: context, now: now)
     }
 
     /// The floored marker at this port's start replay out of its own custody (``OpenContext/allowEraChange`` `false`, ADR
@@ -172,46 +189,54 @@ extension RatchetEngine {
     /// a reset waits for the resetter's next, as on Android.
     static func flooredAtStart(_ session: SessionState, initial: RatchetInit, context: OpenContext) -> FlooredReset? {
         guard !context.allowEraChange, !context.initAnsweredBefore, !session.weAreInitiator, context.resetRequested,
-            initial.at > session.establishedAt, let prekey = context.prekeyForInit
+            initial.at > session.establishedAt, !(initial.pq == nil && session.pq.postQuantum),
+            let keys = context.responderKeys(for: initial)
         else {
             return nil
         }
-        return FlooredReset(initial: initial, prekey: prekey)
+        return FlooredReset(initial: initial, keys: keys)
     }
 
     /// A first frame to a peer we hold no session with: answer its init, confirmed from the start, the peer's stamp as
-    /// `establishedAt` and its ephemeral as the anchor (`:519-533`).
+    /// `establishedAt` and its ephemeral as the anchor (`:519-533`). A v4 init's root is post-quantum, and the row says so.
     private func establish(_ context: OpenContext, initial: RatchetInit?) throws(RatchetCryptoError) -> ResolvedSession? {
-        guard let initial, let prekey = context.prekeyForInit else {
+        guard let initial, let keys = context.responderKeys(for: initial) else {
             return nil
         }
-        let root = try respond(context, prekey: prekey, initial: initial)
+        let root = try respond(context, keys: keys, initial: initial)
         let session = SessionState(
             peerId: context.peerId,
             confirmed: true,
             weAreInitiator: false,
             root: root,
             establishedAt: initial.at,
-            peerInitEphPub: initial.eph
+            peerInitEphPub: initial.eph,
+            pq: PqSession(postQuantum: initial.pq != nil)
         )
-        return ResolvedSession(
+        var resolved = ResolvedSession(
             session: session,
             candidates: [RootCandidate(root: root, senderIsInitiator: true, active: true)],
             purge: false
         )
+        resolved.adoptsPqInit = initial.pq != nil
+        return resolved
     }
 
     /// The replacement (`:571-594`): the peer's numbering restarts at 1, so we answer its init as a responder, keep the
     /// old root draining as `prevRoot` for frames still on their way, and drop the chain and base of the era we leave.
     /// The rows of the old numbering go too, as hygiene: the root tag already keeps them off the new root's frames.
+    ///
+    /// The row's post-quantum half is set outright, never carried (the `pqxdh` contract, §6; crypto's phase 2a note): the
+    /// root's kind is the init's, the drained root's is the one it replaces, and no init of ours is pending any more, so a
+    /// stale `kct` can never rebuild a dead v4 init.
     private func replace(
         _ session: SessionState,
         initial: RatchetInit,
-        prekey: SignedPrekey,
+        keys: ResponderKeys,
         context: OpenContext,
         now: Int64
     ) throws(RatchetCryptoError) -> ResolvedSession {
-        let root = try respond(context, prekey: prekey, initial: initial)
+        let root = try respond(context, keys: keys, initial: initial)
         var replaced = session
         replaced.confirmed = true
         replaced.weAreInitiator = false
@@ -228,11 +253,14 @@ extension RatchetEngine {
         replaced.peerBaseEpoch = 0
         replaced.sendEpochPub = nil
         replaced.sendChainKey = nil
-        return ResolvedSession(
+        replaced.pq = PqSession(postQuantum: initial.pq != nil, previousPostQuantum: session.pq.postQuantum)
+        var resolved = ResolvedSession(
             session: replaced,
             candidates: [RootCandidate(root: root, senderIsInitiator: true, active: true)],
             purge: true
         )
+        resolved.adoptsPqInit = initial.pq != nil
+        return resolved
     }
 
     /// Whether `initial` derives the previous root `session` still drains at `now`, with the prekey `context` holds for it
@@ -245,143 +273,73 @@ extension RatchetEngine {
     public func derivesPreviousRoot(
         _ context: OpenContext, session: SessionState, initial: RatchetInit, now: Int64
     ) throws(RatchetCryptoError) -> Bool {
-        guard let previous = session.prevRoot, session.prevRootExpiresAt > now, let prekey = context.prekeyForInit else {
+        guard let previous = session.prevRoot, session.prevRootExpiresAt > now, let keys = context.responderKeys(for: initial) else {
             return false
         }
-        return try respond(context, prekey: prekey, initial: initial) == previous
+        return try respond(context, keys: keys, initial: initial) == previous
     }
 
     /// The state the race-remnant guard reads (`isRemnantOf`, `:602-607`): a confirmed session we initiated with no
-    /// peer init ever resolved (we won a race without reading the loser's init, or simply initiated), an init from the
-    /// side that loses the node id tiebreak, and no `FLAG_RESET`. Node ids compare as ASCII, as Kotlin's strings do.
-    static func isRemnant(_ session: SessionState, _ context: OpenContext) -> Bool {
-        session.confirmed && session.weAreInitiator && session.peerInitEphPub == nil && !context.resetRequested
-            && context.selfNodeId < session.peerId
+    /// peer init ever resolved (we won a race without reading the loser's init, or simply initiated), no `FLAG_RESET`, and
+    /// an init that loses the race's rule (the `pqxdh` contract, §8, revision 13): by kind first, ours post-quantum and
+    /// `initial` classical whatever the ids, else, of one kind, from the larger node id. A post-quantum init over our
+    /// classical root is never a remnant. Node ids compare as ASCII, as Kotlin's strings do.
+    static func isRemnant(_ session: SessionState, _ context: OpenContext, initial: RatchetInit) -> Bool {
+        let (ours, theirs) = (session.pq.postQuantum, initial.pq != nil)
+        let loses = ours != theirs ? ours : context.selfNodeId < session.peerId
+        return session.confirmed && session.weAreInitiator && session.peerInitEphPub == nil && !context.resetRequested && loses
     }
 
     /// The late race loser's root as a trailing read-only candidate (#83; `remnantCandidates`, `:629-637`). The loser
     /// adopts our root and answers under it, and those answers can overtake its own opening DM, sealed under the losing
-    /// root and riding custody, so we confirm without ever reading its init. Offered only in the state ``isRemnant(_:_:)``
+    /// root and riding custody, so we confirm without ever reading its init. Offered only in the state ``isRemnant(_:_:initial:)``
     /// names, for a frame sealed against our prekey (`pe = 0`), and never adopted or anchored: a resetter's follow-ups
     /// carry its reset's init without the flag, and anchoring one would turn the flagged reset itself into an inert
-    /// re-serve. Re-serves of the DM end as `DUPLICATE` on the chain its first open stored.
+    /// re-serve. Re-serves of the DM end as `DUPLICATE` on the chain its first open stored. A v4 loser's frame opens the same
+    /// way, its root derived by decapsulating its `kct` (the `pqxdh` contract, §8, revision 1).
     private func remnantCandidates(
         _ session: SessionState,
         header: RatchetHeader,
         initial: RatchetInit,
         context: OpenContext
     ) throws(RatchetCryptoError) -> [RootCandidate] {
-        guard Self.isRemnant(session, context), header.pe == 0, let prekey = context.prekeyForInit else {
+        guard Self.isRemnant(session, context, initial: initial), header.pe == 0, let keys = context.responderKeys(for: initial) else {
             return []
         }
-        return [RootCandidate(root: try respond(context, prekey: prekey, initial: initial), senderIsInitiator: true, active: false)]
+        return [RootCandidate(root: try respond(context, keys: keys, initial: initial), senderIsInitiator: true, active: false)]
     }
 
-    /// Both sides initiated (`resolveRace`, `:653-705`): the init whose initiator has the smaller node id wins, on both
-    /// ends. The loser adopts the winner's root, keeps its own draining as `prevRoot` and purges the receive state of the
-    /// era it leaves: two peers resetting each other race with restarted numbering, and the purge drops rows nothing will
-    /// read (knit-next ADR 2026-10.gcrd). The winner keeps its root and its rows, reads the loser's pre-adoption frames
-    /// under the loser's root without ever taking their epoch as its DH base, and stays on the loser's prekey with its
-    /// init attached until the loser answers under the winning root. Each side lists the root it holds first.
-    private func resolveRace(
-        _ context: OpenContext,
-        session: SessionState,
-        initial: RatchetInit,
-        now: Int64
-    ) throws(RatchetCryptoError) -> ResolvedSession? {
-        guard let prekey = context.prekeyForInit else {
-            return nil
-        }
-        let peerRoot = try respond(context, prekey: prekey, initial: initial)
-        var resolved = session
-        resolved.prevRootExpiresAt = now &+ Self.previousRootMilliseconds
-        resolved.peerInitEphPub = initial.eph
-        if session.peerId < context.selfNodeId {
-            // We lose: adopt the winner's root, as its responder, and leave our own draining.
-            resolved.confirmed = true
-            resolved.weAreInitiator = false
-            resolved.root = peerRoot
-            resolved.prevRoot = session.root
-            resolved.prevRootWeAreInitiator = true
-            // The root we leave is our own init, never answered: the one root a peer that adopted it can still seal under.
-            // Its own stamp, ours (knit-next ADR 026), read before the line below takes the winner's
-            // (`RatchetEngine.kt:813-816` at `f018bc8ce`, knit-next ADR 2026-10.4mjm).
-            resolved.prevRootOwnInitAt = session.establishedAt
-            resolved.establishedAt = initial.at
-            resolved.sendEpochPub = nil
-            resolved.sendChainKey = nil
-            return ResolvedSession(
-                session: resolved,
-                candidates: [
-                    RootCandidate(root: peerRoot, senderIsInitiator: true, active: true),
-                    RootCandidate(root: session.root, senderIsInitiator: false, active: false),
-                ],
-                purge: true
+    /// X3DH from the responder's side, with the prekey the init names (`respond`, `:707-716`), or PQXDH for a v4 init,
+    /// its `kct` decapsulated under the KEM prekey its `kpkid` names (the `pqxdh` contract, §6). Every reader of an init's
+    /// root comes through here (the establish, the replacement, the race, the remnant, the floored reset and the
+    /// replaced-era check), so a v4 loser's frame is read by decapsulating its `kct` like any other. The secret is never
+    /// kept. Throws when X25519 refuses the init's ephemeral or the peer's identity key, as Tink does out of Kotlin's
+    /// engine, and when the decapsulation gives nothing (a seed of ours the library refuses): the caller's catch-all, never
+    /// `AEAD_FAIL`. A corrupt `kct` of the right length decapsulates to a wrong secret, and its frame fails the AEAD.
+    func respond(_ context: OpenContext, keys: ResponderKeys, initial: RatchetInit) throws(RatchetCryptoError) -> [UInt8] {
+        guard let pq = initial.pq else {
+            return try RatchetCrypto.x3dhRespond(
+                ikPriv: context.identity.agreementScalar,
+                spkPriv: keys.prekey.privateKey,
+                peerIkPub: context.peerIdentity.agreementKey,
+                peerEkPub: initial.eph
             )
         }
-        // We win: keep our root, read the loser's draining, and anchor its init. The loser's root is never ours to reclaim.
-        resolved.prevRoot = peerRoot
-        resolved.prevRootWeAreInitiator = false
-        resolved.prevRootOwnInitAt = nil
-        return ResolvedSession(
-            session: resolved,
-            candidates: [
-                RootCandidate(root: session.root, senderIsInitiator: false, active: true),
-                RootCandidate(root: peerRoot, senderIsInitiator: true, active: false),
-            ],
-            purge: false
-        )
-    }
-
-    /// The stamp of our own init, lost to a race, when a frame that opens under `session`'s draining `prevRoot` moves us
-    /// back onto it, else `nil` (`reclaimsPrevRoot`, knit-next `RatchetEngine.kt:926-938` at `f018bc8ce`, its ADR
-    /// 2026-10.4mjm): the slot holds that init (``SessionState/prevRootOwnInitAt``), the peer's role under it is responder,
-    /// so it adopted our init, and the frame was sealed after the init we lost to (``OpenContext/sealedSinceLostRace``). Only
-    /// a peer that adopted our init can seal under it as responder: a race winner reads the loser's root read-only and never
-    /// seals under it. The freshness half keeps out a frame the peer sealed under our init before it left it for the root we
-    /// then lost to, its restore's reset say, which would put us back on a root the peer no longer holds.
-    static func reclaimsPreviousRoot(_ session: SessionState, _ context: OpenContext) -> Int64? {
-        guard session.prevRootWeAreInitiator, context.sealedSinceLostRace else {
-            return nil
+        guard let kem = keys.kem else {
+            throw .postQuantum(.invalidKey)
         }
-        return session.prevRootOwnInitAt
-    }
-
-    /// Back onto our own init, which the peer has answered (`reclaim`, knit-next `RatchetEngine.kt:940-969` at `f018bc8ce`,
-    /// its ADR 2026-10.4mjm): `root`, the `prevRoot` we lost the race on, becomes the active root, held as its confirmed
-    /// initiator with its own `establishedAt`, `ownInitAt`, our clock (knit-next ADR 026); the root we had adopted drains as
-    /// `prevRoot` for a fresh 48 h, and the stamp goes. The DH base and the acks are claims about the era we leave and start
-    /// again, and the frame that reclaims sets them through the era effects; `highestPeAcked` restarts with them, or the
-    /// retired-base gate would read the reclaimed era's `EPOCH_GONE`s against the left era's ack. The send chain is dropped,
-    /// so the next seal opens a new epoch under the reclaimed root and our numbering stays monotone. The peer's init stays
-    /// the anchor, so its re-serves stay inert, and `lastResetSentAt` is untouched: it holds our reset floors.
-    static func reclaim(_ session: SessionState, root: [UInt8], ownInitAt: Int64, now: Int64) -> SessionState {
-        var reclaimed = session
-        reclaimed.confirmed = true
-        reclaimed.weAreInitiator = true
-        reclaimed.root = root
-        reclaimed.establishedAt = ownInitAt
-        reclaimed.initEphPub = nil
-        reclaimed.prevRoot = session.root
-        reclaimed.prevRootWeAreInitiator = session.weAreInitiator
-        reclaimed.prevRootExpiresAt = now &+ previousRootMilliseconds
-        reclaimed.prevRootOwnInitAt = nil
-        reclaimed.peerBasePub = nil
-        reclaimed.peerBaseEpoch = 0
-        reclaimed.highestPeAcked = 0
-        reclaimed.sendEpochPub = nil
-        reclaimed.sendChainKey = nil
-        return reclaimed
-    }
-
-    /// X3DH from the responder's side, with the prekey the init names (`respond`, `:707-716`). Throws when X25519
-    /// refuses the init's ephemeral or the peer's identity key, as Tink does out of Kotlin's engine.
-    func respond(_ context: OpenContext, prekey: SignedPrekey, initial: RatchetInit) throws(RatchetCryptoError) -> [UInt8] {
-        try RatchetCrypto.x3dhRespond(
+        let secret: [UInt8]
+        do {
+            secret = try decapsulate(pq.kct, kem.seed)
+        } catch {
+            throw .postQuantum(error)
+        }
+        return try RatchetCrypto.pqxdhRespond(
             ikPriv: context.identity.agreementScalar,
-            spkPriv: prekey.privateKey,
+            spkPriv: keys.prekey.privateKey,
             peerIkPub: context.peerIdentity.agreementKey,
-            peerEkPub: initial.eph
+            peerEkPub: initial.eph,
+            kemSecret: secret
         )
     }
 }

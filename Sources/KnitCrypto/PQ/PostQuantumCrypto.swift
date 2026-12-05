@@ -36,6 +36,10 @@ public enum PostQuantumCrypto {
     /// (contract, "Vectors"). It never takes a seed: neither backend can.
     public typealias Encapsulate = @Sendable ([UInt8]) throws(PostQuantumError) -> Encapsulation
 
+    /// A decapsulation of a `kct` under a stored seed: ``decapsulate(_:seed:)`` in every build, a counting one in a test that
+    /// proves a frame was refused before any key work.
+    public typealias Decapsulate = @Sendable (_ kct: [UInt8], _ seed: [UInt8]) throws(PostQuantumError) -> [UInt8]
+
     // MARK: The identity key
 
     /// The ML-DSA-87 seed ξ an identity derives from its Ed25519 seed (contract §3): `HKDF-SHA256(ikm = signingSeed,

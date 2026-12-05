@@ -49,7 +49,7 @@ extension Copy {
                     comment: "A drop counter"
                 )
             case .cleartextGroup, .rosterRefused, .blocked, .reactionRefused, .blobControlNotFromLink, .presenceKeyRefused,
-                .ratchetResetFloored:
+                .ratchetResetFloored, .ratchetDowngradeRefused:
                 laterReason(reason)
             case .ratchetNoSession, .ratchetEpochGone, .ratchetDuplicate, .ratchetBadHeader, .ratchetAeadFail, .storeRefused:
                 ratchetReason(reason)
@@ -66,6 +66,16 @@ extension Copy {
                 bundle: .main,
                 value: "Dropped: session reset too soon, retried after a minute",
                 comment: "A drop counter: an encryption session reset within a minute of the last, opened once the minute is up"
+            )
+        }
+
+        /// The label for a peer's classical init our post-quantum session with it refused (the `pqxdh` contract, §8).
+        private static var downgradeRefused: String {
+            NSLocalizedString(
+                "diagnostics.drop.ratchet-downgrade-refused",
+                bundle: .main,
+                value: "Dropped: weaker encryption refused",
+                comment: "A drop counter: a forward-secret DM that tried to replace a post-quantum session with a weaker one"
             )
         }
 
@@ -177,6 +187,8 @@ extension Copy {
                 )
             case .ratchetResetFloored:
                 resetFloored
+            case .ratchetDowngradeRefused:
+                downgradeRefused
             case .presenceKeyRefused:
                 NSLocalizedString(
                     "diagnostics.drop.presence-key-refused",

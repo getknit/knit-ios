@@ -2,7 +2,7 @@ import KnitWire
 
 /// The ✓✓ ids whose sealed receipt was declined, kept per author until a session the author holds exists
 /// (`heldTicks`, knit-next `MeshManager.kt:4374-4400` at `989abec66`, its ADR 2026-10.x9fa and `927eeba98`): a re-ack sealed
-/// as an answer only (``RatchetSessions/sealAnswer(to:prekey:plaintext:aad:now:v3:ridesOwnFirstContact:)``) that found no
+/// as an answer only (``RatchetSessions/sealAnswer(to:prekey:plaintext:aad:now:ridesOwnFirstContact:)``) that found no
 /// session, or our own reset still unanswered. Without the hold, a decline with the session answered only later lost the
 /// sealed ✓✓ for good; a cleartext one in its place would purge the DM from every carrier and is never sent.
 ///

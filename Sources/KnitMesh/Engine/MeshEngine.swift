@@ -144,7 +144,13 @@ public final class MeshEngine {
         postQuantumState = PostQuantumEngineState(mode: decided.mode)
         self.deviceTag = deviceTag
         self.stores = stores
-        ratchet = RatchetSessions(identity: identity, store: stores.ratchet, transactor: stores.transactor, engine: ratchetEngine, log: log)
+        // A session or a re-root this node starts is post-quantum toward a peer it is ready toward, read in the seal's unit
+        // (the `pqxdh` contract, §7).
+        ratchet = RatchetSessions(
+            identity: identity, store: stores.ratchet, transactor: stores.transactor, engine: ratchetEngine, log: log
+        ) { [peers = stores.peers, mode = decided.mode] peer, now in
+            PostQuantumReadiness.kem(peers.postQuantum(of: peer), mode: mode, now: now)
+        }
         // Its seeds and IVs come from `groupRatchetEngine`, as the DM engine's keys do, never the injected `random`.
         groupRatchet = GroupRatchetSessions(
             nodeId: identity.nodeId, store: stores.groupRatchet, transactor: stores.transactor, engine: groupRatchetEngine)

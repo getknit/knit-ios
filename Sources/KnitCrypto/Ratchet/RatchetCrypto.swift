@@ -309,4 +309,9 @@ public enum RatchetCryptoError: Error, Sendable, Equatable {
     case lowOrderPoint
     /// AES-GCM would not seal: a key or nonce of the wrong length.
     case sealing
+    /// An ML-KEM-1024 encapsulation or decapsulation gave nothing (the `pqxdh` contract, §6): a peer's KEM prekey the library
+    /// refuses, a seed of ours it refuses, or an OS without ML-KEM. Like X25519's refusals on a respond, it is the open path's
+    /// catch-all, never `AEAD_FAIL`: a corrupt `kct` of the right length decapsulates to a wrong secret instead, and fails
+    /// the AEAD as any wrong key does.
+    case postQuantum(PostQuantumError)
 }

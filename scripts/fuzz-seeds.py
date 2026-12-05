@@ -3,7 +3,8 @@
 
     python3 scripts/fuzz-seeds.py <directory>
 
-FuzzCBOR gets every golden CBOR item, FuzzLinkRecords gets the same items framed as link records (a chunk-size
+FuzzCBOR gets every golden CBOR item, v4 inits whose post-quantum half is out of shape (a `kpkid` of 0, -1 and
+2^32 - 1, a `kct` of 0 and 1,569 bytes; the `pqxdh` contract, §6), and v3 and v4 envelopes out of shape around one, FuzzLinkRecords gets the same items framed as link records (a chunk-size
 byte, then a FRAME record), whole files as Android streams them (a FILE_HEADER, chunks and a FILE_END), and a file cut
 by a KEEPALIVE, the harness's cut, then resumed from its offset under a header whose size is Int64's largest, and
 FuzzAdvert gets a pinned advert and a node id, FuzzContactCard knit-next's two contact card vectors in their link forms
@@ -112,6 +113,8 @@ def main() -> int:
         (out / "FuzzCBOR" / name).write_bytes(item)
         record = bytes([CHUNK_BYTE, FRAME_TAG]) + struct.pack(">I", len(item)) + item
         (out / "FuzzLinkRecords" / name).write_bytes(record)
+    for name, item in pq_init_seeds().items():
+        (out / "FuzzCBOR" / name).write_bytes(item)
     for kind, size in (("AVATAR", 300), ("ATTACHMENT", 5000)):
         (out / "FuzzLinkRecords" / f"file-{kind.lower()}").write_bytes(bytes([CHUNK_BYTE]) + file_records(kind, size))
     (out / "FuzzLinkRecords" / "file-resumed").write_bytes(bytes([CHUNK_BYTE]) + resumed_records(6000, 4096))
@@ -195,6 +198,75 @@ def main() -> int:
     for name, body in BODIES.items():
         (out / "FuzzGeoUri" / name).write_bytes(body.encode())
     return 0
+
+
+def cbor_head(major: int, value: int) -> bytes:
+    """A CBOR head: major type and argument, in the shortest form."""
+    if value < 24:
+        return bytes([major << 5 | value])
+    for extra, size, fmt in ((24, 1, ">B"), (25, 2, ">H"), (26, 4, ">I"), (27, 8, ">Q")):
+        if value < 1 << (8 * size):
+            return bytes([major << 5 | extra]) + struct.pack(fmt, value)
+    raise ValueError(value)
+
+
+def cbor_int(value: int) -> bytes:
+    return cbor_head(0, value) if value >= 0 else cbor_head(1, -1 - value)
+
+
+def cbor_bytes(value: bytes) -> bytes:
+    return cbor_head(2, len(value)) + value
+
+
+def cbor_map(fields: list[tuple[str, bytes]]) -> bytes:
+    """A map of text keys to items already encoded, in the order given."""
+    out = cbor_head(5, len(fields))
+    for key, item in fields:
+        out += cbor_head(3, len(key)) + key.encode() + item
+    return out
+
+
+def pq_init_seeds() -> dict[str, bytes]:
+    """`RatchetInit`s whose `pq` is out of shape, each also inside a v4 envelope's header (the `pqxdh` contract, §6): the
+    decoder reads them leniently, and the engine refuses them as a bad header before any key work."""
+    shapes = {
+        "pq-kpkid-zero": (0, 1568),
+        "pq-kpkid-minus-one": (-1, 1568),
+        "pq-kpkid-u32-max": (2**32 - 1, 1568),
+        "pq-kct-empty": (1, 0),
+        "pq-kct-1569": (1, 1569),
+    }
+    seeds = {}
+    for name, (kpkid, kct_length) in shapes.items():
+        pq = cbor_map([("kpkid", cbor_int(kpkid)), ("kct", cbor_bytes(bytes([0x5A]) * kct_length))])
+        initial = cbor_map([("eph", cbor_bytes(bytes(32))), ("pkid", cbor_int(1)), ("at", cbor_int(1_764_806_400_000)), ("pq", pq)])
+        header = cbor_map(
+            [("se", cbor_int(1)), ("ek", cbor_bytes(bytes([9]) * 32)), ("pe", cbor_int(0)), ("n", cbor_int(0)), ("init", initial)]
+        )
+        envelope = cbor_map(
+            [("v", cbor_int(4)), ("nonce", cbor_bytes(b"")), ("ct", cbor_bytes(bytes(17))), ("keys", cbor_head(4, 0)), ("r", header)]
+        )
+        seeds[f"{name}-init"] = initial
+        seeds[f"{name}-envelope"] = envelope
+    # Envelopes out of shape around a well-formed KEM half (§6, revision 10): a v4 with a nonce or keys, a v3 whose init
+    # carries pq, and a v4 with no header or no init.
+    pq = cbor_map([("kpkid", cbor_int(1)), ("kct", cbor_bytes(bytes([0x5A]) * 1568))])
+    initial = cbor_map([("eph", cbor_bytes(bytes(32))), ("pkid", cbor_int(1)), ("at", cbor_int(1_764_806_400_000)), ("pq", pq)])
+    fields = [("se", cbor_int(1)), ("ek", cbor_bytes(bytes([9]) * 32)), ("pe", cbor_int(0)), ("n", cbor_int(0))]
+    header = cbor_map(fields + [("init", initial)])
+    no_init = cbor_map([("se", cbor_int(1)), ("ek", cbor_bytes(bytes([9]) * 32)), ("pe", cbor_int(1)), ("n", cbor_int(0))])
+    key = cbor_map([("to", cbor_head(3, 26) + b"a" * 26), ("wk", cbor_bytes(bytes(48)))])
+    shapes = {
+        "v4-with-nonce": (4, bytes(12), cbor_head(4, 0), header),
+        "v4-with-keys": (4, b"", cbor_head(4, 1) + key, header),
+        "v3-init-with-pq": (3, b"", cbor_head(4, 0), header),
+        "v4-without-init": (4, b"", cbor_head(4, 0), no_init),
+        "v4-without-r": (4, b"", cbor_head(4, 0), None),
+    }
+    for name, (version, nonce, keys, r) in shapes.items():
+        items = [("v", cbor_int(version)), ("nonce", cbor_bytes(nonce)), ("ct", cbor_bytes(bytes(17))), ("keys", keys)]
+        seeds[f"pq-{name}-envelope"] = cbor_map(items + ([("r", r)] if r is not None else []))
+    return seeds
 
 
 def segment(marker: int, payload: bytes) -> bytes:

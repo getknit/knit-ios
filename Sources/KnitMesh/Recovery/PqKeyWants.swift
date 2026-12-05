@@ -111,8 +111,9 @@ internal struct PqKeyWants: Sendable {
     /// The peers wanted, oldest first.
     var peers: [NodeId] { wants.map(\.peer) }
 
-    /// The lowest version wanted of `peer`'s frame, or `nil` when none is wanted.
-    func version(of peer: NodeId) -> Int64? {
+    /// The lowest version wanted of `peer`'s frame, or `nil` when none is wanted. Only the tests read it, and
+    /// `check.sh analyze` lints Sources alone, so it is kept past `unused_declaration` (the `link-seal` precedent).
+    func version(of peer: NodeId) -> Int64? { // swiftlint:disable:this unused_declaration
         wants.first { $0.peer == peer }?.version
     }
 

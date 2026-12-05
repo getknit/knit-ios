@@ -26,11 +26,11 @@ extension MeshEngine {
     /// `sendCtlDm`, `:2922-2949`). A signature that fails abandons the unit.
     ///
     /// A frame asked ``ControlFrame/Gate/confirmedOnly`` is sealed only under a confirmed session
-    /// (``RatchetSessions/sealDm(to:prekey:plaintext:aad:now:v3:confirmedOnly:)``), and one asked ``ControlFrame/Gate/answer(ridesOwnFirstContact:)``
-    /// only under a session the peer holds (``RatchetSessions/sealAnswer(to:prekey:plaintext:aad:now:v3:ridesOwnFirstContact:)``),
+    /// (``RatchetSessions/sealDm(to:prekey:plaintext:aad:now:confirmedOnly:)``), and one asked ``ControlFrame/Gate/answer(ridesOwnFirstContact:)``
+    /// only under a session the peer holds (``RatchetSessions/sealAnswer(to:prekey:plaintext:aad:now:ridesOwnFirstContact:)``),
     /// which otherwise answers ``ControlSealing/declined``. One asked ``ControlFrame/Gate/tick`` is never sealed under a
     /// quiet responder session toward a peer the user has not accepted
-    /// (``RatchetSessions/sealTick(to:prekey:plaintext:aad:now:v3:accepts:)``), which answers ``ControlSealing/quiet``,
+    /// (``RatchetSessions/sealTick(to:prekey:plaintext:aad:now:accepts:)``), which answers ``ControlSealing/quiet``,
     /// acceptance read inside the unit by ``acceptsUnprompted(_:)``. Every seal carries the tag of the root it committed
     /// under, out of the seal's own result (``SealedControl/rootTag``; `sealDmTagged`, `RatchetSessions.kt:367-379` at
     /// knit-next `cad69c77b`).
@@ -51,7 +51,8 @@ extension MeshEngine {
             let now = clock.wallMilliseconds()
             let stamp = frame.sentAt ?? now
             let aad = MessageCrypto.header(id: id, senderId: nodeId.string, sentAt: stamp, thread: peer.string)
-            let sealing = seal(content.sealBytes(v3: plan.readsCryptoV3), under: plan, aad: aad, now: now, gate: frame.gate)
+            let sealing = seal(
+                SealPlaintext(content, readsCryptoV3: plan.readsCryptoV3), under: plan, aad: aad, now: now, gate: frame.gate)
             // Joined is the one answer a seal inside our unit gives that may go, once our unit commits. The facade's
             // `unavailable`, `refusedKey`, `declined` and `quiet` abandon it, and a store that failed has failed it already.
             // A refusal abandons the facade's own unit before anything is written, so it comes back settled, nested or not
@@ -84,35 +85,33 @@ extension MeshEngine {
         }
     }
 
-    /// `bytes` sealed by the facade under `plan`, joined to the caller's unit, at `now`, as `gate` allows.
+    /// `plaintext` sealed by the facade under `plan`, joined to the caller's unit, at `now`, as `gate` allows, in the scheme
+    /// the session row picks inside that seal (the `pqxdh` contract, §6, revision 1).
     private func seal(
-        _ bytes: SealBytes, under plan: RatchetOutbound.ReceiptPlan, aad: [UInt8], now: Int64, gate: ControlFrame.Gate
+        _ plaintext: SealPlaintext, under plan: RatchetOutbound.ReceiptPlan, aad: [UInt8], now: Int64, gate: ControlFrame.Gate
     ) -> RatchetSessions.Answer<RatchetSessions.Sealing> {
-        let v3 = bytes.scheme == EncEnvelope.Version.compactRatchet
         if gate == .tick {
             let peer = plan.bundle.nodeId
-            return ratchet.sealTick(
-                to: plan.bundle, prekey: plan.prekey, plaintext: bytes.plaintext, aad: aad, now: now, v3: v3
-            ) { acceptsUnprompted(peer) }
+            return ratchet.sealTick(to: plan.bundle, prekey: plan.prekey, plaintext: plaintext, aad: aad, now: now) {
+                acceptsUnprompted(peer)
+            }
         }
         guard case .answer(let rides) = gate else {
             return ratchet.sealDm(
                 to: plan.bundle,
                 prekey: plan.prekey,
-                plaintext: bytes.plaintext,
+                plaintext: plaintext,
                 aad: aad,
                 now: now,
-                v3: v3,
                 confirmedOnly: gate == .confirmedOnly
             )
         }
         return ratchet.sealAnswer(
             to: plan.bundle,
             prekey: plan.prekey,
-            plaintext: bytes.plaintext,
+            plaintext: plaintext,
             aad: aad,
             now: now,
-            v3: v3,
             ridesOwnFirstContact: rides
         )
     }
@@ -166,11 +165,11 @@ internal struct ControlFrame {
         /// 11's (ADR 2026-11.prsp).
         case confirmedOnly
         /// A session the peer holds, never one our seal would start, our unanswered reset, or our unanswered first-contact
-        /// init unless `ridesOwnFirstContact`: a ✓✓ that answers (``RatchetSessions/sealAnswer(to:prekey:plaintext:aad:now:v3:ridesOwnFirstContact:)``).
+        /// init unless `ridesOwnFirstContact`: a ✓✓ that answers (``RatchetSessions/sealAnswer(to:prekey:plaintext:aad:now:ridesOwnFirstContact:)``).
         case answer(ridesOwnFirstContact: Bool)
         /// Any, one our seal would start included, but a quiet responder session toward a peer the user has not accepted:
         /// our own unprompted ctls, a delivery tick and the group machinery, which would otherwise answer an init the
-        /// answer gate holds (``RatchetSessions/sealTick(to:prekey:plaintext:aad:now:v3:accepts:)``; knit-ios #66, knit-next
+        /// answer gate holds (``RatchetSessions/sealTick(to:prekey:plaintext:aad:now:accepts:)``; knit-ios #66, knit-next
         /// #377).
         case tick
     }

@@ -3,13 +3,15 @@ import KnitStore
 public import KnitWire
 
 extension MeshEngine {
-    /// What post-quantum's receive did so far, and what its key recovery asked, served and refused (phase 2b).
+    /// What post-quantum's receive did so far, what its key recovery asked, served and refused (phase 2b), and how many
+    /// sessions took a post-quantum root (phase 3).
     public var postQuantumCounts: PostQuantumCounts {
         var counts = postQuantumState.counts
         counts.pqKeysAsked = keyExchange.pqAsked
         counts.pqKeysServed = keyExchange.pqServed
         counts.pqKeysAnswersSkipped = keyExchange.pqSkipped
         counts.pqKeysWantsRefused = keyExchange.pqWants.refused
+        counts.pqRoots = ratchet.pqRoots
         return counts
     }
 

@@ -9,9 +9,10 @@ extension RatchetSessions {
     /// an era left behind all stand with the caller's message row, or none of them does: a chain advanced past a message
     /// nobody holds would have spent that message's key for good.
     ///
-    /// `prekeys` finds our signed prekey by id. The init's prekey is looked up by the id the init names
-    /// (`RatchetSessions.kt:140`), and one under another id counts as none: the engine trusts the prekey it is handed, and a
-    /// wrong one would derive a wrong root whose `AEAD_FAIL` counts toward a reset.
+    /// `prekeys` finds our signed prekey by id, and `kemPrekeys` our ML-KEM-1024 prekey by its own id space (the `pqxdh`
+    /// contract, §3). The init's prekeys are looked up by the ids the init names (`RatchetSessions.kt:140`), `pkid` and, for
+    /// a v4 init, `kpkid`, and one under another id counts as none: the engine trusts the prekey it is handed, and a wrong
+    /// one would derive a wrong root whose `AEAD_FAIL` counts toward a reset.
     ///
     /// `alongside` runs inside the unit once the frame has opened, with the plaintext; it writes stores and nothing else,
     /// and answers the work for after the commit, or `nil` to abandon the unit with the open. An init that replaces the
@@ -41,6 +42,7 @@ extension RatchetSessions {
         allowEraChange: Bool = true,
         answeredBefore: ([UInt8]) -> Bool = { _ in false },
         prekeys: (Int) -> SignedPrekey?,
+        kemPrekeys: (Int) -> KemPrekey? = { _ in nil },
         alongside: (RatchetEngine.OpenOutcome.Opened) -> Work?
     ) -> Answer<Opening<Work>> {
         var unopened = Opening<Work>.abandoned
@@ -48,6 +50,9 @@ extension RatchetSessions {
         let unit = transactor.atomically { () -> Opening<Work>? in
             let held = store.session(peer.nodeId).map(RatchetRecords.session)
             var context = context(for: frame.header, from: peer, held: held, now: now, sentAt: sentAt, prekeys: prekeys)
+            context.kemPrekeyForInit = frame.header.initial?.pq.flatMap { pq in
+                kemPrekeys(pq.kpkid).flatMap { $0.id == pq.kpkid ? $0 : nil }
+            }
             context.allowEraChange = allowEraChange
             guard let (outcome, stale) = verdict(on: frame, context: context, held: held, now: now, answeredBefore: answeredBefore) else {
                 unopened = .rejected
@@ -74,7 +79,8 @@ extension RatchetSessions {
 
     /// The engine's verdict on `frame` under `context`, and whether its init is one a session of ours anchored before
     /// (``isAnsweredBefore(_:held:context:now:answeredBefore:)``); `nil` when X25519 refused a key in an X3DH respond,
-    /// where Tink throws out of Kotlin's engine.
+    /// where Tink throws out of Kotlin's engine, or a v4 init's decapsulation gave nothing: the catch-all, which counts
+    /// nothing (the `pqxdh` contract, §6).
     private func verdict(
         on frame: Frame,
         context: RatchetEngine.OpenContext,
@@ -82,11 +88,19 @@ extension RatchetSessions {
         now: Int64,
         answeredBefore: ([UInt8]) -> Bool
     ) -> (outcome: RatchetEngine.OpenOutcome, stale: Bool)? {
+        // Structure first, before any key work (the `pqxdh` contract, §6): the stale-init check below may derive a root, and a
+        // v4 one decapsulates, so a header that does not fit its scheme is refused here as the engine would refuse it.
+        guard RatchetEngine.headerSane(frame.header, scheme: frame.scheme), RatchetEngine.nonceSane(frame.nonce, scheme: frame.scheme)
+        else {
+            return (.failed(.badHeader), false)
+        }
         var context = context
         do {
             let stale = try isAnsweredBefore(frame.header.initial, held: held, context: context, now: now, answeredBefore: answeredBefore)
             context.initAnsweredBefore = stale
-            return (try engine.open(context, header: frame.header, nonce: frame.nonce, ct: frame.ct, aad: frame.aad, now: now), stale)
+            let outcome = try engine.open(
+                context, header: frame.header, scheme: frame.scheme, nonce: frame.nonce, ct: frame.ct, aad: frame.aad, now: now)
+            return (outcome, stale)
         } catch {
             return nil
         }
@@ -156,6 +170,7 @@ extension RatchetSessions {
             from: peer, at: now, adoptedReplacement: delta.purgePeerRecvState, answeredOurInit: answered || delta.reclaimed)
         settlement.movedRow = movesScopes(was: held, next: delta.session)
         settlement.reclaimed = delta.reclaimed
+        settlement.pqRoot = delta.adoptedPqRoot
         settlement.peerReplaced = delta.reclaimed || (answered && held.map(peerReplacedWith) == true)
         return settlement
     }

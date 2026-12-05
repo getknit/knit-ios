@@ -45,7 +45,7 @@ extension MeshEngine {
         // Only a frame addressed to us comes here, so its thread, `env.recipientId.orEmpty()` (`:1036`), is our own id:
         // a canonical id's bytes, the same ones the envelope carries.
         let aad = MessageCrypto.header(id: envelope.id, senderId: envelope.senderId, sentAt: envelope.sentAt, thread: nodeId.string)
-        // v2 and v3 are DM-only: one addressed to a group, or with no header, is malformed by construction (`:1017-1028`).
+        // v2, v3 and v4 are DM-only: one addressed to a group, or with no header, is malformed by construction (`:1017-1028`).
         guard envelope.group == nil, let frame = RatchetInbound.frame(enc, aad: aad) else {
             drop(.ratchetBadHeader, envelope)
             return
@@ -73,6 +73,9 @@ extension MeshEngine {
             allowEraChange: route.origin == .firstVerdict,
             answeredBefore: answeredBefore,
             prekeys: { [ring = prekeyRing] in ring?.prekey(id: $0) },
+            // Our KEM prekeys, a space of their own (the `pqxdh` contract, §3): a v4 init's `kpkid` is looked up here, and one
+            // we never held or have rotated out takes the missing-prekey path.
+            kemPrekeys: { [ring = prekeyRing] in ring?.kemPrekey(id: $0) },
             alongside: { opened -> RatchetArrival? in
                 after = opened.delta.session
                 decided = directArrival(OpenedContent(opened, of: enc), envelope, from: sender, route: route, parksSeeds: parksSeeds)
@@ -371,7 +374,7 @@ private struct OpenedContent {
 
     /// What `opened` holds, its plaintext read by the version of `enc`, the envelope it came in.
     init(_ opened: RatchetEngine.OpenOutcome.Opened, of enc: EncEnvelope) {
-        content = RatchetInbound.content(of: opened.plaintext, v3: enc.version == EncEnvelope.Version.compactRatchet)
+        content = RatchetInbound.content(of: opened.plaintext, v3: DmScheme(envelopeVersion: enc.version)?.compactLayout == true)
         under = OpenedUnder(opened.delta)
     }
 }

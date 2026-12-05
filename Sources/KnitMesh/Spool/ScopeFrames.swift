@@ -46,8 +46,9 @@ internal enum ScopeFrames {
     /// The DM half of the §4.4 frame-set rule (`eligibleForDm`, `ScopeFrames.kt:256-271`), on push and on pull alike: a
     /// `profile` or a `pqkeys` frame from either member, matched on the sender alone since neither addresses anybody (the
     /// `pqxdh` contract, §5, revision 1, a DM scope admits a member's `pqkeys`), or a `chat` between exactly the two whose
-    /// payload is sealed v2 or v3 with the ratchet header `r`. The spec's C-4.4-7 says v2 alone; the Kotlin's
-    /// `isDmRatchetVersion` takes v3 as well, and the Kotlin wins (knit/knit-next#339).
+    /// payload is sealed v2, v3 or v4 with the ratchet header `r`. The spec's C-4.4-7 says v2 alone; the Kotlin's
+    /// `isDmRatchetVersion` takes v3 as well, and the Kotlin wins (knit/knit-next#339); v4, a session's post-quantum init,
+    /// rides the same scopes (the `pqxdh` contract, revision 10), whatever this build's post-quantum mode.
     static func eligible(_ envelope: RelayEnvelope, me: NodeId, peer: NodeId) -> Bool {
         guard addressedWithin(envelope, me: me, peer: peer) else {
             return false
@@ -58,7 +59,7 @@ internal enum ScopeFrames {
         guard let enc = (try? ChatContent(decoding: envelope.payload))?.enc else {
             return false
         }
-        return RatchetInbound.isDirectRatchet(enc) && enc.ratchet != nil
+        return RatchetInbound.isDmRatchetForm(enc) && enc.ratchet != nil
     }
 
     /// The init ephemeral of `envelope` when it is our own session reset to `peer` (`ownResetInit`, `:148-158`): a DM

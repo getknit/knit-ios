@@ -41,18 +41,30 @@ public struct RatchetEngine: Sendable {
     public static let previousRootMilliseconds: Int64 = 172_800_000
 
     private let keyPair: @Sendable () -> RatchetCrypto.KeyPair
-    private let iv: @Sendable () -> [UInt8]
+    let iv: @Sendable () -> [UInt8]
+    private let encapsulate: PostQuantumCrypto.Encapsulate
+    let decapsulate: PostQuantumCrypto.Decapsulate
 
-    /// An engine whose X3DH ephemerals and epoch keys come from `keyPair` and whose v2 nonces come from `iv`
-    /// (`RatchetEngine(newKeyPair, newIv)`, `:37-39` and A9's `:40-41`). Leave both at the system's generator: only a
-    /// test or a vector replay passes others.
+    /// An engine whose X3DH ephemerals and epoch keys come from `keyPair`, whose v2 nonces come from `iv`
+    /// (`RatchetEngine(newKeyPair, newIv)`, `:37-39` and A9's `:40-41`), and whose v4 inits encapsulate through `encapsulate`
+    /// (the `pqxdh` contract, "Vectors": neither backend can seed an encapsulation, so a replay passes the recorded one), and
+    /// whose v4 responds decapsulate through `decapsulate`. Leave all four at the system's: only a test or a vector replay
+    /// passes others.
     @preconcurrency
     public init(
         keyPair: @escaping @Sendable () -> RatchetCrypto.KeyPair = { RatchetCrypto.generateKeyPair() },
-        iv: @escaping @Sendable () -> [UInt8] = { RatchetCrypto.randomNonce() }
+        iv: @escaping @Sendable () -> [UInt8] = { RatchetCrypto.randomNonce() },
+        encapsulate: @escaping PostQuantumCrypto.Encapsulate = { key throws(PostQuantumError) in
+            try PostQuantumCrypto.encapsulate(to: key)
+        },
+        decapsulate: @escaping PostQuantumCrypto.Decapsulate = { kct, seed throws(PostQuantumError) in
+            try PostQuantumCrypto.decapsulate(kct, seed: seed)
+        }
     ) {
         self.keyPair = keyPair
         self.iv = iv
+        self.encapsulate = encapsulate
+        self.decapsulate = decapsulate
     }
 
     /// Starts a session toward `peerId` by X3DH against its identity and its verified signed prekey, with our first
@@ -66,21 +78,46 @@ public struct RatchetEngine: Sendable {
     /// prekey its init names, the one the receiver resolves by `init.pkid`: one based on a prekey the peer had rotated to
     /// since was unreadable there until a reset.
     ///
-    /// Throws where Tink throws: a peer key X25519 refuses (a low-order or malformed identity key or prekey).
+    /// With `peerKem`, the peer's KEM prekey while we are ready toward it, the init is post-quantum (the `pqxdh` contract,
+    /// §6 and §7): the root also takes the secret an encapsulation to that key gives, and the row keeps `kpkid` and the
+    /// ciphertext `kct`, never the secret, so every seal rebuilds the init from the row until the peer answers, as v4.
+    ///
+    /// Throws where Tink throws: a peer key X25519 refuses (a low-order or malformed identity key or prekey), and a KEM
+    /// prekey the encapsulation refuses (``RatchetCryptoError/postQuantum(_:)``).
     public func initiate(
         peerId: NodeId,
         identity: IdentityKeys,
         peerIdentity: PublicKeyBundle,
         peerPrekey: PeerPrekey,
+        peerKem: PeerKemKey? = nil,
         now: Int64
     ) throws(RatchetCryptoError) -> Initiation {
         let ephemeral = keyPair()
-        let root = try RatchetCrypto.x3dhInitiate(
-            ikPriv: identity.agreementScalar,
-            ekPriv: ephemeral.privateKey,
-            peerIkPub: peerIdentity.agreementKey,
-            peerSpkPub: peerPrekey.publicKey
-        )
+        let root: [UInt8]
+        var pq = PqSession()
+        if let peerKem {
+            let sent: PostQuantumCrypto.Encapsulation
+            do {
+                sent = try encapsulate(peerKem.publicKey)
+            } catch {
+                throw .postQuantum(error)
+            }
+            root = try RatchetCrypto.pqxdhInitiate(
+                ikPriv: identity.agreementScalar,
+                ekPriv: ephemeral.privateKey,
+                peerIkPub: peerIdentity.agreementKey,
+                peerSpkPub: peerPrekey.publicKey,
+                kemSecret: sent.secret
+            )
+            pq = PqSession(postQuantum: true, kpkid: peerKem.id, kct: sent.kct)
+        } else {
+            root = try RatchetCrypto.x3dhInitiate(
+                ikPriv: identity.agreementScalar,
+                ekPriv: ephemeral.privateKey,
+                peerIkPub: peerIdentity.agreementKey,
+                peerSpkPub: peerPrekey.publicKey
+            )
+        }
         let session = SessionState(
             peerId: peerId,
             confirmed: false,
@@ -89,7 +126,8 @@ public struct RatchetEngine: Sendable {
             establishedAt: now,
             initEphPub: ephemeral.publicKey,
             initPkid: peerPrekey.id,
-            peerBasePub: peerPrekey.publicKey
+            peerBasePub: peerPrekey.publicKey,
+            pq: pq
         )
         let started = try startSendEpoch(session, basePub: peerPrekey.publicKey, baseEpoch: 0, now: now)
         return Initiation(session: started.session, epoch: started.epoch)
@@ -100,10 +138,16 @@ public struct RatchetEngine: Sendable {
     /// peer's newest epoch once it has contributed one, else the prekey our init named, which `initiate` records.
     /// `peerPrekey` is only the fallback for a session that holds neither, one an older build initiated before the init's
     /// prekey was recorded (#174), and the session layer passes it through ``prekeyBase(_:peerPrekey:)``, which refuses a
-    /// prekey the init does not name. `v3` seals the compact form (knit-next ADR 059): the header is bound into the AAD
-    /// and the nonce derives from the message key and that AAD, so nothing random rides the wire; the chain and the header
-    /// are v2's.
-    /// The plaintext must already be laid out for the form, `MessageContentV2` for v3.
+    /// prekey the init does not name.
+    ///
+    /// The scheme is the session row's, decided here and never by the caller (the `pqxdh` contract, §6, revision 1;
+    /// ``sealScheme(_:compactOffered:)``): v4 while our own post-quantum init is unconfirmed, then v3 when `plaintext`
+    /// offers the compact layout (knit-next ADR 059), else v2. v3 and v4 bind the header into the AAD and derive the nonce
+    /// from the message key and that AAD, so nothing random rides the wire; v4 binds the 140-byte header with the init's
+    /// KEM half under its own labels, and seals the named layout. The chain and the header are v2's throughout.
+    ///
+    /// `resetFlag` asks for `FLAG_RESET`, set on the header only while an init rides, the one place a receiver reads it
+    /// (`RatchetSessions.kt:436`), and set before the AEAD, which v3 and v4 bind it under.
     ///
     /// Answers `nil` when a new epoch is due and there is no base: a chat then goes as v1, a ctl as its cleartext frame,
     /// and a seed waits. It also answers `nil`
@@ -113,12 +157,12 @@ public struct RatchetEngine: Sendable {
     /// such a source. Nothing is committed when it throws.
     public func seal(
         _ state: SessionState,
-        plaintext: [UInt8],
+        plaintext: SealPlaintext,
         aad: [UInt8],
         peerPrekey: PeerPrekey?,
         now: Int64,
         forceNewEpoch: Bool = false,
-        v3: Bool = false
+        resetFlag: Bool = false
     ) throws(RatchetCryptoError) -> SealResult? {
         var session = state
         var newLocalEpoch: LocalEpoch?
@@ -133,36 +177,26 @@ public struct RatchetEngine: Sendable {
         guard let chainKey = session.sendChainKey, let ek = session.sendEpochPub else {
             return nil
         }
-        // The pending init rides every frame until the session confirms (`:270-279`).
+        // The pending init rides every frame until the session confirms (`:270-279`), its KEM half with it while the init
+        // is post-quantum.
         let initial: RatchetInit?
         if session.confirmed {
             initial = nil
         } else if let eph = session.initEphPub {
-            initial = RatchetInit(eph: eph, pkid: session.initPkid, at: session.establishedAt)
+            initial = RatchetInit(eph: eph, pkid: session.initPkid, at: session.establishedAt, pq: Self.pendingPqInit(session))
         } else {
             return nil
         }
-        let header = RatchetHeader(se: session.sendEpoch, ek: ek, pe: session.sendEpochBaseEpoch, n: session.sendCount, initial: initial)
-        let messageKey = RatchetCrypto.messageKey(chainKey)
-        let nonce: [UInt8]?
-        let ct: [UInt8]
-        if v3 {
-            let boundAad = aad + RatchetCrypto.headerBindingBytes(header)
-            nonce = nil
-            ct = try RatchetCrypto.seal(
-                plaintext,
-                key: messageKey,
-                nonce: RatchetCrypto.messageNonce(messageKey: messageKey, aad: boundAad),
-                aad: boundAad
-            )
-        } else {
-            let drawn = iv()
-            nonce = drawn
-            ct = try RatchetCrypto.seal(plaintext, key: messageKey, nonce: drawn, aad: aad)
+        let scheme = Self.sealScheme(session, compactOffered: plaintext.compact != nil)
+        let flags = resetFlag && initial != nil ? RatchetHeader.resetFlag : 0
+        let header = RatchetHeader(
+            se: session.sendEpoch, ek: ek, pe: session.sendEpochBaseEpoch, n: session.sendCount, initial: initial, flags: flags)
+        guard let (nonce, ct) = try aead(plaintext.bytes(for: scheme), scheme: scheme, header: header, chainKey: chainKey, aad: aad) else {
+            return nil
         }
         session.sendChainKey = RatchetCrypto.nextChainKey(chainKey)
         session.sendCount += 1
-        return SealResult(header: header, nonce: nonce, ct: ct, session: session, newLocalEpoch: newLocalEpoch)
+        return SealResult(header: header, scheme: scheme, nonce: nonce, ct: ct, session: session, newLocalEpoch: newLocalEpoch)
     }
 
     /// Opens one inbound DM frame (`open`, `:324-335`). The ladder runs over the root candidates the session and the
@@ -171,34 +205,39 @@ public struct RatchetEngine: Sendable {
     /// live chain of a known epoch, then, for a candidate holding neither, a fresh derivation. Every change rides the
     /// answer's ``OpenDelta``, and nothing changes on a failure.
     ///
-    /// `nonce` is the carried v2 IV, or `nil` for v3, whose nonce derives from each candidate key. A carried nonce
-    /// that is not 12 bytes is `BAD_HEADER` here, where Kotlin's pipeline refuses it before its engine
-    /// (`InboundPipeline.kt:1025-1028`, `:1746-1747`): AES-GCM would only refuse it as `AEAD_FAIL`, which counts toward
-    /// a reset. The pipeline's other shape rules (a v3 envelope carries an empty nonce, a DM form is never addressed to
-    /// a group) are the caller's, before it calls this.
+    /// `scheme` is the envelope's version (``DmScheme``), and `nonce` the carried v2 IV, or `nil` for v3 and v4, whose nonce
+    /// derives from each candidate key. A header that does not fit its scheme is `BAD_HEADER` before any key work
+    /// (``headerSane(_:scheme:)``; the `pqxdh` contract, §6): a v4 one without its init or the init's KEM half, a KEM half
+    /// out of shape, or a v2 or v3 init carrying one. So is a carried nonce that is not 12 bytes on v2, or any on v3 and v4,
+    /// where Kotlin's pipeline refuses it before its engine (`InboundPipeline.kt:1025-1028`, `:1746-1747`): AES-GCM would
+    /// only refuse it as `AEAD_FAIL`, which counts toward a reset. The pipeline's other shape rules (a v3 or v4 envelope
+    /// carries an empty nonce and no keys, a DM form is never addressed to a group) are the caller's, before it calls this.
     ///
     /// A flagged init the replacement floor alone refused, for a root the session does not hold, is `RESET_FLOORED` when
     /// nothing opens, above every other verdict (knit-next ADR 2026-11.sfms): its derivation runs here, after the ladder.
     ///
     /// Throws only where Tink throws out of Kotlin's engine: an X3DH respond over a key X25519 refuses, the init's
-    /// ephemeral or the peer's identity key (`respond`, `:707-716`), the floored init's derivation included. The caller
+    /// ephemeral or the peer's identity key (`respond`, `:707-716`), the floored init's derivation included, and a
+    /// decapsulation that gives nothing (``RatchetCryptoError/postQuantum(_:)``): a KEM seed of ours the library refuses. The caller
     /// refuses that frame with nothing committed and counts nothing toward a reset, as `InboundPipeline`'s `runCatching`
     /// records `DECRYPT_FAILED`; it is never `AEAD_FAIL`. A bad `ek` is the typed `BAD_HEADER` instead (`:456-460`).
     public func open( // swiftlint:disable:this function_parameter_count - Kotlin's signature (`:324-331`), as P4c calls it
         _ context: OpenContext,
         header: RatchetHeader,
+        scheme: DmScheme,
         nonce: [UInt8]?,
         ct: [UInt8],
         aad: [UInt8],
         now: Int64
     ) throws(RatchetCryptoError) -> OpenOutcome {
-        guard Self.headerSane(header), nonce.map({ $0.count == RatchetCrypto.nonceByteCount }) ?? true else {
+        guard Self.headerSane(header, scheme: scheme), Self.nonceSane(nonce, scheme: scheme) else {
             return .failed(.badHeader)
         }
         guard let resolved = try resolveSession(context, header: header, now: now) else {
             return .failed(Self.sessionFailure(context, header: header))
         }
-        var ladder = Ladder(context: context, resolved: resolved, header: header, nonce: nonce, ct: ct, aad: aad, now: now)
+        var ladder = Ladder(
+            context: context, resolved: resolved, header: header, scheme: scheme, nonce: nonce, ct: ct, aad: aad, now: now)
         let outcome = ladder.climb()
         guard case .failed = outcome, let floored = resolved.flooredReset else {
             return outcome
@@ -214,14 +253,14 @@ public struct RatchetEngine: Sendable {
     /// throw: an ephemeral X25519 refuses throws out of ``open(_:header:nonce:ct:aad:now:)``, which the caller refuses with
     /// nothing counted, never as `AEAD_FAIL` or `DUPLICATE`.
     private func holds(_ resolved: ResolvedSession, rootOf floored: FlooredReset, context: OpenContext) throws(RatchetCryptoError) -> Bool {
-        let root = try respond(context, prekey: floored.prekey, initial: floored.initial)
+        let root = try respond(context, keys: floored.keys, initial: floored.initial)
         let held = resolved.candidates.map(\.root) + [resolved.session.root] + [resolved.session.prevRoot].compactMap(\.self)
         return held.contains(root)
     }
 
     // MARK: Sending
 
-    /// The prekey to hand ``seal(_:plaintext:aad:peerPrekey:now:forceNewEpoch:v3:)`` as its fallback base for `session`,
+    /// The prekey to hand ``seal(_:plaintext:aad:peerPrekey:now:forceNewEpoch:resetFlag:)`` as its fallback base for `session`,
     /// from the peer's pinned `peerPrekey` (`prekeyBase`, knit-next `RatchetEngine.kt:320-333` at `4f3cd995`, #174): the
     /// one place the rule lives. A session we initiated that the peer has not answered bases every `pe = 0` epoch on the
     /// prekey its init names, the key the receiver resolves by `init.pkid`. ``initiate(peerId:identity:peerIdentity:peerPrekey:now:)``
@@ -290,16 +329,43 @@ public struct RatchetEngine: Sendable {
     /// `BAD_HEADER`, which never counts toward a reset. Both epoch numbers are bounded on both sides, since a negative or
     /// absurd `pe` used to reach a missing-key report (`EPOCH_GONE`), which does count. `pe = 0` names our signed prekey
     /// and is legal only while an init rides.
-    static func headerSane(_ header: RatchetHeader) -> Bool {
-        (1...maxEpochNumber).contains(header.se) && (0..<maxEpochMessages).contains(header.n)
+    ///
+    /// The scheme's own rules come with it (the `pqxdh` contract, §6, revisions 1, 7 and 10): a v4 header carries an init
+    /// and that init its KEM half, a v2 or v3 init never does, and a KEM half is a `kct` of exactly 1,568 bytes and a
+    /// `kpkid` of 1 or more. A `kpkid` in range that we never held is no bad header: it takes the missing-prekey path, as an
+    /// unknown `pkid` does (``OpenContext/responderKeys(for:)``).
+    public static func headerSane(_ header: RatchetHeader, scheme: DmScheme) -> Bool {
+        let bounded =
+            (1...maxEpochNumber).contains(header.se) && (0..<maxEpochMessages).contains(header.n)
             && header.ek.count == RatchetCrypto.keyByteCount && (0...maxEpochNumber).contains(header.pe)
             && (header.pe >= 1 || header.initial != nil)
+        let pq = header.initial?.pq
+        let fits = scheme == .pqInit ? pq != nil : pq == nil
+        return bounded && fits && pq.map(pqInitSane) ?? true
+    }
+
+    /// A KEM half's structure, before any key work (contract §6, revisions 1 and 7): a `kct` of exactly 1,568 bytes and a
+    /// `kpkid` of 1 or more.
+    static func pqInitSane(_ pq: PqInit) -> Bool {
+        pq.kpkid >= 1 && pq.kct.count == PostQuantumCrypto.kemCiphertextByteCount
+    }
+
+    /// Whether `nonce` fits `scheme`: v2 carries a 12-byte IV, v3 and v4 none, their nonce derived.
+    public static func nonceSane(_ nonce: [UInt8]?, scheme: DmScheme) -> Bool {
+        guard let nonce else {
+            return scheme != .named
+        }
+        return scheme == .named && nonce.count == RatchetCrypto.nonceByteCount
     }
 
     /// Why a frame with no session to read it under fails (`sessionFailure`, `:494-502`): an init naming a prekey we no
-    /// longer hold is `EPOCH_GONE`, anything else `NO_SESSION`, an init a session of ours anchored before included, which
-    /// says only that the peer holds a session we lost, whichever prekey it names (ADR 2026-10.wcex).
+    /// longer hold, its X25519 prekey or, for a v4 init, its KEM prekey (the `pqxdh` contract, §6), is `EPOCH_GONE`,
+    /// anything else `NO_SESSION`, an init a session of ours anchored before included, which says only that the peer holds
+    /// a session we lost, whichever prekey it names (ADR 2026-10.wcex).
     static func sessionFailure(_ context: OpenContext, header: RatchetHeader) -> OpenOutcome.Failed {
-        header.initial != nil && context.prekeyForInit == nil && !context.initAnsweredBefore ? .epochGone : .noSession
+        guard let initial = header.initial, !context.initAnsweredBefore, context.responderKeys(for: initial) == nil else {
+            return .noSession
+        }
+        return .epochGone
     }
 }

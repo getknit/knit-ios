@@ -30,6 +30,10 @@ internal struct PostQuantumEngineState {
 public struct PostQuantumCounts: Sendable, Equatable {
     /// First pins of a peer's ML-DSA key (`pqKeysPinned`).
     public internal(set) var pqKeysPinned = 0
+    /// Sessions established or replaced under a v4 init, on either side of it (`pqRoots`, contract §10, revision 7): ours at
+    /// the commit of the seal that minted it, the peer's at the commit of the open that adopted it. Never a reclaim, nor an
+    /// init already resolved. The session layer counts it (``RatchetSessions/pqRoots``).
+    public internal(set) var pqRoots = 0
     /// `pqkeys` frames refused because another ML-DSA key is pinned for their sender (`pqPinRefused`).
     public internal(set) var pqPinRefused = 0
     /// `pqkeys` frames refused at the door, their `signed` over ``PqKeysContent/maxSignedBytes``, before anything read them.

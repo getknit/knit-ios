@@ -227,9 +227,9 @@ extension MeshEngine {
             }
             return
         }
-        // With the ratchet's switch on, DM-form v2 and v3 frames to us open through it (`:966-971`); off, they drop in
-        // `open` below as they always have (ADR 2026-10.5sk9).
-        if configuration.ratchet, recipient == nodeId, RatchetInbound.isDirectRatchet(enc) {
+        // With the ratchet's switch on, DM-form v2 and v3 frames to us open through it (`:966-971`), v4 while post-quantum is
+        // not off (the `pqxdh` contract, §2); otherwise they drop in `open` below, still carried (ADR 2026-10.5sk9).
+        if configuration.ratchet, recipient == nodeId, RatchetInbound.opensDirect(enc, postQuantum: postQuantum) {
             handleRatchetDirect(envelope, enc, sender: sender, route: route)
             return
         }
@@ -247,8 +247,8 @@ extension MeshEngine {
     /// on (phase P6a2).
     func open(_ enc: EncEnvelope, _ envelope: RelayEnvelope) -> MessageContent? {
         guard enc.version == EncEnvelope.Version.staticKeys else {
-            let toGroupAsV3 = configuration.ratchet && envelope.group != nil && enc.version == EncEnvelope.Version.compactRatchet
-            drop(toGroupAsV3 ? .ratchetBadHeader : .cannotOpen, envelope)
+            let dmFormToGroup = configuration.ratchet && envelope.group != nil && RatchetInbound.isDmOnly(enc, postQuantum: postQuantum)
+            drop(dmFormToGroup ? .ratchetBadHeader : .cannotOpen, envelope)
             return nil
         }
         let thread = envelope.group?.id ?? envelope.recipientId ?? ""

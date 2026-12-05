@@ -114,6 +114,8 @@ extension RatchetEngine.OpenOutcome {
             "AEAD_FAIL"
         case .failed(.resetFloored):
             "RESET_FLOORED"
+        case .failed(.downgradeRefused):
+            "DOWNGRADE_REFUSED"
         }
     }
 }

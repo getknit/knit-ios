@@ -80,8 +80,8 @@ import Testing
             Issue.record("both take the ratchet")
             return
         }
-        #expect(!v2.v3 && v2.bytes.plaintext == content.encoded && v2.bytes.scheme == EncEnvelope.Version.ratchet)
-        #expect(v3.v3 && v3.bytes.plaintext == MessageContentV2.encode(content))
+        #expect(v2.plaintext == SealPlaintext(named: content.encoded))
+        #expect(v3.plaintext == SealPlaintext(named: content.encoded, compact: MessageContentV2.encode(content)))
     }
 
     /// The analog of `aTickAckingANonCanonicalIdToAV3AuthorFallsBackToV2` (`MeshManagerTest.kt:2056`) for a chat: content the
@@ -98,7 +98,7 @@ import Testing
             Issue.record("it takes the ratchet")
             return
         }
-        #expect(!plan.v3 && plan.bytes.plaintext == quoting.encoded)
+        #expect(plan.plaintext == SealPlaintext(named: quoting.encoded))
     }
 
     /// `unackedDmsTo` (`MessageDao.kt:179-187`): ours, to that peer, an ordinary message, never acknowledged, not waiting,
@@ -200,11 +200,14 @@ import Testing
     @Test func inlineAcksMoveTheDMToV2WhenTheCompactCodecCannotCarryThem() {
         var generator = SeededGenerator(seed: 1)
         let canonical = FrameId.generate(using: &generator)
-        let compact = RatchetOutbound.sealBytes(of: content, carrying: [canonical], readsCryptoV3: true)
-        #expect(compact.scheme == EncEnvelope.Version.compactRatchet && MessageContentV2.decode(compact.plaintext)?.acks == [canonical])
-        let named = RatchetOutbound.sealBytes(of: content, carrying: ["not-a-frame-id"], readsCryptoV3: true)
-        #expect(named.scheme == EncEnvelope.Version.ratchet && (try? MessageContent(decoding: named.plaintext))?.acks == ["not-a-frame-id"])
-        #expect(RatchetOutbound.sealBytes(of: content, carrying: [], readsCryptoV3: true) == content.sealBytes(v3: true), "none: as it was")
+        let compact = RatchetOutbound.sealPlaintext(of: content, carrying: [canonical], readsCryptoV3: true)
+        #expect(compact.compact.flatMap(MessageContentV2.decode)?.acks == [canonical])
+        #expect((try? MessageContent(decoding: compact.named))?.acks == [canonical], "the named form rides beside it, for v4")
+        let named = RatchetOutbound.sealPlaintext(of: content, carrying: ["not-a-frame-id"], readsCryptoV3: true)
+        #expect(named.compact == nil && (try? MessageContent(decoding: named.named))?.acks == ["not-a-frame-id"])
+        #expect(
+            RatchetOutbound.sealPlaintext(of: content, carrying: [], readsCryptoV3: true) == SealPlaintext(content, readsCryptoV3: true),
+            "none: as it was")
     }
 
     /// `inlineAcksFor`'s gate is the pinned profile's `CAP_INLINE_ACK`, read with the rest of the scheme.

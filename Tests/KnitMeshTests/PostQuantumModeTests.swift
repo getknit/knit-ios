@@ -104,18 +104,23 @@ import Testing
         #expect(ratchetOff.engine.postQuantum == .kept(.published(1234)) && ratchetOff.engine.configuration.ratchet, "kept on, ratchet too")
     }
 
-    /// A v4 envelope addressed to us is what any version this build cannot open is: dropped locally, and still kept in
-    /// custody and relayed, since neither the router nor custody reads `v` (contract, "Who compatibility is owed to").
-    @Test func aV4EnvelopeIsStillNotADirectRatchetFrame() {
+    /// A v4 envelope is a DM form by the wire rule, so the spool and the replays take it, but a build whose post-quantum is
+    /// off never routes it to the ratchet (the `pqxdh` contract, §2).
+    @Test func aV4EnvelopeIsADirectFormThatAnOffBuildDoesNotOpen() {
         let initial = RatchetInit(eph: [UInt8](repeating: 1, count: 32), pkid: 1, at: 1, pq: PqInit(kpkid: 1, kct: [1]))
         let header = RatchetHeader(se: 1, ek: [UInt8](repeating: 5, count: 32), pe: 0, n: 0, initial: initial)
         let v4 = EncEnvelope(version: EncEnvelope.Version.pqInit, nonce: [], ct: [1], keys: [], ratchet: header)
-        #expect(!RatchetInbound.isDirectRatchet(v4))
+        #expect(RatchetInbound.isDmRatchetForm(v4))
+        #expect(!RatchetInbound.opensDirect(v4, postQuantum: .off))
     }
 
+    /// A v4 envelope addressed to a build whose post-quantum is off is what any version it cannot open is: dropped locally,
+    /// and still kept in custody and relayed, since neither the router nor custody reads `v` (contract, "Who compatibility
+    /// is owed to").
     @Test(arguments: [false, true])
     func aV4DirectMessageToUsIsDroppedLocallyAndStillCarriedAndRelayed(ratchet: Bool) throws {
-        let fixture = EngineFixture(alice, configuration: MeshConfiguration(ratchet: ratchet, postQuantum: true))
+        let fixture = EngineFixture(alice, configuration: MeshConfiguration(ratchet: ratchet, postQuantum: false))
+        #expect(fixture.engine.postQuantum == .off)
         fixture.link(bob, carol)
         try fixture.pin(bob)
         fixture.advance(1000)
@@ -141,6 +146,47 @@ import Testing
         #expect(fixture.stores.custody.contains(id), "kept in custody")
         fixture.advance(1000)
         #expect(fixture.transport.written(.chat).map(\.to) == [carol.nodeId], "relayed on")
+        let shown = fixture.engine.drainEvents().contains { event in
+            if case .received = event {
+                return true
+            }
+            return false
+        }
+        #expect(!shown)
+    }
+
+    /// A v4 DM our own custody hands back at start, to a build whose post-quantum is off: the replay takes it by the wire
+    /// rule, and the routing gate drops it locally, with no row, no session and its custody copy kept (the `pqxdh` contract,
+    /// §2; the blobs review).
+    @Test func aCustodiedV4ReplayedAtStartByAnOffBuildIsDroppedAndKept() throws {
+        let fixture = try EngineFixture.ratcheting(alice, configuration: MeshConfiguration(ratchet: true, postQuantum: false))
+        #expect(fixture.engine.postQuantum == .off)
+        try fixture.pin(bob)
+        _ = fixture.engine.drainEvents()
+        let pq = PqInit(kpkid: 1, kct: [UInt8](repeating: 9, count: 1568))
+        let initial = RatchetInit(eph: [UInt8](repeating: 1, count: 32), pkid: 1, at: EngineFixture.start, pq: pq)
+        let header = RatchetHeader(se: 1, ek: [UInt8](repeating: 5, count: 32), pe: 0, n: 0, initial: initial)
+        let v4 = EncEnvelope(
+            version: EncEnvelope.Version.pqInit, nonce: [], ct: [UInt8](repeating: 2, count: 40), keys: [], ratchet: header)
+        let id = frameIdOf("v4-in-custody")
+        let envelope = RelayEnvelope(
+            type: .chat,
+            id: id,
+            senderId: bob.nodeId.string,
+            sentAt: EngineFixture.start,
+            recipientId: alice.nodeId.string,
+            payload: ChatContent(enc: v4).encoded
+        )
+        let frame = try bob.signed(envelope)
+        let now = fixture.clock.wallMilliseconds()
+        fixture.stores.custody.store(
+            CarriedFrame(envelope: frame.envelope, sig: frame.wire.sig, signed: frame.wire.signed), origin: .relayed, now: now)
+        let dropped = fixture.engine.dropped[.cannotOpen] ?? 0
+        fixture.engine.replayCustodiedRatchetMessages()
+        #expect(fixture.engine.dropped[.cannotOpen] == dropped + 1)
+        #expect(fixture.ratchetRecords(of: bob).session == nil, "no ratchet row")
+        #expect(fixture.stores.messages.message(id) == nil)
+        #expect(fixture.stores.custody.contains(id), "still carried")
         let shown = fixture.engine.drainEvents().contains { event in
             if case .received = event {
                 return true

@@ -9,7 +9,9 @@ extension RatchetEngine {
         let context: OpenContext
         let resolved: ResolvedSession
         let header: RatchetHeader
-        /// The carried v2 IV, or `nil` for v3.
+        /// The envelope's scheme, which says how the header is bound and the nonce made.
+        let scheme: DmScheme
+        /// The carried v2 IV, or `nil` for v3 and v4.
         let nonce: [UInt8]?
         let ct: [UInt8]
         let aad: [UInt8]
@@ -84,7 +86,8 @@ extension RatchetEngine {
                 purgePeerRecvState: reclaims,
                 keepRecvTag: reclaims ? candidate.tag : nil,
                 reclaimed: reclaims,
-                openedRootTag: candidate.tag
+                openedRootTag: candidate.tag,
+                adoptedPqRoot: candidate.active && resolved.adoptsPqInit
             )
             return OpenOutcome.Opened(plaintext: plaintext, delta: delta)
         }
@@ -104,14 +107,15 @@ extension RatchetEngine {
         }
 
         /// A new epoch derivation under each candidate that holds nothing stored for the frame, one DH shared between
-        /// them (`openFresh`, `:449-475`). The base is our prekey the init names for `pe = 0`, else our epoch `pe`.
+        /// them (`openFresh`, `:449-475`). The base is our prekey the init names for `pe = 0` (``initBase()``), else our epoch
+        /// `pe`.
         /// X25519 refusing the `ek` is `BAD_HEADER`, where Tink's throw is caught (`:456-460`), and never `AEAD_FAIL`;
         /// swift-crypto and CryptoKit give zeros where Tink throws, which ``RatchetCrypto/dh(_:_:)`` refuses.
         private mutating func openFresh(_ candidates: [RootCandidate]) -> OpenOutcome.Opened? {
             guard !candidates.isEmpty else {
                 return nil
             }
-            guard let basePrivateKey = header.pe == 0 ? context.prekeyForInit?.privateKey : context.ownBasePrivateKey else {
+            guard let basePrivateKey = header.pe == 0 ? initBase() : context.ownBasePrivateKey else {
                 epochGone = true
                 return nil
             }
@@ -135,6 +139,19 @@ extension RatchetEngine {
             return nil
         }
 
+        /// The `pe = 0` base: our X25519 prekey the init names, while the init is one this phone could answer, both halves
+        /// held, or is the one the resolved session is anchored on (the `pqxdh` contract, §6, revision 13). Only an anchored
+        /// v4 init outlives its KEM prekey; any other whose `kpkid` is not held reads `EPOCH_GONE`, never a derivation under
+        /// the roots held that would fail as `AEAD_FAIL`.
+        private func initBase() -> [UInt8]? {
+            guard let initial = header.initial,
+                resolved.session.peerInitEphPub == initial.eph || context.responderKeys(for: initial) != nil
+            else {
+                return nil
+            }
+            return context.prekeyForInit?.privateKey
+        }
+
         /// Nothing opened (`verdict`, `:484-491`). `DUPLICATE` outranks the rest: it is the benign verdict, and a
         /// genuine re-serve of a spent frame also fails under every other candidate, which must not walk the reset
         /// heuristic. It never stops the ladder, though, since a spent index under one root is exactly what an old era's
@@ -142,8 +159,17 @@ extension RatchetEngine {
         /// ``RatchetEngine/open(_:header:nonce:ct:aad:now:)`` decides after the ladder, since its X3DH may throw and this does
         /// not (knit-next `RatchetEngine.kt:575-585` at `f018bc8ce`, its ADR 2026-11.sfms).
         private func verdict() -> OpenOutcome.Failed {
+            // A flagged classical init the kind rule refused outranks `DUPLICATE`, as `RESET_FLOORED` does (#251): a reset is
+            // never read, so its restarted `se = 1 n = 0` meeting a spent index proves nothing (the `pqxdh` contract, §8,
+            // revision 13). Unflagged, it ranks below `DUPLICATE`, so a re-serve of a frame we already read stays benign.
+            if resolved.refusedDowngrade, context.resetRequested {
+                return .downgradeRefused
+            }
             if consumed {
                 return .duplicate
+            }
+            if resolved.refusedDowngrade {
+                return .downgradeRefused
             }
             if aeadFailed {
                 return .aeadFail
@@ -189,7 +215,8 @@ extension RatchetEngine {
                 purgePeerRecvState: resolved.purge || reclaims,
                 keepRecvTag: reclaims ? rootTag : nil,
                 reclaimed: reclaims,
-                openedRootTag: rootTag
+                openedRootTag: rootTag,
+                adoptedPqRoot: candidate.active && resolved.adoptsPqInit
             )
             return OpenOutcome.Opened(plaintext: plaintext, delta: delta)
         }
@@ -205,16 +232,30 @@ extension RatchetEngine {
             return touch(RatchetEngine.reclaim(resolved.session, root: candidate.root, ownInitAt: ownInitAt, now: now), eraEffects: true)
         }
 
-        /// One AEAD attempt with `key` (`decryptWith`, `:811-823`). Without a carried nonce it is the v3 form: the
-        /// header is bound into the AAD and the nonce derives from the very key being tried, so every rung and every
-        /// candidate derives its own, and a stored skipped key, all a skipped row keeps, still opens.
+        /// One AEAD attempt with `key` (`decryptWith`, `:811-823`). v3 and v4 carry no nonce: the header is bound into the
+        /// AAD and the nonce derives from the very key being tried, so every rung and every candidate derives its own, and a
+        /// stored skipped key, all a skipped row keeps, still opens. v4 binds its 140-byte header, the init's KEM half with
+        /// it, under its own labels (the `pqxdh` contract, §6), so a `kct` changed in flight fails here as `AEAD_FAIL`.
         private func decrypt(with key: [UInt8]) -> [UInt8]? {
-            guard let nonce else {
+            switch scheme {
+            case .named:
+                guard let nonce else {
+                    return nil
+                }
+                return RatchetCrypto.open(ct, key: key, nonce: nonce, aad: aad)
+            case .compact:
                 let boundAad = aad + RatchetCrypto.headerBindingBytes(header)
                 let derived = RatchetCrypto.messageNonce(messageKey: key, aad: boundAad)
                 return RatchetCrypto.open(ct, key: key, nonce: derived, aad: boundAad)
+            case .pqInit:
+                // The engine's header check admits a v4 frame only with both, so neither is missing here.
+                guard let initial = header.initial, let pq = initial.pq else {
+                    return nil
+                }
+                let boundAad = aad + RatchetCrypto.headerBindingBytesV4(header, initial: initial, pq: pq)
+                let derived = RatchetCrypto.messageNonceV4(messageKey: key, aad: boundAad)
+                return RatchetCrypto.open(ct, key: key, nonce: derived, aad: boundAad)
             }
-            return RatchetCrypto.open(ct, key: key, nonce: nonce, aad: aad)
         }
 
         /// After an open (`touch`, `:765-794`). The era effects, only when the frame derived a fresh epoch under the
@@ -244,13 +285,16 @@ extension RatchetEngine {
             if !touched.confirmed, touched.weAreInitiator, peerHoldsOurEpoch {
                 touched.confirmed = true
                 touched.initEphPub = nil
+                // The init's KEM half goes with it: the row never rebuilds a confirmed init (the `pqxdh` contract, §6).
+                touched.pq.kpkid = nil
+                touched.pq.kct = nil
             }
             return RatchetEngine.retirePrevRoot(touched, now: now)
         }
     }
 
     /// Drops a `prevRoot` whose drain has run out (`retirePrevRoot`, `:796-804`), and with it any stamp that named it our
-    /// own init (knit-next `RatchetEngine.kt:1011-1019` at `f018bc8ce`).
+    /// own init (knit-next `RatchetEngine.kt:1011-1019` at `f018bc8ce`) and its post-quantum kind (the `pqxdh` contract, §6).
     static func retirePrevRoot(_ session: SessionState, now: Int64) -> SessionState {
         guard session.prevRoot != nil, session.prevRootExpiresAt <= now else {
             return session
@@ -259,6 +303,7 @@ extension RatchetEngine {
         retired.prevRoot = nil
         retired.prevRootExpiresAt = 0
         retired.prevRootOwnInitAt = nil
+        retired.pq.previousPostQuantum = false
         return retired
     }
 }

@@ -144,7 +144,7 @@ extension MeshEngine {
             let envelope = carried.envelope
             guard envelope.type == .chat, envelope.group == nil, envelope.recipientId.map(ExactKey.init) == me,
                 ExactKey(envelope.senderId) == sender, ExactKey(envelope.id) != skipped,
-                let enc = (try? ChatContent(decoding: envelope.payload))?.enc, RatchetInbound.isDirectRatchet(enc)
+                let enc = (try? ChatContent(decoding: envelope.payload))?.enc, RatchetInbound.isDmRatchetForm(enc)
             else {
                 return false
             }

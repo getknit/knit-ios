@@ -122,40 +122,74 @@ internal enum RatchetInbound {
         }
     }
 
-    /// Whether `enc` is the DM form the ratchet arm takes: v2 or v3, both of which carry the header `r`
-    /// (`EncEnvelope.isDmRatchetVersion`, `Wire.kt:810`). A v2 envelope addressed to a group is the group form instead,
-    /// which the caller routes apart.
-    static func isDirectRatchet(_ enc: EncEnvelope) -> Bool {
-        enc.version == EncEnvelope.Version.ratchet || enc.version == EncEnvelope.Version.compactRatchet
+    /// The wire rule: whether `enc` is a DM form of the ratchet, v2, v3 or v4, each of which carries the header `r`: knit-next
+    /// `Wire.kt`'s `EncEnvelope.isDmRatchetVersion` (`:1168` at the pin, `f018bc8ce`, which names v2 and v3), widened to v4 by
+    /// the `pqxdh` contract, §6. A v2 envelope addressed to a group is
+    /// the group form instead, which the caller routes apart. What a frame of ours or a peer's is, whatever this build
+    /// opens: the spool's DM scopes and the replays out of custody read it (contract §5, revision 10).
+    static func isDmRatchetForm(_ enc: EncEnvelope) -> Bool {
+        DmScheme(envelopeVersion: enc.version) != nil
+    }
+
+    /// The routing gate: whether this build opens `enc` through the DM ratchet arm, with its post-quantum mode at
+    /// `postQuantum`: v2 and v3 always, v4 only when post-quantum is not off (the `pqxdh` contract, §2). A build whose
+    /// post-quantum is off drops a v4 envelope locally as `cannotOpen`, as every shipped build does, while still carrying it.
+    static func opensDirect(_ enc: EncEnvelope, postQuantum: PostQuantumMode) -> Bool {
+        guard let scheme = DmScheme(envelopeVersion: enc.version) else {
+            return false
+        }
+        return scheme != .pqInit || !postQuantum.isOff
+    }
+
+    /// Whether `enc` is a form that is the DM form by rule, so one addressed to a group is malformed, `RATCHET_BAD_HEADER`
+    /// (`InboundPipeline.kt:1017-1022`): v3, and v4 where this build reads it, post-quantum not off.
+    static func isDmOnly(_ enc: EncEnvelope, postQuantum: PostQuantumMode) -> Bool {
+        enc.version == EncEnvelope.Version.compactRatchet || (enc.version == EncEnvelope.Version.pqInit && !postQuantum.isOff)
     }
 
     /// The one envelope an unsigned frame may carry (`admitsUnsigned`, `InboundPipeline.kt:1739-1740`, knit-next ADR
     /// 059): v3, the DM header, and no group header. Anything else unsigned is refused before it can reach the clear
-    /// branch or the exists-gate, where anyone who overheard a DM's id could make us acknowledge it.
+    /// branch or the exists-gate, where anyone who overheard a DM's id could make us acknowledge it. Never one whose init
+    /// carries a KEM half (the `pqxdh` contract, §6, revision 10): a sender never sends an unsigned frame with an init, a
+    /// v4 one fails the version test, and an unsigned v3 one with `pq` is refused here, uncounted, before any decapsulation.
+    /// An unsigned v3 tick carrying a classical init is read as before (`ratchet-v1.json` dm `ctlPlane` step 17).
     static func admitsUnsigned(_ enc: EncEnvelope?) -> Bool {
-        guard let enc else {
+        guard let enc, let header = enc.ratchet else {
             return false
         }
-        return enc.version == EncEnvelope.Version.compactRatchet && enc.ratchet != nil && enc.groupRatchet == nil
+        let compact = enc.version == EncEnvelope.Version.compactRatchet
+        return compact && enc.groupRatchet == nil && header.initial?.pq == nil
     }
 
     /// The frame a DM-form envelope hands the engine, or `nil` when it is malformed before the engine, which is
     /// `RATCHET_BAD_HEADER` (`decryptAndDeliverV2`, `InboundPipeline.kt:1017-1028`; `nonceShapeValid`, `:1746-1747`): no
-    /// header, a v3 nonce that is not empty, or a v2 nonce that is not 12 bytes. v3 is signalled to the engine by a
-    /// `nil` nonce, set from the version after the empty-nonce check: mapping an empty nonce to `nil` would read a v2
-    /// frame with an empty nonce as v3, and fail it as `AEAD_FAIL`, which counts toward a reset.
+    /// header, a v3 or v4 nonce that is not empty, a v2 nonce that is not 12 bytes, or a v4 envelope whose `keys` is not
+    /// empty (the `pqxdh` contract, §6, revision 10). The scheme is the version's, so an empty nonce is never read as v3:
+    /// that would fail a v2 frame with an empty nonce as `AEAD_FAIL`, which counts toward a reset. The rest of v4's shape,
+    /// its init and the init's KEM half, the engine checks before any key work.
     static func frame(_ enc: EncEnvelope, aad: [UInt8]) -> RatchetSessions.Frame? {
-        let v3 = enc.version == EncEnvelope.Version.compactRatchet
-        guard let header = enc.ratchet, v3 ? enc.nonce.isEmpty : enc.nonce.count == nonceByteCount else {
+        guard let header = enc.ratchet, let scheme = DmScheme(envelopeVersion: enc.version) else {
             return nil
         }
-        return RatchetSessions.Frame(header: header, nonce: v3 ? nil : enc.nonce, ct: enc.ct, aad: aad)
+        switch scheme {
+        case .named:
+            guard enc.nonce.count == nonceByteCount else {
+                return nil
+            }
+            return RatchetSessions.Frame(header: header, scheme: scheme, nonce: enc.nonce, ct: enc.ct, aad: aad)
+        case .compact, .pqInit:
+            guard enc.nonce.isEmpty, scheme == .compact || enc.keys.isEmpty else {
+                return nil
+            }
+            return RatchetSessions.Frame(header: header, scheme: scheme, nonce: nil, ct: enc.ct, aad: aad)
+        }
     }
 
     /// The content a plaintext that opened holds, read by the envelope's version: the compact layout for v3, the named
-    /// one for v2 (`decodePlaintext`, `InboundPipeline.kt:1750-1753`). `nil` when it will not decode (`DECRYPT_FAILED`)
-    /// or its content version is newer than this build reads (`isSupported`, `UNKNOWN_CONTENT_VERSION`): either way
-    /// Kotlin drops the frame before its commit, so the chain index stays unspent (`:1043-1052`).
+    /// one for v2 and v4 (`decodePlaintext`, `InboundPipeline.kt:1750-1753`; the `pqxdh` contract, §6). `nil` when it will
+    /// not decode (`DECRYPT_FAILED`) or its content version is newer than this build reads (`isSupported`,
+    /// `UNKNOWN_CONTENT_VERSION`): either way Kotlin drops the frame before its commit, so the chain index stays unspent
+    /// (`:1043-1052`).
     static func content(of plaintext: [UInt8], v3: Bool) -> MessageContent? {
         let content = v3 ? MessageContentV2.decode(plaintext) : try? MessageContent(decoding: plaintext)
         guard let content, content.version <= MessageContent.currentVersion else {
@@ -179,6 +213,8 @@ internal enum RatchetInbound {
             .ratchetAeadFail
         case .resetFloored:
             .ratchetResetFloored
+        case .downgradeRefused:
+            .ratchetDowngradeRefused
         }
     }
 

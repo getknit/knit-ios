@@ -191,30 +191,6 @@ extension RatchetEngine {
         }
     }
 
-    /// A sealed frame (`SealResult`, `:120-126`): its header, its carried nonce (`nil` for v3, whose nonce derives),
-    /// its ciphertext and tag, the advanced session, and the epoch pair it minted, if any. Persist the session and
-    /// the pair before the frame leaves.
-    public struct SealResult: Sendable {
-        /// The ratchet header, `flags` 0: a reset's flag is the session layer's, written after sealing.
-        public let header: RatchetHeader
-        /// The 12-byte IV a v2 frame carries, or `nil` for v3, whose envelope carries an empty one.
-        public let nonce: [UInt8]?
-        /// The ciphertext followed by its tag.
-        public let ct: [UInt8]
-        /// The session with its chain advanced.
-        public let session: SessionState
-        /// The send epoch this seal started, if it started one.
-        public let newLocalEpoch: LocalEpoch?
-    }
-
-    /// A session just initiated and its first send epoch (`Initiation`, `:206-209`).
-    public struct Initiation: Sendable {
-        /// The unconfirmed session.
-        public let session: SessionState
-        /// Its first send epoch, based on the peer's prekey.
-        public let epoch: LocalEpoch
-    }
-
     /// What ``RatchetEngine/open(_:header:nonce:ct:aad:now:)`` needs from storage (`OpenContext`, `:135-168`): the
     /// caller reads rows, the engine does the math.
     public struct OpenContext: Sendable {
@@ -237,6 +213,9 @@ extension RatchetEngine {
         public var peerIdentity: PublicKeyBundle
         /// Our prekey the init names by `pkid`, while we keep it (``PrekeyRing/prekey(id:)``); `nil` with no init.
         public var prekeyForInit: SignedPrekey?
+        /// Our ML-KEM-1024 prekey a v4 init names by `kpkid`, while we keep it (``PrekeyRing/kemPrekey(id:)``); `nil` with no
+        /// init, a classical init, or a `kpkid` we never held or have rotated out (the `pqxdh` contract, §6).
+        public var kemPrekeyForInit: KemPrekey?
         /// Whether an init that would replace a resolved session may do so now. The session layer floors replacements
         /// per peer, an hour, or a minute for an init flagged `FLAG_RESET` (knit-next ADR 023); `false` leaves the init
         /// inert, and the frame is read under the roots already held.
@@ -281,6 +260,7 @@ extension RatchetEngine {
             identity: IdentityKeys,
             peerIdentity: PublicKeyBundle,
             prekeyForInit: SignedPrekey?,
+            kemPrekeyForInit: KemPrekey? = nil,
             allowReplacement: Bool = true,
             resetRequested: Bool = false,
             allowEraChange: Bool = true,
@@ -297,6 +277,7 @@ extension RatchetEngine {
             self.identity = identity
             self.peerIdentity = peerIdentity
             self.prekeyForInit = prekeyForInit
+            self.kemPrekeyForInit = kemPrekeyForInit
             self.allowReplacement = allowReplacement
             self.resetRequested = resetRequested
             self.allowEraChange = allowEraChange
@@ -345,6 +326,12 @@ extension RatchetEngine {
             /// our floor, and the caller holds the frame and opens it again once the floor ends. This port also answers it at
             /// the start's replay, whatever the floor that died with the process said (ADR 2026-10.5sk9's P9b amendment).
             case resetFloored
+            /// A classical init that would replace a session whose root is post-quantum, read past the anchor, the held roots
+            /// and the staleness check, whose frame nothing we hold opened (the kind rule, the `pqxdh` contract, §8, revision
+            /// 10): a classical init never replaces a post-quantum session, from any peer. Below ``duplicate``, so a re-serve of
+            /// a frame we already read stays the benign verdict, and never evidence for a reset; phase 3b's downgrade lock
+            /// counts it toward its own, threshold-one reset for a locked peer.
+            case downgradeRefused
         }
     }
 
@@ -376,6 +363,10 @@ extension RatchetEngine {
         /// the session's root as the one that opened it. A ctl that files what it carries by era reads it with
         /// ``openedUnderActiveRoot`` (the presence key, ADR 2026-11.sv5t).
         public let openedRootTag: Int64
+        /// Whether this open established or replaced the session under a post-quantum init, the responder's half of
+        /// `pqRoots` (the `pqxdh` contract, §10, revision 7): an establish, a replacement or a race lost to a v4 init, read
+        /// under the root it adopted. Never a reclaim, and never an init already resolved.
+        public var adoptedPqRoot = false
 
         /// Whether the frame opened under the root the session holds once this open commits
         /// (`RatchetSessions.OpenedUnder`, `RatchetSessions.kt:290-292` at knit-next `cad69c77b`; the pz9g predicate):

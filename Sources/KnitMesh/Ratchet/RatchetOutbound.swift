@@ -20,35 +20,35 @@ internal enum RatchetOutbound {
         case waiting
         /// v1, to the pinned bundle: the switch is off, or the peer's pinned profile does not carry `CAP_RATCHET`.
         case staticKeys(PublicKeyBundle)
-        /// The ratchet, to the pinned bundle. A seal the facade cannot make, or a key X25519 refuses, goes v1 instead.
+        /// The ratchet, to the pinned bundle. A seal the facade cannot make, or a key X25519 or the encapsulation refuses, goes
+        /// v1 instead.
         case ratchet(Ratcheted)
     }
 
     /// What a ratchet seal toward one peer takes: its pinned bundle, the prekey pinned for it if a valid one is, the
-    /// plaintext laid out for the scheme its pinned profile reads, and what else that profile says it reads.
+    /// plaintext in the layouts its pinned profile reads, and what else that profile says it reads. The layout and the
+    /// envelope version are the session row's to pick, inside the seal's unit (the `pqxdh` contract, §6, revision 1).
     struct Ratcheted: Equatable {
         /// The peer's pinned bundle, whose node id keys the session.
         let bundle: PublicKeyBundle
         /// The verified prekey pinned for the peer, or `nil`: a session held still seals without one, and none starts.
         let prekey: PeerPrekey?
-        /// The plaintext, compact for v3 or named for v2 (`MessageContent.sealBytes`).
-        let bytes: SealBytes
+        /// The plaintext, named always and compact when the peer reads v3 and the content has a compact form
+        /// (`MessageContent.sealBytes`).
+        let plaintext: SealPlaintext
         /// Whether the pinned profile carries `CAP_CRYPTO_V3`, so a plaintext laid out again, with inline acks, is
-        /// compact when it can be (``sealBytes(of:carrying:readsCryptoV3:)``).
+        /// compact when it can be (``sealPlaintext(of:carrying:readsCryptoV3:)``).
         let readsCryptoV3: Bool
         /// Whether the pinned profile carries `CAP_INLINE_ACK` (`inlineAcksFor`'s gate, `MeshManager.kt:2012-2013`), from the
         /// same read as the rest.
         let readsInlineAcks: Bool
 
-        /// Whether the plaintext is laid out for v3.
-        var v3: Bool { bytes.scheme == EncEnvelope.Version.compactRatchet }
-
-        /// This seal with `acks` riding `content`, the message's own, in its plaintext (``sealBytes(of:carrying:readsCryptoV3:)``).
+        /// This seal with `acks` riding `content`, the message's own, in its plaintext (``sealPlaintext(of:carrying:readsCryptoV3:)``).
         func carrying(_ acks: [String], in content: MessageContent) -> Self {
             Self(
                 bundle: bundle,
                 prekey: prekey,
-                bytes: RatchetOutbound.sealBytes(of: content, carrying: acks, readsCryptoV3: readsCryptoV3),
+                plaintext: RatchetOutbound.sealPlaintext(of: content, carrying: acks, readsCryptoV3: readsCryptoV3),
                 readsCryptoV3: readsCryptoV3,
                 readsInlineAcks: readsInlineAcks
             )
@@ -112,7 +112,7 @@ internal enum RatchetOutbound {
             Ratcheted(
                 bundle: bundle,
                 prekey: pinnedPrekey(of: peer, signedBy: bundle),
-                bytes: content.sealBytes(v3: readsV3),
+                plaintext: SealPlaintext(content, readsCryptoV3: readsV3),
                 readsCryptoV3: readsV3,
                 readsInlineAcks: bits.contains(.inlineAck)
             )
@@ -129,10 +129,10 @@ internal enum RatchetOutbound {
     /// it.isNotEmpty() })`, `MeshManager.kt:1295`): compact when the peer reads v3 and the content, acks included, has a
     /// canonical compact form, else the named v2 layout, so an ack id the compact codec cannot carry moves the DM to v2
     /// rather than losing the tick.
-    static func sealBytes(of content: MessageContent, carrying acks: [String], readsCryptoV3: Bool) -> SealBytes {
+    static func sealPlaintext(of content: MessageContent, carrying acks: [String], readsCryptoV3: Bool) -> SealPlaintext {
         var carrying = content
         carrying.acks = acks.isEmpty ? nil : acks
-        return carrying.sealBytes(v3: readsCryptoV3)
+        return SealPlaintext(carrying, readsCryptoV3: readsCryptoV3)
     }
 
     /// How many room ticks `message`, one of our DMs, has room to carry inline (`inlineAcksFor`, `MeshManager.kt:2015-2017`):

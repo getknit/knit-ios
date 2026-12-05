@@ -136,7 +136,7 @@ import Testing
         // Post-quantum's pins and refusals, one name each on both phones, and this port's door and churn refusals (the
         // `pqxdh` contract, §10).
         for key in [
-            "pqKeysPinned", "pqPinRefused", "pqKeysDoorRefused", "pqKeysChurnRefused", "pqKeysChecked", "pqKeysVersionRefused",
+            "pqRoots", "pqKeysPinned", "pqPinRefused", "pqKeysDoorRefused", "pqKeysChurnRefused", "pqKeysChecked", "pqKeysVersionRefused",
             "pqKeysAsked", "pqKeysServed",
             "pqKeysAnswersSkipped", "pqKeysWantsRefused",
         ] {

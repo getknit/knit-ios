@@ -20,11 +20,21 @@ import Testing
         )
     }
 
-    @Test func onlyV2AndV3AreTheDirectForm() {
-        #expect(RatchetInbound.isDirectRatchet(envelope(2, nonce: [])))
-        #expect(RatchetInbound.isDirectRatchet(envelope(3, nonce: [])))
-        #expect(!RatchetInbound.isDirectRatchet(envelope(1, nonce: [])))
-        #expect(!RatchetInbound.isDirectRatchet(envelope(4, nonce: [])))
+    /// The wire rule takes v2, v3 and v4 (the `pqxdh` contract, §6); the routing gate opens v4 only while post-quantum is not
+    /// off, so an off build drops it locally, as every shipped build does.
+    @Test func v2V3AndV4AreTheDirectFormAndV4OpensOnlyWithPostQuantum() {
+        #expect(RatchetInbound.isDmRatchetForm(envelope(2, nonce: [])))
+        #expect(RatchetInbound.isDmRatchetForm(envelope(3, nonce: [])))
+        #expect(RatchetInbound.isDmRatchetForm(envelope(4, nonce: [])))
+        #expect(!RatchetInbound.isDmRatchetForm(envelope(1, nonce: [])))
+        #expect(!RatchetInbound.isDmRatchetForm(envelope(5, nonce: [])))
+        for version in [2, 3] {
+            #expect(RatchetInbound.opensDirect(envelope(version, nonce: []), postQuantum: .off))
+        }
+        #expect(!RatchetInbound.opensDirect(envelope(4, nonce: []), postQuantum: .off))
+        #expect(RatchetInbound.opensDirect(envelope(4, nonce: []), postQuantum: .on))
+        #expect(RatchetInbound.opensDirect(envelope(4, nonce: []), postQuantum: .undecided), "undecided opens v4, never initiates")
+        #expect(!RatchetInbound.opensDirect(envelope(1, nonce: []), postQuantum: .on))
     }
 
     @Test func theUnsignedDoorAdmitsV3InTheDirectFormAlone() {
@@ -33,6 +43,35 @@ import Testing
         #expect(!RatchetInbound.admitsUnsigned(envelope(2, nonce: [UInt8](repeating: 0, count: 12))))
         #expect(!RatchetInbound.admitsUnsigned(envelope(3, nonce: [], ratchet: false)))
         #expect(!RatchetInbound.admitsUnsigned(envelope(3, nonce: [], group: true)))
+    }
+
+    /// The unsigned door on post-quantum (the `pqxdh` contract, §6, revision 10): never an unsigned v4, and never an unsigned
+    /// v3 whose init carries `pq`; an unsigned v3 tick carrying a classical init is read as before (`ctlPlane` step 17).
+    @Test func theUnsignedDoorRefusesEveryInitCarryingAKemHalf() {
+        let pq = PqInit(kpkid: 1, kct: [UInt8](repeating: 1, count: 1568))
+        func withInit(_ version: Int, pq: PqInit?) -> EncEnvelope {
+            var initial = header
+            initial.pe = 0
+            initial.initial = RatchetInit(eph: [UInt8](repeating: 2, count: 32), pkid: 1, at: 1, pq: pq)
+            return EncEnvelope(version: version, nonce: [], ct: [1, 2, 3], keys: [], ratchet: initial)
+        }
+        #expect(RatchetInbound.admitsUnsigned(withInit(3, pq: nil)), "a classical init on the v3 tick, as before")
+        #expect(!RatchetInbound.admitsUnsigned(withInit(3, pq: pq)))
+        #expect(!RatchetInbound.admitsUnsigned(withInit(4, pq: pq)))
+        #expect(!RatchetInbound.admitsUnsigned(envelope(4, nonce: [])))
+    }
+
+    @Test func aV4FrameCarriesNeitherANonceNorKeys() throws {
+        let aad = Array("aad".utf8)
+        let v4 = try #require(RatchetInbound.frame(envelope(4, nonce: []), aad: aad))
+        #expect(v4.scheme == .pqInit && v4.nonce == nil)
+        #expect(RatchetInbound.frame(envelope(4, nonce: [UInt8](repeating: 0, count: 12)), aad: aad) == nil)
+        let keyed = EncEnvelope(
+            version: 4, nonce: [], ct: [1], keys: [WrappedKey(to: "x", wk: [1])], ratchet: header)
+        #expect(RatchetInbound.frame(keyed, aad: aad) == nil, "a v4 whose keys is not empty is a bad header")
+        #expect(RatchetInbound.dropReason(for: .downgradeRefused) == .ratchetDowngradeRefused)
+        let live = RatchetInbound.Route(hop: nil, signed: true, origin: .firstVerdict)
+        #expect(!RatchetInbound.countsTowardReset(.downgradeRefused, route: live), "phase 3b counts it apart, never as evidence")
     }
 
     @Test func theNonceMustFitTheVersionBeforeTheEngine() throws {

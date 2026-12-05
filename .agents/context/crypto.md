@@ -758,7 +758,8 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
     re-open, so a reset held at start that a live copy adopts first leaves its follow-ups unread until the resetter
     seals them again (knit-ios #60). `interop.py iphone-ratchet-floor` runs these on the iPhone.
 
-  A reset is always v2, with the plaintext `{"body": "", "ctl": 1}`.
+  A reset is v2, with the plaintext `{"body": "", "ctl": 1}`, but v4 whenever the row's init is post-quantum ("The v4 init
+  form", below).
 - **After a reset we receive,** we re-seal our unacked DMs of the last 24 h under their original id and `sentAt`,
   keeping an attachment's name and size, and force a group seed flush (`MeshManager.kt:3361-3407`). That re-seal is
   the one exception to "signed once" (ADR 2026-09.2ved, amended): each committed first verdict of a reset from that
@@ -893,7 +894,42 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
   that message as v1. A member whose identity key X25519 refuses is left out of the v1 wraps and never asked for its
   key, so the rest still get the post (`recipientBundles`, `groupRatchetEligible`, #172;
   `PublicKeyBundle.hasUsableAgreementKey`).
-- **Resets, seeds and the group form** are always v2.
+- **Resets and seeds** are v2, the named layout, but v4 under our own unconfirmed post-quantum init; **the group form** is
+  always v2.
+
+### The v4 init form (`pqxdh`, phase 3a)
+
+A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract, §6 and §7; ADR 2026-12.w2fp).
+
+- **The scheme is the row's.** `RatchetEngine.seal` takes a `SealPlaintext` (the named layout always, the compact one
+  when the peer reads v3) and picks a `DmScheme` from the session inside the seal's unit: `.pqInit` (v4, named) while our
+  own post-quantum init is unconfirmed, then `.compact` (v3) when offered, else `.named` (v2). No caller picks it.
+  `FLAG_RESET` is set on the header before the AEAD (`resetFlag`), since v3 and v4 bind it.
+- **Who initiates v4.** `RatchetSessions` takes a `peerKem` reader, built in `MeshEngine.init` over
+  `PostQuantumReadiness.kem`: the peer's pinned KEM prekey while post-quantum is on and the `pqkeys` frame it came in is
+  no older than 28 days. A session or a re-root started toward a ready peer is v4; a session already held is sealed on
+  as it is. A plain pending classical init of ours toward a ready peer is re-rooted, never marked
+  (`.classicalInitTowardReady`).
+- **The row.** `initiate` stores `kpkid` and `kct`, never the secret; the confirm, a race loss, a replacement and a
+  reclaim clear them. `postQuantum` and `previousPostQuantum` are set outright at every era change (establish, replace,
+  race either way, reclaim's swap, our own re-root, `retirePrevRoot`).
+- **The open.** `open(_:header:scheme:...)` refuses a header that does not fit its scheme as `BAD_HEADER` before any key
+  work (a v4 without init or `pq`, a `kct` not 1,568 B, a `kpkid` below 1, `pq` on v2 or v3, a nonce on v3 or v4; a v4
+  with `keys` is `RatchetInbound.frame`'s). Every root derivation reads `OpenContext.responderKeys(for:)`, so an unknown
+  or rotated-out `kpkid` is `EPOCH_GONE`; a decapsulation that throws is the catch-all; a tampered `kct` is `AEAD_FAIL`.
+  The session layer checks the header before its stale-init check, which may decapsulate. The `pe = 0` base is the X25519
+  prekey alone only for the init the session is anchored on; any other init needs both halves, or reads `EPOCH_GONE`.
+- **The kind rule.** In a race a post-quantum init beats a classical one whatever the ids, and a race lost by kind never
+  reclaims; a classical init never replaces a post-quantum root (`Failed.downgradeRefused`, uncounted here: above
+  `DUPLICATE` when flagged `FLAG_RESET`, below it otherwise). The remnant guard goes by kind first, then by ids
+  (contract revision 13), so a post-quantum init over our classical root is never a remnant.
+- **Routing.** `RatchetInbound.isDmRatchetForm` is the wire rule (v2, v3, v4: the spool's DM scopes and the replays);
+  `opensDirect(_:postQuantum:)` is the routing gate (v4 only when post-quantum is not off). The unsigned door refuses any
+  init carrying `pq`.
+- **Counted** as `pqRoots` (`RatchetSessions.pqRoots`, `PostQuantumCounts`, `MeshControl`'s status): our mint at its seal's
+  commit, the peer's adoption at its open's commit.
+- **Phase 3b's:** the downgrade lock's refusal and its threshold-one reset, the re-root of classical sessions, the
+  re-seal after adopting over our classical init or crossing re-roots, and no v1 to a locked peer.
 
 ### The group form
 

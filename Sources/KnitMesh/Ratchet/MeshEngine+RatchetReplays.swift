@@ -47,7 +47,7 @@ extension MeshEngine {
         for carried in stores.custody.liveFrames(now: clock.wallMilliseconds()).reversed() {
             let envelope = carried.envelope
             guard envelope.isDirect, envelope.recipientId.map(ExactKey.init) == me, !stores.messages.contains(envelope.id),
-                let enc = (try? ChatContent(decoding: envelope.payload))?.enc, RatchetInbound.isDirectRatchet(enc)
+                let enc = (try? ChatContent(decoding: envelope.payload))?.enc, RatchetInbound.isDmRatchetForm(enc)
             else {
                 continue
             }

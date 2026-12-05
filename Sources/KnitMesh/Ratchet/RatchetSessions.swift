@@ -38,6 +38,9 @@ public final class RatchetSessions {
     let store: any RatchetStore
     let transactor: any StoreTransactor
     let engine: RatchetEngine
+    /// The peer's KEM prekey while this phone is ready toward it, else `nil` (the `pqxdh` contract, §7): read inside a seal's
+    /// unit at `now`, so a session or a re-root started there is post-quantum exactly when it may be.
+    let peerKem: (NodeId, Int64) -> RatchetEngine.PeerKemKey?
     /// Where the facade's diagnostics go: a seal X25519 refused, and a reset gate's verdict (`log`, knit-next
     /// `RatchetSessions.kt:45-46` at `4f3cd995`).
     let log: any KnitLog
@@ -60,7 +63,7 @@ public final class RatchetSessions {
     /// `RatchetSessions.kt:133-143` at `f018bc8ce`, the 2026-11-01 amendment to its ADR 2026-09.qerd): stamped beside
     /// ``confirmedAt`` when the answered init was a reset or a marker, a reclaim, or the winner of a race whose losing init
     /// we had resolved. Its adoption started the peer's one-minute floor no later than it sealed the answer, so
-    /// ``RatchetResetPolicy/plan(for:prekeyId:now:cause:answeredAt:replacedAt:)`` declines every cause but after-wipe inside
+    /// ``RatchetResetPolicy/plan(for:prekeyId:now:cause:answeredAt:replacedAt:towardReadyPeer:)`` declines every cause but after-wipe inside
     /// it, whatever our role is now. A first contact the peer established stamps nothing. Cleared only by a forget; a
     /// restart forgets it, which costs only the floor this port had before it existed.
     var replacedAt: [NodeId: Int64] = [:]
@@ -79,24 +82,32 @@ public final class RatchetSessions {
     /// `f018bc8ce`, its ADR 2026-10.4mjm): non-zero means a pair that would have sat on two roots met on one. Counted once a
     /// reclaim's unit commits; in memory, as Android's metric is.
     public private(set) var reclaims = 0
+    /// How many sessions were established or replaced under a v4 init, on either side of it (`pqRoots`, the `pqxdh`
+    /// contract, §10, revision 7): ours counted when a seal that minted one commits, the peer's when an open that adopted one
+    /// commits. Never a reclaim, nor an init already resolved. In memory, as Android's metric is.
+    public private(set) var pqRoots = 0
     /// Per peer, the anchor a committed seal made kept (``Settlement/keepsAnchor``), until the engine takes it to keep in the
     /// identity's item outside any unit (``takeAnchorToKeep(of:)``; ADR 2026-10.wcex, amended by ADR 2026-11.a25p).
     private var anchorsToKeep: [NodeId: [UInt8]] = [:]
 
     /// A session service for `identity` over `store`, whose units `transactor` runs, logging to `log`. `engine` draws from
-    /// the system's generator unless a test or a vector replay passes another.
+    /// the system's generator unless a test or a vector replay passes another. `peerKem` answers a peer's KEM prekey while
+    /// this phone is ready toward it, read inside the unit of the seal that asks; with none, every session it starts is
+    /// classical, as before post-quantum.
     public init(
         identity: IdentityKeys,
         store: any RatchetStore,
         transactor: any StoreTransactor,
         engine: RatchetEngine = RatchetEngine(),
-        log: any KnitLog = SilentLog()
+        log: any KnitLog = SilentLog(),
+        peerKem: @escaping (NodeId, Int64) -> RatchetEngine.PeerKemKey? = { _, _ in nil }
     ) {
         self.identity = identity
         self.store = store
         self.transactor = transactor
         self.engine = engine
         self.log = log
+        self.peerKem = peerKem
     }
 
     /// The session held with `peer`, read outside any unit (`sessionFor`, `RatchetSessions.kt:533-538`), for diagnostics
@@ -210,11 +221,21 @@ public final class RatchetSessions {
             rootGenerations[peer, default: 0] &+= 1
         }
         anchorsToKeep[peer] = settlement.keepsAnchor ?? anchorsToKeep[peer]
+        countPqRoot(settlement)
         if settlement.reclaimed {
             reclaims += 1
             // Kotlin's own line (`RatchetSessions.kt:309` at `f018bc8ce`), new here, so no harness pattern moves.
             log.log(.info, "mesh reclaimed our own init with \(peer): the peer sealed under it as responder (ADR 2026-10.4mjm)")
         }
+    }
+
+    /// Counts a settlement's post-quantum root (``pqRoots``), at info: the peer's id is no warning's (knit-ios #56).
+    private func countPqRoot(_ settlement: Settlement) {
+        guard settlement.pqRoot else {
+            return
+        }
+        pqRoots += 1
+        log.log(.info, "mesh session with \(settlement.peer) is post-quantum now")
     }
 
     /// The anchor a settled seal toward `peer` made kept, taken: the engine keeps it in the identity's item.

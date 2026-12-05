@@ -111,7 +111,8 @@ public enum RatchetResetPolicy {
         now: Int64,
         cause: Cause,
         answeredAt: Int64?,
-        replacedAt: Int64?
+        replacedAt: Int64?,
+        towardReadyPeer: Bool = false
     ) -> Plan {
         guard let session else {
             return Plan(action: .reRoot, decidedBy: .noSession)
@@ -128,6 +129,11 @@ public enum RatchetResetPolicy {
         if pendingInit {
             // `initiate` stamps `establishedAt` with the `now` a reset stamps; a plain first seal leaves the stamp at 0.
             if session.lastResetSentAt < session.establishedAt {
+                // A mark would seal under our classical init; toward a peer we are ready toward, a reset is v4
+                // (`towardReadyPeer`, the `pqxdh` contract, §7, revision 1).
+                if towardReadyPeer, !session.pq.postQuantum {
+                    return Plan(action: .reRoot, decidedBy: .classicalInitTowardReady)
+                }
                 return Plan(action: .mark, decidedBy: .plainInit)
             }
             let inFlight = now &- session.lastResetSentAt < resetReplacementMilliseconds
@@ -136,7 +142,7 @@ public enum RatchetResetPolicy {
         return answeredPlan(for: session, now: now, cause: cause, answeredAt: answeredAt, replacedAt: replacedAt)
     }
 
-    /// ``plan(for:prekeyId:now:cause:answeredAt:replacedAt:)`` past our own pending init: the floors our init's answer
+    /// ``plan(for:prekeyId:now:cause:answeredAt:replacedAt:towardReadyPeer:)`` past our own pending init: the floors our init's answer
     /// started at the peer (`answeredPlan`, knit-next `RatchetSessions.kt:698-723` at `f018bc8ce`).
     ///
     /// - **The heuristic's reset after the peer answered our init** (`answeredAt`): the frames that failed prove the peer
@@ -208,6 +214,9 @@ extension RatchetResetPolicy {
             case replacedInit
             /// No pending init, and no answered-init floor applies.
             case noPendingInit
+            /// Our own init is pending, plain and classical, toward a peer this phone is ready toward: re-rooted with a
+            /// post-quantum init, never marked (the `pqxdh` contract, §7, revision 1).
+            case classicalInitTowardReady
         }
 
         /// What the reset does.

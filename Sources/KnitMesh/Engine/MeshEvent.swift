@@ -93,6 +93,9 @@ public enum DropReason: Sendable, Hashable, CaseIterable {
     /// held (`RATCHET_RESET_FLOORED`, knit-next `MeshMetrics.kt:68-75` at `f018bc8ce`, its ADR 2026-11.sfms). It never counts
     /// toward a reset: a signed one is held and opened again once the floor ends (ADR 2026-10.5sk9's P9b amendment).
     case ratchetResetFloored
+    /// A DM ratchet frame whose classical init would have replaced a post-quantum session, and which nothing held opened
+    /// (the kind rule, the `pqxdh` contract, §8, revision 10). It never counts toward a reset.
+    case ratchetDowngradeRefused
     /// A group-form frame whose sender's chain for its epoch we do not hold (`GROUP_RATCHET_NO_KEY`): its seed has not
     /// arrived, or was swept. It feeds the key-request heuristic, and custody keeps it for the replay after the seed lands
     /// (ADR 2026-10.5sk9, phase P6a2).

@@ -13,7 +13,7 @@ import KnitWire
 /// sealed (`MeshManager.kt:1290`, `PeerRepository.kt:138`).
 ///
 /// **The send unit.** The row is saved first, waiting (`pendingKey`), and then one store unit, the outermost, seals the DM
-/// through ``RatchetSessions/sealDm(to:prekey:plaintext:aad:now:v3:)`` joined to it, signs the frame once, clears
+/// through ``RatchetSessions/sealDm(to:prekey:plaintext:aad:now:confirmedOnly:)`` joined to it, signs the frame once, clears
 /// `pendingKey` and takes the frame into our own custody. Only once that unit commits does anything leave it: the seal's
 /// settlement, the router's mark, the transport's send, the count and the ``MeshEvent/sent(messageId:)`` event. A unit
 /// that fails leaves the row waiting and nothing on the air, its chain advance undone with it, so no message key is
@@ -194,11 +194,12 @@ extension MeshEngine {
     private func ratchetSeal(
         _ message: MessageRecord, to recipient: NodeId, _ plan: RatchetOutbound.Ratcheted, aad: [UInt8], now: Int64
     ) -> RatchetSealed? {
-        let answer = ratchet.sealDm(
-            to: plan.bundle, prekey: plan.prekey, plaintext: plan.bytes.plaintext, aad: aad, now: now, v3: plan.v3)
+        let answer = ratchet.sealDm(to: plan.bundle, prekey: plan.prekey, plaintext: plan.plaintext, aad: aad, now: now)
         switch answer {
         case .joined(.sealed(let envelope, rootTag: _), let settlement):
-            return RatchetSealed(envelope: envelope, form: .ratchet(v3: plan.v3), settlement: settlement)
+            // The scheme is the one the session row picked inside the seal, read off the envelope it made.
+            let scheme = DmScheme(envelopeVersion: envelope.version) ?? .named
+            return RatchetSealed(envelope: envelope, form: .ratchet(scheme), settlement: settlement)
         case .settled(.unavailable), .settled(.refusedKey), .joined(.unavailable, _), .joined(.refusedKey, _):
             // v1 refuses a low-order identity key as the ratchet does, and the DM then waits (Kotlin throws, `:1307`).
             guard let envelope = sealStatic(message, to: recipient, plan.bundle) else {
@@ -227,9 +228,9 @@ extension MeshEngine {
             noteCustodyChanged()
         }
         switch send.sealed.form {
-        case .ratchet(let v3):
+        case .ratchet(let scheme):
             seals.dmSealedV2 += 1
-            if v3 {
+            if scheme == .compact {
                 seals.dmSealedV3 += 1
             }
         case .fallback:
@@ -340,8 +341,8 @@ extension MeshEngine {
 internal struct RatchetSealed {
     /// How it was sealed.
     enum Form: Equatable {
-        /// With the ratchet, compact when `v3`.
-        case ratchet(v3: Bool)
+        /// With the ratchet, in the scheme the session row picked: v2, v3, or v4 while our post-quantum init is unconfirmed.
+        case ratchet(DmScheme)
         /// v1, the ratchet's fallback.
         case fallback
     }

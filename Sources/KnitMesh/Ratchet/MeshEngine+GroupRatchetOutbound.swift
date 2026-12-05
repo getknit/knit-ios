@@ -207,7 +207,8 @@ extension MeshEngine {
     }
 
     /// One seed DM, `content`, sealed to `target` inside the caller's unit (`sendSeedDm`, `MeshManager.kt:1381-1409`): a fresh
-    /// frame id and our clock's now, the DM ratchet's seal joined to the unit, always v2 named, with the target's prekey where
+    /// frame id and our clock's now, the DM ratchet's seal joined to the unit, always the named layout (v2, or v4 under our
+    /// own unconfirmed post-quantum init), with the target's prekey where
     /// no session is held, the outbox's row for `epoch` in `group` beside it, then signed once and carried. `nil` when the DM
     /// ratchet will not seal (no session and no usable prekey, a new epoch due with no base, a key X25519 refuses), when the
     /// signature fails, or when a store failed, which fails the caller's unit with it.
@@ -219,7 +220,8 @@ extension MeshEngine {
     func sealSeed(_ content: MessageContent, epoch: Int, to target: GroupSeedTarget, in group: String, now: Int64) -> SealedSeed? {
         let id = newFrameId()
         let aad = MessageCrypto.header(id: id, senderId: nodeId.string, sentAt: now, thread: target.member.string)
-        let sealing = ratchet.sealDm(to: target.bundle, prekey: target.prekey, plaintext: content.encoded, aad: aad, now: now)
+        let sealing = ratchet.sealDm(
+            to: target.bundle, prekey: target.prekey, plaintext: SealPlaintext(named: content.encoded), aad: aad, now: now)
         guard case .joined(.sealed(let enc, rootTag: _), let settlement) = sealing,
             case .joined = groupRatchet.markKeySent(epoch, to: target.member, in: group, now: now)
         else {
