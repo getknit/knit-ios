@@ -1812,8 +1812,8 @@ class PqTest(unittest.TestCase):
             interop._pq_init_form(frames, "b")
 
     def test_only_the_restarted_nodes_failed_opens_and_duplicates_are_allowed(self) -> None:
-        self.assertEqual(interop._grown_drops({"ratchetNoSession": 3, "ratchetDuplicate": 1}, {"ratchetNoSession": 1, "ratchetDuplicate": 1}),
-                         {"ratchetNoSession": 2})
+        grown = interop._grown_drops({"ratchetNoSession": 3, "ratchetDuplicate": 1}, {"ratchetNoSession": 1, "ratchetDuplicate": 1})
+        self.assertEqual(grown, {"ratchetNoSession": 2})
         node = {"ratchetNoSession": 2, "ratchetAeadFail": 1, "ratchetDuplicate": 4}
         self.assertEqual(interop._pq_drops_judged(node, {"RATCHET_DUPLICATE": 1})["node"], node)
         with self.assertRaisesRegex(RuntimeError, "node.ratchetDowngradeRefused"):

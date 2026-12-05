@@ -10431,8 +10431,10 @@ def _pq_order(run: Run, peer: Peer, phone: Phone, phone_id: str, nonce: str, ord
     run.step(f"{order}-classical-dm-node-to-phone-shown", lambda: _timed(lambda: _has(phone.state(peer_id), reply), 30))
     # 2
     classical = run.step(
-        f"{order}-classical-root-agreed", lambda: _pq_agreement(peer, phone, phone_id, 120, want_pq=False, node_before=start["node"],
-                                                              phone_before=start["phone"])
+        f"{order}-classical-root-agreed",
+        lambda: _pq_agreement(
+            peer, phone, phone_id, 120, want_pq=False, node_before=start["node"], phone_before=start["phone"]
+        ),
     ) or {}
     before_restart = read("before-restart")
     run.step(f"{order}-classical-counters-still", lambda: _pq_still(before_restart, start))
@@ -10462,8 +10464,10 @@ def _pq_order(run: Run, peer: Peer, phone: Phone, phone_id: str, nonce: str, ord
     run.step(f"{order}-trigger-dm-is-v4", lambda: _pq_init_arrived(peer, arrived.get("id"), 60))
     rerooted = run.step(
         f"{order}-pq-root-agreed",
-        lambda: _pq_agreement(peer, phone, phone_id, 300, want_pq=True, node_before=restart["node"], phone_before=start["phone"],
-                              other_than=classical.get("rootHash")),
+        lambda: _pq_agreement(
+            peer, phone, phone_id, 300, want_pq=True, node_before=restart["node"], phone_before=start["phone"],
+            other_than=classical.get("rootHash"),
+        ),
     ) or {}
     root = rerooted.get("rootHash")
     # 6
@@ -10542,8 +10546,10 @@ def _pq_flag(entry: dict) -> bool | None:
     return flag if isinstance(flag, bool) else None
 
 
-def _pq_agreed(node: Node, phone: Phone, phone_id: str, want_pq: bool, node_before: dict, phone_before: dict,
-               other_than: str | None = None, same_as: str | None = None) -> dict | None:
+def _pq_agreed(
+    node: Node, phone: Phone, phone_id: str, want_pq: bool, node_before: dict, phone_before: dict,
+    other_than: str | None = None, same_as: str | None = None,
+) -> dict | None:
     """`_ratchet_agreed`'s oracle, and the root's kind: any `pq` flag the entries carry is `want_pq` on both, and
     `pqRoots` moved on both sides since the counts given when `want_pq`, and on neither when not."""
     global LAST_RATCHET_DIFFERENCE  # noqa: PLW0603 - kept for the report when the poll gives up
@@ -10578,8 +10584,10 @@ def _pq_root_kind(flags: dict[str, bool | None], roots: dict[str, int], want_pq:
     return None
 
 
-def _pq_agreement(node: Node, phone: Phone, phone_id: str, timeout: float, *, want_pq: bool, node_before: dict, phone_before: dict,
-                  other_than: str | None = None, same_as: str | None = None) -> dict:
+def _pq_agreement(
+    node: Node, phone: Phone, phone_id: str, timeout: float, *, want_pq: bool, node_before: dict, phone_before: dict,
+    other_than: str | None = None, same_as: str | None = None,
+) -> dict:
     try:
         return poll(lambda: _pq_agreed(node, phone, phone_id, want_pq, node_before, phone_before, other_than, same_as), timeout, every=3)
     except TimeoutError as error:
