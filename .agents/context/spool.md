@@ -178,7 +178,7 @@ The Kotlin suites to port, each with a doc naming the cases left to groups or Kn
 | G1.1–G1.2 | group scopes' root on the wire, the scope's crypto, the root's store (v29) and policy, unwired (ADR 2026-11.73y4) | done 2026-11-28; G1.3 onward waits for the maintainer |
 | G4 | the "via Internet" mark: `messages.receivedVia` (v30), the plane threaded from the route, the globe and its words (knit-next ADR 2026-10.e42d; adrq amended) | done 2026-11-28 |
 | G6a | the stamp miner's spend, found stamps and progress persisted (v31): reserved before a run, the clamp a write, a load that retries and drops bad rows (adrq amended) | done 2026-11-28 |
-| G3a | the background: a drain of at most 20 s before the pause, and a background refresh window of at most 25 s, both ending when the plane is quiet, with no mining and no redial; consent v2; Debug-only plist keys (adrq amended) | built 2026-12-05; drain and Bluetooth-wake trials passed 2026-12-05; a refresh window on the phone still owed |
+| G3a | the background: a drain of at most 20 s before the pause, and a background refresh window of at most 25 s, both ending when the plane is quiet, with no mining and no redial; consent v2; Debug-only plist keys (adrq amended) | built 2026-12-05; drain, Bluetooth-wake and iOS-run refresh trials passed 2026-12-05; a refresh that pulls a DM still owed |
 
 ### The connection as P3a left it (2026-11-16)
 
@@ -909,8 +909,14 @@ turned the Pixel's Wi-Fi Aware back on mid-trial, and a DM reached it that way; 
 - **The refresh request.** Knit registers the refresh at launch (`relay refresh is on in this debug build`), and every
   move to the background with the gate open logs BackgroundTasks' `submitTaskRequest: <BGAppRefreshTaskRequest …>`.
 
-Not shown: a refresh window running on the phone. Starting one from the debugger failed three ways, which bear on any
-later try:
+- **Refreshes iOS ran by itself.** Left in the background from 22:36, Knit got two refreshes from iOS, both into the
+  running process: 22:51:28 to 22:51:40 and 23:07:30 to 23:07:37. Each time `dasd` decided to run it, BackgroundTasks logged
+  `Running task: <BGAppRefreshTask: app.getknit.knit.relays.refresh>`, the run asked for the next one at once
+  (`submitTaskRequest`, then `dasd` `SUBMITTED`), the window dialled the relay once (`windows` 1, `dials` 1), compared
+  and went quiet (`windowsQuiet` 1), and the task was marked `complete with success: 1` in 12.3 s and 7.3 s. Nothing was
+  waiting at the relay, so neither pulled a DM.
+
+Starting a refresh from the debugger failed three ways, which bear on any later try:
 
 - `device process attach` from the command line stalls at `connected` until Xcode has the phone's device support. This
   Mac had iOS 27.0's and the phone ran 27.2.1; once Xcode attached by hand over USB and copied the symbols, the attach
@@ -919,11 +925,12 @@ later try:
   whether Knit was suspended or a second into a drain, so `_simulateLaunchForTaskWithIdentifier:` hung.
 - When a stuck simulate fired later, as Knit thawed, iOS logged `Simulating launch … Running task`, and Xcode's debug-dylib
   launcher called Knit's entry point a second time in the same process: SwiftUI trapped (`AppGraph.shared may only be set
-  once`) before the refresh handler ran. Two processes died that way. A simulate needs a build without the debug dylib
-  (`ENABLE_DEBUG_DYLIB = NO`) or a debug-only bridge command, and expressions that run.
+  once`) before the refresh handler ran. Two processes died that way; iOS's own refreshes above never touched that path.
+  A simulate needs a build without the debug dylib (`ENABLE_DEBUG_DYLIB = NO`) or a debug-only bridge command, and
+  expressions that run.
 
-A real refresh was left to iOS overnight from 22:36, with Knit's log captured on the Mac (`~/g3a-overnight.log` there).
-Still owed: a window that runs, the expiry, a cold refresh launch and one before the first unlock.
+Still owed: a refresh that pulls a waiting DM and posts its notification, the expiry, a cold refresh launch and one
+before the first unlock.
 
 ### What the 2026-11-28 trials showed (P9, G4, G6a)
 
