@@ -43,6 +43,20 @@ import Testing
         }
     }
 
+    /// `reset` flags the forged init `FLAG_RESET`, a classical reset (the `pqxdh` contract, revision 41, T6); without it the
+    /// init goes unflagged, as before.
+    @Test func theResetForgeFlagsItsInitAndThePlainOneDoesNot() throws {
+        let stores = try stores()
+        for reset in [false, true] {
+            let forged = try PqForge.classicalInit(
+                to: peer.nodeId, content: MessageContent(body: "hi"), identity: me, stores: stores, now: 5, reset: reset)
+            let enc = try #require(try ChatContent(decoding: try RelayEnvelope(decoding: forged.wire.signed).payload).enc)
+            let header = try #require(enc.ratchet)
+            #expect(header.initial != nil && header.initial?.pq == nil)
+            #expect((header.flags & RatchetHeader.resetFlag != 0) == reset)
+        }
+    }
+
     /// A peer pinned with no prekey has no classical init to forge; one whose keys X25519 refuses, a low-order point, has
     /// neither, and says why.
     @Test func noForgeTowardAPeerWithoutUsableKeys() throws {

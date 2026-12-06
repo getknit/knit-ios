@@ -2184,7 +2184,7 @@ class PqTrialsTest(unittest.TestCase):
         legacy = interop.parse_arguments(["pq-legacy", "--device", "p7", "--host", "127.0.0.1"])
         self.assertEqual((legacy.relay_wait, legacy.host, legacy.radio_profile), (0, "127.0.0.1", "android"))
         lock = interop.parse_arguments(["pq-lock", "--device", "p7"])
-        self.assertEqual((lock.forges, lock.pin_timeout, lock.settle), ("classical-init,drop-pq-bit,forge-pqkeys", 1200, 300))
+        self.assertEqual((lock.forges, lock.pin_timeout, lock.settle), ("classical-reset,classical-init,drop-pq-bit,forge-pqkeys", 1200, 300))
         self.assertEqual(interop.parse_arguments(["pq-lock", "--device", "p7", "--forges", "forge-pqkeys"]).forges, "forge-pqkeys")
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             interop.parse_arguments(["pq-lock", "--device", "p7", "--forges", "classical-init,lie"])
@@ -2260,16 +2260,19 @@ class PqTrialsTest(unittest.TestCase):
         ):
             interop._pq_moves_within(lambda: {"phone": zero}, {"phone": ("pqDowngradeRefused",)}, 1, mock.MagicMock())
 
-    def test_a_classical_init_is_a_remnant_only_to_a_phone_that_initiated_and_resolved_no_init(self) -> None:
-        self.assertEqual(interop._pq_classical_expectation({"confirmed": True, "weAreInitiator": True, "hasPeerInitAnchor": False}), "remnant")
-        for entry in (
-            {"confirmed": True, "weAreInitiator": False, "hasPeerInitAnchor": False},
-            {"confirmed": True, "weAreInitiator": True, "hasPeerInitAnchor": True},
-            {"confirmed": False, "weAreInitiator": True},
-            {},
-        ):
-            with self.subTest(entry=entry):
-                self.assertEqual(interop._pq_classical_expectation(entry), "refused")
+    def test_the_phones_floor_is_shut_only_by_this_runs_reset_inside_six_hours(self) -> None:
+        now = 100 * 3600.0
+        self.assertIsNone(interop._pq_floor_shut(None, now))
+        self.assertIsNone(interop._pq_floor_shut({"by": "classical-init-phone", "at": now - 6 * 3600}, now))
+        self.assertEqual(
+            interop._pq_floor_shut({"by": "classical-init-phone", "at": now - 60}, now), {"floorShutBy": "classical-init-phone", "agoSeconds": 60})
+
+    def test_t6_runs_the_flagged_reset_before_the_unflagged_init(self) -> None:
+        self.assertLess(interop.PQ_FORGES.index("classical-reset"), interop.PQ_FORGES.index("classical-init"))
+
+    def test_a_verdict_can_allow_a_key_on_some_sides_without_asking_for_it(self) -> None:
+        deltas = {"phone": {"pqRoots": 1, "pqPinRefused": 0}, "iphone": {"pqRoots": 1}}
+        self.assertEqual(interop._pq_without(deltas, "pqRoots", ("phone",)), {"phone": {"pqPinRefused": 0}, "iphone": {"pqRoots": 1}})
 
     def test_no_v4_frame_to_or_from_a_legacy_node(self) -> None:
         frames = [
@@ -2542,9 +2545,15 @@ class PqTrialsTest(unittest.TestCase):
 
         forges = [
             step for name in ("phone", "iphone") for step in (
+                f"classical-reset-{name}-forged", f"classical-reset-{name}-refused-counted",
+                *([f"classical-reset-{name}-phone-names-the-refusal"] if name == "phone" else []), f"classical-reset-{name}-v4-reset-or-floored",
+                f"classical-reset-{name}-dm-not-shown", f"classical-reset-{name}-cleared", *trip(f"after-classical-reset-{name}-{name}"),
+            )
+        ]
+        forges += [
+            step for name in ("phone", "iphone") for step in (
                 f"classical-init-{name}-forged", f"classical-init-{name}-counters", f"classical-init-{name}-new-pq-root",
-                f"classical-init-{name}-dm-not-shown", *([f"classical-init-{name}-phone-names-the-refusal"] if name == "phone" else []),
-                f"classical-init-{name}-cleared", *trip(f"after-classical-init-{name}-{name}"),
+                f"classical-init-{name}-dm-shown", f"classical-init-{name}-cleared", *trip(f"after-classical-init-{name}-{name}"),
             )
         ]
         forges += ["drop-pq-bit-forged", "drop-pq-bit-reaches-phone", "drop-pq-bit-reaches-iphone", "drop-pq-bit-counters", "drop-pq-bit-cleared"]
@@ -2553,29 +2562,84 @@ class PqTrialsTest(unittest.TestCase):
         forges += holds("after-forge-pqkeys")
         self.assertEqual(names[len(lock):], [*forges, "ratchet-drops"])
         self.assertEqual(run.failed, 0)
-        self.assertEqual(list(summary["forged"]), ["classical-init-phone", "classical-init-iphone", "drop-pq-bit", "forge-pqkeys"])
+        self.assertEqual(
+            list(summary["forged"]),
+            ["classical-reset-phone", "classical-reset-iphone", "classical-init-phone", "classical-init-iphone", "drop-pq-bit", "forge-pqkeys"],
+        )
+        self.assertEqual(summary["forged"]["classical-reset-phone"]["outcome"], "v4-reset")
         self.assertEqual(summary["forged"]["forge-pqkeys"]["signedBytes"], 9000)
         commands = [call.kwargs.get("cmd") for call in peer.command.call_args_list]
-        self.assertEqual(commands.count("pad-profile"), 4, "each forge cleared")
+        self.assertEqual(commands.count("pad-profile"), 6, "each forge cleared")
+        resets = [call.kwargs.get("reset") for call in peer.command.call_args_list if call.kwargs.get("cmd") == "classical-init"]
+        self.assertEqual(resets, [True, True, None, None], "only the classical-reset forge flags its init")
         # Each forge is set only after the one before it was cleared.
         sets = [index for index, cmd in enumerate(commands) if cmd in interop.PQ_FORGES]
         clears = [index for index, cmd in enumerate(commands) if cmd == "pad-profile"]
         self.assertTrue(all(cleared > forged for forged, cleared in zip(sets, clears, strict=True)))
         self.assertTrue(all(forged > cleared for cleared, forged in zip(clears, sets[1:], strict=False)))
 
-    def test_t6_expects_what_the_phones_dump_says(self) -> None:
+    def test_t6_reads_an_unflagged_init_and_refuses_a_flagged_one(self) -> None:
         ios, phone, peer = self.sides()
         moves = mock.MagicMock(return_value={})
-        initiated = {"peers": [{"peer": self.PEER, "confirmed": True, "weAreInitiator": True, "hasPeerInitAnchor": False}]}
-        phone.bridge.side_effect = lambda action, **_: initiated if action == "RATCHET" else {"allIds": []}
-        run, summary = self.walk(interop._pq_lock_walk, {"_pq_moves_within": moves}, peer, phone, PHONE, ios, "n", ["classical-init"], 1, 1)
-        self.assertEqual(summary["forged"]["classical-init-phone"]["expect"], "remnant")
-        self.assertEqual(summary["forged"]["classical-init-iphone"]["expect"], "refused")
+        run, summary = self.walk(
+            interop._pq_lock_walk, {"_pq_moves_within": moves}, peer, phone, PHONE, ios, "n", list(interop.PQ_FORGES[:2]), 1, 1)
         grews = [call.args[1] for call in moves.call_args_list]
-        self.assertEqual(grews, [{"phone": ("pqRoots",), "node": ("pqRoots",)}, {"iphone": ("pqDowngradeRefused", "pqRoots"), "node": ("pqRoots",)}])
+        self.assertEqual(grews, [
+            {"phone": ("pqDowngradeRefused",)},
+            {"phone": ("pqDowngradeRefused", "pqRoots"), "node": ("pqRoots",)},
+            {"iphone": ("pqDowngradeRefused",)},
+            {"iphone": ("pqDowngradeRefused", "pqRoots"), "node": ("pqRoots",)},
+            {"phone": ("pqRoots",), "node": ("pqRoots",)},
+            {"iphone": ("pqRoots",), "node": ("pqRoots",)},
+        ])
         names = [result["step"] for result in run.results]
-        self.assertNotIn("classical-init-phone-dm-not-shown", names, "a remnant is read, so its DM may show")
-        self.assertIn("classical-init-iphone-dm-not-shown", names)
+        self.assertNotIn("classical-init-phone-dm-not-shown", names, "an unflagged init is read, so its DM shows")
+        self.assertIn("classical-init-phone-dm-shown", names)
+        self.assertIn("classical-reset-iphone-dm-not-shown", names)
+        self.assertEqual(run.failed, 0)
+        self.assertEqual(summary["forged"]["classical-reset-iphone"]["outcome"], "v4-reset")
+
+    def reset_walk(self, forges: list[str]) -> tuple[interop.Run, object]:
+        """`forges` walked with no new root agreed once knit-peer has sent a flagged classical reset."""
+        ios, phone, peer = self.sides()
+        sent = {"reset": False}
+
+        def command(**kwargs: object) -> dict:
+            sent["reset"] = sent["reset"] or bool(kwargs.get("reset"))
+            return {"ok": True, "id": "f1", "signedBytes": 9000, "written": 2, "frames": []}
+
+        def agreement(*_arguments: object, **options: object) -> dict:
+            if options.get("other_than") and sent["reset"]:
+                raise TimeoutError("none")
+            return {"rootHash": "r2"}
+
+        peer.command.side_effect = command
+        return self.walk(
+            interop._pq_lock_walk, {"_pq_agreement": mock.MagicMock(side_effect=agreement)}, peer, phone, PHONE, ios, "n", forges, 1, 1)
+
+    def outcome(self, run: interop.Run, name: str) -> dict:
+        return next(result for result in run.results if result["step"] == f"classical-reset-{name}-v4-reset-or-floored")
+
+    def test_t6_passes_a_floored_classical_reset_only_after_this_runs_unflagged_init_shut_the_floor(self) -> None:
+        run, summary = self.reset_walk(["classical-init", "classical-reset"])
+        for name in ("phone", "iphone"):
+            step = self.outcome(run, name)
+            self.assertEqual((step["ok"], step["outcome"], step["note"]), (True, "floored", "refused and counted, reset owed (floored)"))
+            self.assertEqual(step["floorShutBy"], f"classical-init-{name}")
+            self.assertEqual(summary["forged"][f"classical-reset-{name}"]["outcome"], "floored")
+        self.assertEqual(run.failed, 0)
+
+    def test_t6_requires_the_v4_reset_when_nothing_in_the_run_shut_the_floor(self) -> None:
+        run, _ = self.reset_walk(["classical-reset"])
+        step = self.outcome(run, "phone")
+        self.assertFalse(step["ok"])
+        self.assertIn("nothing in this run shut", step["error"])
+
+    def test_t6_a_flagged_reset_first_needs_and_takes_the_v4_reset(self) -> None:
+        ios, phone, peer = self.sides()
+        run, summary = self.walk(interop._pq_lock_walk, {}, peer, phone, PHONE, ios, "n", ["classical-reset"], 1, 1)
+        self.assertEqual([self.outcome(run, name)["outcome"] for name in ("phone", "iphone")], ["v4-reset", "v4-reset"])
+        self.assertEqual(summary["roots"], {"phone": "r2", "iphone": "r2"})
 
 
 class TopLevelNamesTest(unittest.TestCase):

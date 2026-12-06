@@ -52,8 +52,9 @@ public struct PeerLyingParts: Sendable {
 /// - `{"cmd":"ask-blob","hash":H,"peer":NODE}`, a one-shot
 /// - `{"cmd":"impostor","legacy":B,"claim":NODE,"dial":NODE}` (each optional), `{"cmd":"impostor","clear":true}`: the link
 ///   manager's ``LinkManager/Impostor``, for the links that open from then on (the `link-hello-proof` trial's T4 and T5)
-/// - `{"cmd":"classical-init","peer":NODE,"text":T,"form":"v1"}` (`text` and `form` optional): a DM to a peer that locked us
-///   under a fresh classical init, or v1 (the `pqxdh` trial T6; ``PqForge``), injected on every link
+/// - `{"cmd":"classical-init","peer":NODE,"text":T,"form":"v1","reset":true}` (`text`, `form` and `reset` optional): a DM to
+///   a peer that locked us under a fresh classical init, flagged `FLAG_RESET` with `reset`, or v1 (the `pqxdh` trial T6;
+///   ``PqForge``), injected on every link
 /// - `{"cmd":"drop-pq-bit"}`: our profile at a higher version without `CAP_PQ` or `pqv`, injected as `pad-profile`'s is
 /// - `{"cmd":"forge-pqkeys"}`: our `pqkeys` at the next version under a fresh ML-DSA key, injected
 ///
@@ -94,6 +95,7 @@ internal final class PeerLies: Sendable {
         var dial: String?
         var text: String?
         var form: String?
+        var reset: Bool? // swiftlint:disable:this discouraged_optional_boolean
 
         /// The line's fields, or `nil` when it is not an object of them.
         static func parse(_ line: String) -> Self? {
@@ -274,7 +276,8 @@ internal final class PeerLies: Sendable {
             throw Refusal.missing("peer")
         }
         let peer = try Self.node(text)
-        let forged = try await profile.forgeClassical(to: peer, text: request.text ?? "T6 classical init", v1: request.form == "v1")
+        let forged = try await profile.forgeClassical(
+            to: peer, text: request.text ?? "T6 classical init", v1: request.form == "v1", reset: request.reset ?? false)
         return inject(PqForgeWire(forged))
     }
 

@@ -172,16 +172,17 @@ public actor ProfileLies {
         }
     }
 
-    /// Trial T6's `classical-init` (``PqForge``): `text` to `peer` under a fresh classical init, or in the v1 form when `v1`,
-    /// built apart from the engine, whose session with the peer stays as it is.
-    public func forgeClassical(to peer: NodeId, text: String, v1: Bool) throws(PqForge.Refusal) -> PqForge.Forged {
+    /// Trial T6's `classical-init` (``PqForge``): `text` to `peer` under a fresh classical init, flagged as a reset when
+    /// `reset`, or in the v1 form when `v1`, built apart from the engine, whose session with the peer stays as it is.
+    public func forgeClassical(to peer: NodeId, text: String, v1: Bool, reset: Bool = false) throws(PqForge.Refusal) -> PqForge.Forged {
         let content = MessageContent(body: text)
         let now = clock.wallMilliseconds()
         let made =
             v1
             ? try PqForge.v1Direct(to: peer, content: content, identity: identity, stores: stores, now: now)
-            : try PqForge.classicalInit(to: peer, content: content, identity: identity, stores: stores, now: now)
-        log.log(.info, "lying: forged a \(v1 ? "v1 DM" : "classical init") to \(peer) as \(made.id)")
+            : try PqForge.classicalInit(to: peer, content: content, identity: identity, stores: stores, now: now, reset: reset)
+        let what = v1 ? "v1 DM" : reset ? "classical reset" : "classical init"
+        log.log(.info, "lying: forged a \(what) to \(peer) as \(made.id)")
         return made
     }
 

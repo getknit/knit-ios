@@ -7,8 +7,9 @@ public import KnitWire
 /// forging peer would send, built here from our identity and the stores, never through the engine's send paths, so no app
 /// build reaches them and nothing we hold moves. The caller injects the signed bytes on every link (``LyingRadio``).
 ///
-/// - ``classicalInit(to:content:identity:stores:now:)``: a DM to a peer that has locked us, sealed under a fresh classical
-///   init, as a build that lost the peer's `pqkeys` would; the session we hold with it is left as it is.
+/// - ``classicalInit(to:content:identity:stores:now:reset:)``: a DM to a peer that has locked us, sealed under a fresh
+///   classical init, as a build that lost the peer's `pqkeys` would, flagged `FLAG_RESET` as a classical reset when asked;
+///   the session we hold with it is left as it is.
 /// - ``v1Direct(to:content:identity:stores:now:)``: the same DM in the v1 form.
 /// - ``pqKeys(identity:stores:now:)``: our `pqkeys` frame at the next version, its KEM prekey's real signature kept, its
 ///   ML-DSA key a fresh one, which a peer that pinned ours refuses (`pqPinRefused`).
@@ -40,9 +41,11 @@ public enum PqForge {
         public let id: String
     }
 
-    /// `content` to `peer` under a fresh classical X3DH init, v2, signed and flooded as a DM, under a fresh id at `now`.
+    /// `content` to `peer` under a fresh classical X3DH init, v2, signed and flooded as a DM, under a fresh id at `now`. With
+    /// `reset`, the header carries `FLAG_RESET`, as the app's reset seal sets it (`RatchetSessions+Commit.swift`'s
+    /// `resetFlag: stamp != nil`): on the init, before the AEAD, so a classical reset (the `pqxdh` contract, revision 41, T6).
     public static func classicalInit(
-        to peer: NodeId, content: MessageContent, identity: IdentityKeys, stores: MeshStores, now: Int64
+        to peer: NodeId, content: MessageContent, identity: IdentityKeys, stores: MeshStores, now: Int64, reset: Bool = false
     ) throws(Refusal) -> Forged {
         guard let record = stores.peers.peer(peer), let bundle = PublicKeyBundle(encoded: record.publicKey),
             let prekey = record.prekey.flatMap({ PeerPrekey(verifying: $0, signedBy: bundle) })
@@ -56,7 +59,13 @@ public enum PqForge {
             let initiation = try engine.initiate(peerId: peer, identity: identity, peerIdentity: bundle, peerPrekey: prekey, now: now)
             guard
                 let sealed = try engine.seal(
-                    initiation.session, plaintext: SealPlaintext(named: content.encoded), aad: aad, peerPrekey: prekey, now: now)
+                    initiation.session,
+                    plaintext: SealPlaintext(named: content.encoded),
+                    aad: aad,
+                    peerPrekey: prekey,
+                    now: now,
+                    resetFlag: reset
+                )
             else {
                 throw Refusal.crypto("the classical init would not seal")
             }

@@ -15,7 +15,7 @@ driven through knit-next's debug bridge on the other (.agents/specs/mvp.md, .age
     scripts/interop.py pq-iphone --device SERIAL --phase before|after [--launched-at MS] [--state FILE] [--pin-timeout 1200]
                                 [--converge-timeout 900] [--host ADDRESS]
     scripts/interop.py pq-legacy --device SERIAL [--relay-wait SECONDS] [--host ADDRESS]
-    scripts/interop.py pq-lock --device SERIAL [--forges classical-init,drop-pq-bit,forge-pqkeys] [--pin-timeout 1200] [--settle 300]
+    scripts/interop.py pq-lock --device SERIAL [--forges classical-reset,classical-init,drop-pq-bit,forge-pqkeys] [--pin-timeout 1200] [--settle 300]
                                 [--host ADDRESS]
     scripts/interop.py pq-reinstall --device SERIAL --phase before|after [--launched-at MS] [--state FILE] [--pin-timeout 1200]
                                 [--converge-timeout 900] [--host ADDRESS]
@@ -91,7 +91,7 @@ log and `ADVERT` judge each link;
 iPhone's update to post-quantum beside a Pixel it shares a classical session with, in two phases around the install (pins
 both ways, the re-root timed from the launch, a DM and a photo each way); knit-peer with `--no-pq` against both phones (v3
 both ways, no `CAP_PQ`, and its relay of a `pqkeys` frame when one is published in `--relay-wait`); the downgrade lock
-against both phones with knit-peer's three forges; and the iPhone's delete and reinstall in two phases (the same node id, a
+against both phones with knit-peer's four forges; and the iPhone's delete and reinstall in two phases (the same node id, a
 newer `pqkeys` taken under the same pin). None of them needs usbmuxd, so the iPhone may be reached with `--host` alone,
 and `pq-iphone` and `pq-reinstall` leave every advert switch as it is;
 `contact-request` runs a one-sided add each way between the peer and an Android emulator on knit-next's
@@ -10969,8 +10969,13 @@ PQ_REINSTALL_STATE = ROOT / ".build" / "interop-pq-reinstall.json"
 # The runs that drive the iPhone and a Pixel that already share a session, and judge no link by an advertised id:
 # `ClearAdverts` leaves the Pixel's switch alone, since a flip in the after phase would churn the links T4 times.
 PQ_PAIR_RUNS = frozenset({"pq-iphone", "pq-reinstall"})
-# T6's forges, in the order the contract lists them (knit-peer `run --lying`, linux-peer.md "Lying on purpose").
-PQ_FORGES = ("classical-init", "drop-pq-bit", "forge-pqkeys")
+# T6's forges, in the order the contract lists them (knit-peer `run --lying`, linux-peer.md "Lying on purpose"):
+# `classical-reset` is knit-peer's `classical-init` flagged `FLAG_RESET` (revision 41). It goes first: knit-peer is a fresh
+# identity, so each phone's 6 h floor toward it is open and its v4 reset must follow, while the unflagged init's owed reset
+# (`cause: .unreadable`) shuts that floor for anything after it.
+PQ_FORGES = ("classical-reset", "classical-init", "drop-pq-bit", "forge-pqkeys")
+# A phone's own 6 h undecryptable floor (the contract, §9): inside it a refused classical reset leaves its v4 reset owed.
+PQ_UNREADABLE_FLOOR_SECONDS = 6 * 3600
 # A refused classical init's drop on either platform: the only ratchet drop a forge adds, bar a duplicate.
 PQ_DOWNGRADE_DROPS = frozenset({"RATCHET_DOWNGRADE_REFUSED", "ratchetDowngradeRefused"})
 # What T4's report cannot carry: no bridge gives a frame's bytes. knit-peer's and the iPhone's `custody` name a sealed
@@ -11703,13 +11708,19 @@ def _pq_relay_wait(peer: Peer, phone: Phone, iphone_id: str, wait: float) -> dic
         raise Inconclusive(f"no pqkeys frame reached knit-peer in {round(wait)} s: nothing was published") from error
 
 
-def _pq_classical_expectation(entry: dict) -> str:
-    """What a phone does with knit-peer's forged classical init, unflagged, as both ports have it (the `pqxdh` contract, §8,
-    revisions 13 and 28): `remnant` when it holds a confirmed session it initiated with no peer init resolved, so the init
-    loses the race by kind and is read read-only, uncounted, and its v4 reset is owed; otherwise `refused`, counted
-    (`pqDowngradeRefused`), and answered at once with its v4 reset, knit-peer being a direct contact."""
-    remnant = entry.get("confirmed") and entry.get("weAreInitiator") and not entry.get("hasPeerInitAnchor")
-    return "remnant" if remnant else "refused"
+def _pq_floor_shut(closed: dict | None, now: float) -> dict | None:
+    """Whether the phone's 6 h undecryptable floor toward knit-peer is shut, from what this run saw shut it: `closed` names
+    the earlier step whose v4 reset of the phone (`cause: .unreadable`) re-rooted the pair, and when (seconds), or is None.
+    No bridge reports the floor's stamp, and `lastResetSentAt` moves on a re-root that leaves the floor open, so nothing
+    else counts: None, the floor open, when this run shut nothing or shut it 6 h ago or more."""
+    if not closed or now - closed["at"] >= PQ_UNREADABLE_FLOOR_SECONDS:
+        return None
+    return {"floorShutBy": closed["by"], "agoSeconds": round(now - closed["at"])}
+
+
+def _pq_without(deltas: dict[str, dict[str, int]], key: str, sides: tuple[str, ...]) -> dict[str, dict[str, int]]:
+    """`deltas` with `key` left out on `sides`: a move a verdict allows without asking for it."""
+    return {side: {k: v for k, v in counts.items() if not (side in sides and k == key)} for side, counts in deltas.items()}
 
 
 def _pq_forged(reply: dict) -> dict:
@@ -11741,10 +11752,14 @@ def pq_lock(arguments: argparse.Namespace) -> int:
     Then each forge of `--forges`, one at a time, cleared after (`pad-profile`'s clear), the counters on all three sides
     read before and judged after, within `--settle`:
     - `classical-init`, to each phone in turn, past knit-peer's one-minute replacement floor: an unflagged classical init
-        and a DM. The phone's dump decides the expectation (`_pq_classical_expectation`). `refused`: its
-        `pqDowngradeRefused` +1, the DM never shown, and its v4 reset at once, so the pair agree on a new root with
-        `pqRoots` +1 on it and on knit-peer. `remnant`: no count, and the owed v4 reset re-roots the pair the same way.
-        The other phone moves nothing.
+        and a DM (revision 41). The phone reads it read-only and counts nothing, its DM is shown, and its owed v4 reset
+        re-roots the pair: a new root with `pqRoots` +1 on it and on knit-peer. The other phone moves nothing.
+    - `classical-reset`, the same init flagged `FLAG_RESET`, to each phone in turn (revision 41): refused, its
+        `pqDowngradeRefused` +1 and no `pqPinRefused`, the DM never shown, and then one of two outcomes, the step naming
+        which: its v4 reset, a new post-quantum root with `pqRoots` +1 on it and on knit-peer; or, when its 6 h
+        undecryptable floor is shut by a reset an earlier forge of this run drew from it (`_pq_floor_shut`), no reset and
+        no `pqRoots` anywhere, "refused and counted, reset owed (floored)". In the default order it runs first, so the v4
+        reset is required.
     - `drop-pq-bit`: knit-peer's profile at a higher version without `CAP_PQ` or `pqv`, which both phones carry. The bit
         is sticky on both (Android keeps it in the stored capabilities, this port in `pqCapable`), and neither counts
         anything for it: no counter moves anywhere, and both roots hold. The iPhone's `peers` row shows the profile's own
@@ -11831,15 +11846,15 @@ def _pq_lock_walk(
     lock = _PqLock(run, peer, phone, ios, targets, roots, read, start, nonce, settle)
     forged: dict = {}
     for forge in forges:
-        if forge == "classical-init":
+        if forge in ("classical-init", "classical-reset"):
             for name in targets:
-                forged[f"classical-init-{name}"] = lock.classical_init(name)
+                forged[f"{forge}-{name}"] = lock.classical_init(name) if forge == "classical-init" else lock.classical_reset(name)
         elif forge == "drop-pq-bit":
             forged[forge] = lock.drop_pq_bit()
         else:
             forged[forge] = lock.forge_pqkeys()
     read("end")
-    allowed = PQ_DOWNGRADE_DROPS if "classical-init" in forges else frozenset()
+    allowed = PQ_DOWNGRADE_DROPS if {"classical-init", "classical-reset"} & set(forges) else frozenset()
     run.step("ratchet-drops", lambda: _pq_sides_drops({
         "node": _grown_drops(_ratchet_drops(peer), drops["node"]),
         "phone": _grown_drops(_phone_ratchet_drops(phone), drops["phone"]),
@@ -11858,6 +11873,8 @@ class _PqLock:
     ) -> None:
         self.run, self.peer, self.phone, self.ios, self.targets, self.roots = run, peer, phone, ios, targets, roots
         self.read, self.start, self.nonce, self.settle = read, start, nonce, settle
+        # Per phone, the step whose v4 reset of it shut its 6 h floor toward knit-peer in this run, and when.
+        self.floor_closed: dict[str, dict] = {}
 
     def deltas_since(self, before: dict) -> Callable[[], dict]:
         """The four counters' moves on all three sides since `before`, read afresh at each call."""
@@ -11886,33 +11903,79 @@ class _PqLock:
         _pq_round_trip(self.run, self.peer, side, side_id, self.nonce, f"{label}-{name}", "node")
 
     def classical_init(self, name: str) -> dict:
-        """The forged classical init to the phone `name`, judged as its dump says it will go."""
+        """The forged classical init, unflagged, to the phone `name` (revision 41): read read-only and uncounted, its DM
+        shown, and the phone's owed v4 reset re-roots the pair."""
         side, side_id = self.targets[name]
         label = f"classical-init-{name}"
         # Past knit-peer's one-minute replacement floor (qerd), so the phone's v4 reset is not refused by it.
         time.sleep(RESET_FLOOR_SECONDS)
         before = self.read(f"before-{label}")
-        entry = _ratchet_peer_entry(side.bridge("RATCHET"), self.peer.node_id) or {}
-        expect = _pq_classical_expectation(entry)
         text = f"interop pq-lock forged classical init to {name} {self.nonce}"
         reply = self.peer.command(cmd="classical-init", peer=side_id, text=text, timeout=20)
-        forged = self.run.step(f"{label}-forged", lambda: _pq_forged(reply), expect=expect, initiator=entry.get("weAreInitiator")) or {}
-        grew = {name: ("pqDowngradeRefused", "pqRoots"), "node": ("pqRoots",)} if expect == "refused" else {name: ("pqRoots",), "node": ("pqRoots",)}
+        forged = self.run.step(f"{label}-forged", lambda: _pq_forged(reply)) or {}
+        grew = {name: ("pqRoots",), "node": ("pqRoots",)}
         self.run.step(f"{label}-counters", lambda: _pq_moves_within(self.deltas_since(before), grew, self.settle, self.phone))
         rerooted = self.run.step(f"{label}-new-pq-root", lambda: _pq_agreement(
             self.peer, side, side_id, self.settle, want_pq=True, node_before=before["node"], phone_before=before[name],
             other_than=self.roots[name])) or {}
-        shown = _has(side.state(self.peer.node_id, limit=50), text)
-        if expect == "refused":
-            self.run.step(f"{label}-dm-not-shown", lambda: {"shown": False} if not shown else _shown_refused(text))
-        if name == "phone" and expect == "refused":
-            self.run.step(f"{label}-phone-names-the-refusal", lambda: _timed(lambda: any(
-                line.startswith(f"refused a classical init from {self.peer.node_id} ") for line in _phone_lines(self.phone, "MeshManager")), 30))
+        if rerooted:
+            # The owed reset goes out as `cause: .unreadable` (`MeshEngine+PqDowngrade.swift`), which stamps the floor.
+            self.floor_closed[name] = {"by": label, "at": time.time()}
+        self.run.step(f"{label}-dm-shown", lambda: _pq_waking(self.phone, lambda: _shown(side, self.peer.node_id, text), self.settle))
         self.run.step(f"{label}-cleared", lambda: _pq_cleared(self.peer))
         self.read(f"after-{label}")
         self.roots[name] = rerooted.get("rootHash") or self.roots[name]
         self.round_trip(name, f"after-{label}")
-        return {**forged, "expect": expect, "shown": shown, "root": self.roots[name]}
+        return {**forged, "root": self.roots[name]}
+
+    def classical_reset(self, name: str) -> dict:
+        """The forged classical init flagged `FLAG_RESET` to the phone `name` (revision 41): refused and counted, its DM not
+        shown, then the phone's v4 reset, or its reset owed behind its own 6 h floor."""
+        side, side_id = self.targets[name]
+        label = f"classical-reset-{name}"
+        time.sleep(RESET_FLOOR_SECONDS)
+        before = self.read(f"before-{label}")
+        floor = _pq_floor_shut(self.floor_closed.get(name), time.time())
+        text = f"interop pq-lock forged classical reset to {name} {self.nonce}"
+        reply = self.peer.command(cmd="classical-init", peer=side_id, text=text, reset=True, timeout=20)
+        forged = self.run.step(f"{label}-forged", lambda: _pq_forged(reply)) or {}
+        deltas = self.deltas_since(before)
+        # The refusal is asked for; the reset's `pqRoots`, on the phone and knit-peer, is allowed here and judged below.
+        self.run.step(f"{label}-refused-counted", lambda: _pq_moves_within(
+            lambda: _pq_without(deltas(), "pqRoots", (name, "node")), {name: ("pqDowngradeRefused",)}, self.settle, self.phone))
+        if name == "phone":
+            self.run.step(f"{label}-phone-names-the-refusal", lambda: _timed(lambda: any(
+                line.startswith(f"refused a classical init from {self.peer.node_id} ") for line in _phone_lines(self.phone, "MeshManager")), 30))
+        outcome = self.run.step(f"{label}-v4-reset-or-floored", lambda: self.reset_or_floored(name, before, deltas, floor)) or {}
+        shown = _has(side.state(self.peer.node_id, limit=50), text)
+        self.run.step(f"{label}-dm-not-shown", lambda: {"shown": False} if not shown else _shown_refused(text))
+        self.run.step(f"{label}-cleared", lambda: _pq_cleared(self.peer))
+        self.read(f"after-{label}")
+        if outcome.get("outcome") == "v4-reset":
+            self.floor_closed[name] = {"by": label, "at": time.time()}
+        self.roots[name] = outcome.get("rootHash") or self.roots[name]
+        self.round_trip(name, f"after-{label}")
+        return {**forged, "outcome": outcome.get("outcome"), "shown": shown, "root": self.roots[name]}
+
+    def reset_or_floored(self, name: str, before: dict, deltas: Callable[[], dict], floor: dict | None) -> dict:
+        """The phone's answer to a refused classical reset: its v4 reset, a new post-quantum root with `pqRoots` +1 on it and
+        on knit-peer; or, only when `floor` says an earlier step of this run shut its 6 h floor, no root and no `pqRoots`
+        anywhere."""
+        side, side_id = self.targets[name]
+        try:
+            agreed = _pq_agreement(
+                self.peer, side, side_id, self.settle, want_pq=True, node_before=before["node"], phone_before=before[name],
+                other_than=self.roots[name])
+        except TimeoutError as error:
+            moved = deltas()
+            rooted = {f"{side_name} pqRoots": counts.get("pqRoots", 0) for side_name, counts in moved.items() if counts.get("pqRoots", 0)}
+            if rooted:
+                raise RuntimeError(f"pqRoots moved with no new root agreed: {rooted}") from error
+            if floor is None:
+                raise RuntimeError(f"no v4 reset, and nothing in this run shut the phone's 6 h floor: {error}") from error
+            return {"outcome": "floored", "note": "refused and counted, reset owed (floored)", **floor}
+        counted = _pq_moves_within(deltas, {name: ("pqDowngradeRefused", "pqRoots"), "node": ("pqRoots",)}, self.settle, self.phone)
+        return {"outcome": "v4-reset", "rootHash": agreed.get("rootHash"), "counters": counted}
 
     def drop_pq_bit(self) -> dict:
         """knit-peer's profile without the bit: both phones carry it, nothing counts, and both roots hold."""
