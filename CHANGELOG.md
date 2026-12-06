@@ -19,6 +19,12 @@ document:
 
 ## Unreleased
 
+### Added
+
+- Direct messages between up-to-date phones now use post-quantum encryption when every iPhone involved runs
+  iOS 26 or later, and existing chats switch over on their own. Messages sent that way stay unreadable to
+  anyone who records them now and gets a quantum computer later.
+
 ### Changed
 
 - Bluetooth scanners now see a tag in place of your iPhone's Knit ID, changing every 15 minutes while Knit is

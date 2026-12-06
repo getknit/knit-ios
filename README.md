@@ -89,6 +89,11 @@ app, though, and suspends it until something wakes it, so Knit finds new people 
   Knit keeps replacing the keys and deletes the old ones, so someone who later takes a phone's keys can't open
   messages they recorded before those keys were replaced. Reactions and delivery ticks are sealed the same way.
   [`SECURITY.md`](SECURITY.md) lists the exceptions.
+- Between up-to-date phones, with every iPhone on iOS 26 or later, direct messages are also post-quantum: their
+  session keys come from X25519 and ML-KEM-1024 together, so someone who records them today can't read them later
+  with a quantum computer. Existing sessions switch over on their own, and each phone publishes an ML-DSA-87 identity
+  key that its peers pin, though messages are still signed with classical keys. An iPhone on iOS 18 to 25 stays
+  classical, and [`SECURITY.md`](SECURITY.md) lists the other gaps.
 - With a phone on an older version, and in a group that includes one, messages use Knit's earlier
   static-key scheme, which has no forward secrecy, and reactions travel unencrypted.
 - A group's name, photo and member list travel unencrypted, and so do typing indicators.

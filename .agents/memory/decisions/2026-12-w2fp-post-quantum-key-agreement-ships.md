@@ -8,7 +8,7 @@ topics: [crypto, security, identity, interop, wire, platform]
 
 # ADR 2026-12.w2fp — post-quantum key agreement ships on iPhones running iOS 26 or later, through CryptoKit alone
 
-Status: Accepted (2026-12-04) by the maintainer, as the `pqxdh` contract amends it (amended 2026-12-05, below). The iOS
+Status: Accepted (2026-12-04) by the maintainer, as the `pqxdh` contract amends it (amended 2026-12-05, below, and flipped on at revision 35). The iOS
 half of knit-next ADR 2026-11.d97g ("post-quantum key agreement ships additively and the wire break makes it mandatory",
 proposed 2026-11-30, amended 2026-12-04). It follows d97g phase by phase and stands or falls with it. It first recorded
 research and a design; the code shipped with the `pqxdh` paired change (the amendment below). No dependency changed, and
@@ -405,6 +405,28 @@ and its answers settled the questions iOS's design pass raised. `680f493c` holds
   `PostQuantumEraLabTests+FollowUps`, `PostQuantumAbandonedTicksLabTests`, `MeshEngineQuietReAckTests`,
   `RemnantResetGateTests`, `DmReAckLedgerTests+SealedUnder`, `RatchetRetentionTests`, `RatchetStoreTests` and the restore
   cases in `PostQuantumDowngradeEdgeTests`.
+
+**Amended 2026-12-05 (the `pqxdh` contract, revision 35): the flip.** The interop run passed, and post-quantum is on by
+default.
+
+- **The run** passed on the phone-dials direction, the maintainer's choice. Post-quantum never rides a HELLO, so which
+  side dials doesn't reach it. knit-peer's own dial to the Pixel 3 failed three times in the radio, below Knit: the
+  connects never reached the Pixel's stack. That is a lab finding, not a fault of this change.
+- **What turned on.** A release build, and a Debug build with no `-pq` given or kept (`LaunchOptions.postQuantumDefault`).
+  knit-peer runs with post-quantum on beside the ratchet: `--pq` is still taken, `--no-pq` still plays an iPhone on iOS 18
+  to 25, and `--no-ratchet` alone now turns post-quantum off with it. `interop.py`'s `Peer(pq=None)` passes neither, so
+  every run's peer has it on.
+- **What didn't.** `MeshConfiguration.postQuantum` and `PeerNode`'s argument stay off where a test starts, as the ratchet's,
+  the blob query's and link previews' do. The app and knit-peer pass it on.
+- **Below iOS 26** `PostQuantumGate` stays shut with the switch on, so `PostQuantumMode` is `off`: no KEM prekey minted,
+  no `CAP_PQ` or `pqv`, no `pqkeys` frame, and DMs stay v3. §2's rule holds: once on and published or pinned, a switch
+  turned off keeps it on.
+- **T5 gains a check:** knit-peer with `--pq` dialing a new Pixel, `pqkeys` crossing both ways and a DM crossing on the
+  link knit-peer dialed. If that link again never forms below Knit, T5 reports it with a `btmon` capture on dongle A where
+  the lease allows, and its other checks go on.
+- **Kept true by** `PeerPostQuantumTests` (a node built from the default options publishes only with the gate open),
+  `LaunchPostQuantumTests` and `PostQuantumSessionLabTests` (a side with the switch on and the gate shut keeps v3 both
+  ways).
 
 **Sources:**
 

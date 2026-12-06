@@ -12,6 +12,7 @@ extension CopyCatalogTests {
             Copy.Chat.encryptionSealed,
             Copy.Chat.encryptionReactions,
             Copy.Chat.encryptionSecrecy,
+            Copy.Chat.encryptionPostQuantum,
             Copy.Groups.encryptionRoster,
             Copy.Groups.encryptionSecrecy,
             Copy.Moderation.filterInfo,

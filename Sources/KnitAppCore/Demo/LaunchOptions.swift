@@ -59,8 +59,10 @@ public struct LaunchOptions: Sendable, Equatable {
     /// it is always the default. The switch cannot turn post-quantum off once the identity has published or pinned a
     /// post-quantum key; the engine decides that, not this.
     public var postQuantum = Self.postQuantumDefault
-    /// Post-quantum's switch with no choice made or kept: off until the paired change's interop run passes.
-    public static let postQuantumDefault = false
+    /// Post-quantum's switch with no choice made or kept: on since the paired change's interop run passed (the `pqxdh`
+    /// contract, revision 35; ADR 2026-12.w2fp), and off before. Below iOS 26 the engine's gate keeps it off whatever this
+    /// says.
+    public static let postQuantumDefault = true
     /// What this launch's `-pq` chose, for the app to keep, or `nil` when it chose nothing.
     public var postQuantumChoice: Choice?
     /// Whether a debug build's blinded advert starts with its runtime switch on (ADR 2026-11.prsp, "Two gates"): `-blind

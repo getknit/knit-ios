@@ -5,7 +5,8 @@ How knit-next derives identities and seals DMs at the pinned commit, and how thi
 every peer whose profile carries it, and v1 toward the rest (ADR 2026-10.b4yk). The ratchet's switch is on by default;
 a Debug build's `-ratchet off` and knit-peer's `--no-ratchet` turn it off. The last section is its reference (ADR
 2026-10.5sk9). Post-quantum roots a DM session in ML-KEM-1024 as well, between two phones that carry it, any iPhone among them
-on iOS 26 or later, and is off by default until its paired change's interop run (ADR 2026-12.w2fp; "Post-quantum keys and the lock"). The
+on iOS 26 or later. It is on by default since its paired change's interop run passed, and stays off below iOS 26
+(ADR 2026-12.w2fp; "Post-quantum keys and the lock"). The
 `crypto-owner` reads it before it writes and the `crypto-reviewer` before it judges (`.agents/rules/owners.md`).
 
 ## Keys
@@ -907,11 +908,13 @@ epoch export             "knit/dm/v2/export/epoch": reserved for a spool seal ve
 ### Post-quantum keys and the lock (`pqxdh`)
 
 The `pqxdh` contract (§2 to §5 and §8; ADR 2026-12.w2fp, amended 2026-12-05) gives each identity two more keys and a
-frame to carry them. It is off by default until the paired change's interop run passes.
+frame to carry them. It is on by default since the paired change's interop run passed (revision 35): in the app, every
+build, and knit-peer. `MeshConfiguration.postQuantum` stays off where a test starts, as the ratchet's does.
 
 - **The mode** (`PostQuantumMode`, decided once in `MeshEngine.init`): `off`, `on`, `kept` or `undecided`. On needs iOS
   26 or macOS 26 (`PostQuantumGate`, injectable, always open on Linux), the switch (`MeshConfiguration.postQuantum`, a
-  Debug build's `-pq on|off`, knit-peer's `--pq`) and the ratchet. Once this identity has published `pqkeys` or pinned
+  Debug build's `-pq on|off`, knit-peer's `--pq` and `--no-pq`, on by default) and the ratchet. Below iOS 26 the gate
+  stays shut with the switch on: no KEM prekey, no `CAP_PQ`, no `pqkeys`, and v3. Once this identity has published `pqkeys` or pinned
   a peer's ML-DSA key it stays on whatever the switch says, and every mode but `off` runs the ratchet.
 - **The ML-DSA-87 identity key is derived, never stored** (`PostQuantumIdentity`): ξ = HKDF(ikm = `signingSeed`, salt
   = 0×32, info = `knit/pq/v1/mldsa87`, L = 32) is its seed. Signing is pure ML-DSA with an empty context, randomized on

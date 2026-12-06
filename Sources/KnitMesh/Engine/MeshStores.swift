@@ -175,11 +175,11 @@ public struct MeshConfiguration: Sendable {
     /// bits from the pinned profile alone (`CryptoScheme.kt:11-13`). Taking peers' prekeys runs either way, since it sends
     /// nothing.
     public var ratchet: Bool
-    /// Post-quantum's switch (the `pqxdh` contract, §2; ADR 2026-12.w2fp): off by default until the paired change's interop
-    /// run passes, and through a debug build's `-pq on|off` or knit-peer's `--pq` and `--no-pq`. It needs ``ratchet`` on
-    /// and ``postQuantumGate`` open, and once this identity has published a `pqkeys` frame or pinned a peer's ML-DSA key,
-    /// turning it off keeps post-quantum on (``PostQuantumMode``). Phase 1 of the change reads it into the engine's mode
-    /// and nothing else: no bit, frame or seal follows from it yet.
+    /// Post-quantum's switch (the `pqxdh` contract, §2; ADR 2026-12.w2fp): on in the app, in every build, and in knit-peer
+    /// since the paired change's interop run passed (revision 35); off, the default tests start from, as the ratchet's is,
+    /// and through a debug build's `-pq off` or knit-peer's `--no-pq`. It needs ``ratchet`` on and ``postQuantumGate``
+    /// open, so below iOS 26 the build stays classical with it on; and once this identity has published a `pqkeys` frame
+    /// or pinned a peer's ML-DSA key, turning it off keeps post-quantum on (``PostQuantumMode``).
     public var postQuantum: Bool
     /// Whether this OS runs ML-KEM and ML-DSA: iOS 26 or macOS 26 and later, always on Linux, and shut by a test that plays
     /// an iPhone on iOS 18 to 25.
@@ -223,7 +223,8 @@ public struct MeshConfiguration: Sendable {
     }
 
     /// knit-next's cadences unless told otherwise: 60 s, 10 min, 15 min, 12 h and the bank's 60 s, and typing's 12 s and 8 s. The ratchet
-    /// is off unless asked for, as the blob query is: the app and the peer ask, and a test starts from the build before it.
+    /// and post-quantum are off unless asked for, as the blob query is: the app and the peer ask, and a test starts from the
+    /// build before them.
     @preconcurrency
     public init(
         router: Router.Configuration = Router.Configuration(),

@@ -85,8 +85,11 @@ import Testing
         }
     }
 
-    @Test func aSideWhosePostQuantumIsOffKeepsV3BothWaysAndDropsAV4WhileCarryingIt() throws {
-        let off = MeshConfiguration(ratchet: true, postQuantum: false)
+    /// Off by its switch, or with the switch on, the default since the flip, on an iPhone below iOS 26, whose gate is shut.
+    @Test(arguments: [false, true])
+    func aSideWhosePostQuantumIsOffKeepsV3BothWaysAndDropsAV4WhileCarryingIt(switchOnGateShut: Bool) throws {
+        let shut = MeshConfiguration(ratchet: true, postQuantum: true, postQuantumGate: .unavailable)
+        let off = switchOnGateShut ? shut : MeshConfiguration(ratchet: true, postQuantum: false)
         let lab = try acquainted(bob: off)
         #expect(lab[1].engine.postQuantum == .off && lab[0].postQuantum(of: bob)?.kem == nil, "bob publishes nothing")
         try send(lab, 0, 1, "hello")

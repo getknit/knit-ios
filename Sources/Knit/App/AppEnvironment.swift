@@ -225,8 +225,8 @@
             let identity: IdentityKeys
             /// The ratchet prekeys kept beside the identity; a demo keeps none.
             var prekeys: PrekeyRing?
-            /// Post-quantum's switch (`-pq on|off` in a debug build, the default in a release one); the sample chats and a
-            /// demo leave it off.
+            /// Post-quantum's switch (`-pq on|off` in a debug build, the default, on, in a release one); the sample chats and
+            /// a demo leave it off.
             var postQuantum = false
             let stores: MeshStores
             let radio: any Radio

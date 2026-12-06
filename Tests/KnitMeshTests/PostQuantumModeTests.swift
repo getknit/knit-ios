@@ -99,7 +99,7 @@ import Testing
             alice, configuration: MeshConfiguration(ratchet: true, postQuantum: true, postQuantumGate: open), prekeys: fresh)
         #expect(on.engine.postQuantum == .on)
         #expect(EngineFixture(alice, configuration: MeshConfiguration(ratchet: true), prekeys: fresh).engine.postQuantum == .off)
-        #expect(!MeshConfiguration().postQuantum, "off by default")
+        #expect(!MeshConfiguration().postQuantum, "off where a test starts, as the ratchet is; the app and knit-peer turn it on")
         let ratchetOff = EngineFixture(alice, configuration: MeshConfiguration(postQuantumGate: open), prekeys: ring, started: false)
         #expect(ratchetOff.engine.postQuantum == .kept(.published(1234)) && ratchetOff.engine.configuration.ratchet, "kept on, ratchet too")
     }

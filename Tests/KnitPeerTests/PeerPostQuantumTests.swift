@@ -1,10 +1,13 @@
 import Foundation
 import KnitCrypto
+import KnitMesh
 import KnitPeer
+import KnitStore
+import KnitWire
 import Testing
 
-/// `knit-peer`'s post-quantum switch (the `pqxdh` contract, §2): off unless `--pq`, and `--no-pq`, which plays an iPhone
-/// on iOS 18 to 25 in trial T5, is still taken.
+/// `knit-peer`'s post-quantum switch (the `pqxdh` contract, §2): on by default beside the ratchet since the paired change's
+/// interop run passed (revision 35), `--pq` still taken, and `--no-pq`, which plays an iPhone on iOS 18 to 25 in trial T5.
 @Suite struct PeerPostQuantumTests {
     private let home = ["HOME": "/home/tester"]
 
@@ -15,8 +18,8 @@ import Testing
         return options
     }
 
-    @Test func postQuantumIsOffUnlessTurnedOn() throws {
-        #expect(try !run([]).postQuantum)
+    @Test func postQuantumIsOnUnlessTurnedOff() throws {
+        #expect(try run([]).postQuantum && run([]).ratchet, "the default, beside the ratchet")
         #expect(try run(["--pq"]).postQuantum)
         #expect(try run(["run", "--name", "Peer", "--pq", "--feed", "pace"]).postQuantum)
         #expect(try !run(["--no-pq"]).postQuantum)
@@ -35,6 +38,58 @@ import Testing
             }
         }
         #expect(try !run(["--no-ratchet", "--no-pq"]).ratchet, "a peer from before both is still one")
+        let noRatchet = try run(["--no-ratchet"])
+        #expect(!noRatchet.ratchet && !noRatchet.postQuantum, "--no-ratchet alone takes post-quantum's default off with it")
+    }
+
+    /// A node built as `knit-peer run` builds it from the default options, which stand for the default build since the flip:
+    /// with the gate open it signs `CAP_PQ` and `pqv` into its profile and keeps the `pqkeys` frame it published; with the
+    /// gate shut, an iPhone below iOS 26, it stays classical, its ratchet bits and prekey as before, with no KEM prekey,
+    /// no bit and no frame (the `pqxdh` contract, §2).
+    @Test(arguments: [true, false])
+    func aDefaultNodePublishesPostQuantumOnlyWhereTheGateIsOpen(gateOpen: Bool) async throws {
+        let options = try run([])
+        let state = PeerState(directory: temporaryStateDirectory())
+        defer { try? FileManager.default.removeItem(atPath: state.directory) }
+        let keys = try state.loadIdentity().keys
+        let gate = PostQuantumGate { gateOpen }
+        let stores = MeshStores.inMemory(ownProfileStore: state.profileStore())
+        let node = PeerNode(
+            identity: keys,
+            prekeys: try state.ratchetPrekeys(for: keys, ratchet: options.ratchet, gate: gate),
+            ratchet: options.ratchet,
+            postQuantum: options.postQuantum,
+            postQuantumGate: gate,
+            stores: stores,
+            radio: PeerRadio(),
+            radioProfile: "android",
+            clock: StillClock(),
+            random: CountingGenerator(),
+            log: SilentLog()
+        ) { _ in
+            // Nothing reads the lines.
+        }
+        await node.start(name: "Peer")
+        let published = await waitUntil {
+            stores.ownProfile.load().capabilities != nil && (!gateOpen || stores.ownProfile.keptPqKeys() != .absent)
+        }
+        try #require(published, "the start published")
+        let own = stores.ownProfile.load()
+        let capabilities = try #require(own.capabilities)
+        #expect(capabilities.isSuperset(of: .ratchetSuite) && own.prekeyId != nil, "the ratchet either way")
+        #expect(capabilities.contains(.pq) == gateOpen, "\(capabilities)")
+        if gateOpen {
+            if case .kept(_, let version) = stores.ownProfile.keptPqKeys() {
+                #expect(own.pqv == version, "the profile names the frame it kept")
+            } else {
+                Issue.record("no pqkeys frame kept")
+            }
+            #expect(try state.loadPrekeys(for: keys).kemPrekeys.count == 1)
+        } else {
+            #expect(stores.ownProfile.keptPqKeys() == .absent && own.pqv == nil)
+            #expect(try state.loadPrekeys(for: keys, postQuantumGate: PostQuantumGate { true }).kemPrekeys.isEmpty, "none minted")
+        }
+        await node.stop()
     }
 
     /// Once the identity in the state directory has published, a start with `--no-ratchet` is refused: peers hold its

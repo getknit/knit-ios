@@ -60,9 +60,9 @@ public enum PeerCommand: Equatable, Sendable {
         refused unless --shared-adapter says other devices use them too; the peer then leaves every link it did not
         make alone. The forward-secrecy ratchet is on, as in the app, and keeps the peer's prekeys beside its
         identity; --no-ratchet runs the peer as a build from before it, and --ratchet, the default, is still taken.
-        Post-quantum is off unless --pq, as in the app until its interop run; --no-pq stands in for an iPhone on
-        iOS 18 to 25. It needs the ratchet, so --pq refuses --no-ratchet; once the peer's identity has published
-        post-quantum keys --no-pq keeps it on, and --no-ratchet is refused.
+        Post-quantum is on, as in the app, and --pq, the default, is still taken; --no-pq stands in for an iPhone on
+        iOS 18 to 25. It needs the ratchet, so --no-ratchet turns it off and --pq refuses --no-ratchet; once the
+        peer's identity has published post-quantum keys --no-pq keeps it on, and --no-ratchet is refused.
         The peer mints its own presence keys and hands them to its linked contacts under the ratchet, as the app does;
         --no-presence-keys mints and sends none.
         --blind airs a rotating tag in place of the node id, as a debug iPhone with its switch on does: the ios profile in
@@ -186,10 +186,11 @@ public struct RunOptions: Equatable, Sendable {
     /// identity, publishes one with the ratchet's bits in its profile, and seals and opens DMs with the ratchet.
     /// `--no-ratchet` turns it off, and the peer is what it was before the ratchet.
     public var ratchet = true
-    /// Post-quantum's switch (`MeshConfiguration.postQuantum`, the `pqxdh` contract, §2): off by default, as in the app
-    /// until the paired change's interop run passes, on with `--pq`, and off with `--no-pq`, which plays an iPhone on
-    /// iOS 18 to 25 in trial T5.
-    public var postQuantum = false
+    /// Post-quantum's switch (`MeshConfiguration.postQuantum`, the `pqxdh` contract, §2): on by default beside the ratchet,
+    /// as in the app since the paired change's interop run passed (revision 35), and with `--pq`, which an interop run
+    /// still passes. `--no-pq` turns it off, playing an iPhone on iOS 18 to 25 in trial T5, and `--no-ratchet` alone
+    /// turns it off too, since it needs the ratchet: the peer is then what it was before both.
+    public var postQuantum = true
     /// Whether the peer mints, rotates and sends its own presence keys (`MeshConfiguration.sendsOwnPresenceKeys`, ADR
     /// 2026-11.prsp): by default, as in the app; `--no-presence-keys` turns it off. They are sealed by the ratchet, so with
     /// `--no-ratchet`, which keeps no prekeys and so no generation, none is minted either.
@@ -260,7 +261,8 @@ public struct RunOptions: Equatable, Sendable {
         guard !(pqOn && ratchetOff) else {
             throw .invalid(flag: "--pq", value: "--no-ratchet")
         }
-        postQuantum = pqOn
+        // On unless `--no-pq`, or `--no-ratchet` without `--pq`, which the guard above has refused.
+        postQuantum = !pqOff && !ratchetOff
         presenceKeys = !flags.take(switch: "--no-presence-keys")
         blind = flags.take(switch: "--blind")
         stopReadingAfterSeconds = try Self.stopReadingAfter(flags.take("--stop-reading-after"))

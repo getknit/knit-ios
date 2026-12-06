@@ -11,6 +11,7 @@
                 InfoPoint(symbol: "point.3.connected.trianglepath.dotted", text: Copy.Chat.encryptionSealed),
                 InfoPoint(symbol: "face.smiling", text: Copy.Chat.encryptionReactions),
                 InfoPoint(symbol: "key", text: Copy.Chat.encryptionSecrecy),
+                InfoPoint(symbol: "atom", text: Copy.Chat.encryptionPostQuantum),
             ]
         }
 

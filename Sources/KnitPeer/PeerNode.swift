@@ -23,10 +23,10 @@ public actor PeerNode {
     private var forwarding: Task<Void, Never>?
 
     /// A node for `identity` on `radio`, with the ratchet prekeys `prekeys` (``PeerState/loadPrekeys(for:)``), or none,
-    /// and the ratchet's switch at `ratchet` (on unless `--no-ratchet`), post-quantum's at `postQuantum` (`--pq`) under
-    /// `postQuantumGate`, our own presence keys at `presenceKeys` (on unless `--no-presence-keys`), which records its
-    /// generations in the item `prekeys` keeps, and the ratchet's switch publishing the newest prekey only when `prekeys`
-    /// keeps one.
+    /// and the ratchet's switch at `ratchet` (on unless `--no-ratchet`), post-quantum's at `postQuantum` (on unless `--no-pq`
+    /// or `--no-ratchet`) under `postQuantumGate`, our own presence keys at `presenceKeys` (on unless `--no-presence-keys`),
+    /// which records its generations in the item `prekeys` keeps, and the ratchet's switch publishing the newest prekey only
+    /// when `prekeys` keeps one.
     /// `stateDirectory`, when given, is where a profile lie left set by the last run is found at the start
     /// (``ProfileLies/recoverAtStart(stateDirectory:mesh:stores:log:)``), `--lying` or not. `lying` is what `--lying`
     /// wraps, which `stores` and `radio` must already be built over (``PeerLyingParts/wrapping(_:profileStore:localId:stateDirectory:random:log:)``);

@@ -690,7 +690,7 @@ class Peer(Node):
         # False passes `--no-ratchet`, a peer from before the ratchet.
         self.ratchet = ratchet
         # knit-peer's post-quantum switch (the pqxdh contract, §2): True passes `--pq`, False `--no-pq` (an iPhone on iOS 18
-        # to 25, trial T5), and None neither, the peer's own default.
+        # to 25, trial T5), and None neither, the peer's own default: on beside the ratchet since the flip (revision 35).
         self.pq = pq
         # knit-peer's test switches: nodes it never takes as sighted, so it never dials them and admits their dials
         # unsighted; in the `ios` profile, a doorbell served without the payload, so an A3 phone never sights it; and
