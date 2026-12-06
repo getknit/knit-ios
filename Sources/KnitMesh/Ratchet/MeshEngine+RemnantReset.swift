@@ -1,5 +1,4 @@
 import KnitCrypto
-import KnitStore
 import KnitWire
 
 /// The owed reset a locked peer's classical remnant draws (the `pqxdh` contract, §8, revisions 22, 25 and 28, F4). The engine
