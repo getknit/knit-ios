@@ -10563,12 +10563,14 @@ def _pq_order(
     run.step(f"{order}-dm-phone-to-node", lambda: _arrival(peer, inbound, 120))
     seed = f"{nonce}-node-pq".replace(" ", "-")
     out_body = f"interop pq photo from node {nonce}"
-    photo = _ios_photo(peer, "dm", phone_id, out_body, _noise_jpeg(seed))
+    # A photo that waits for a key (no session yet, `pendingKey`) fails its step: the run goes on to its counters and
+    # the advert's restore, never ends in a traceback.
+    photo = run.step(f"{order}-photo-node-sent", lambda: _ios_photo(peer, "dm", phone_id, out_body, _noise_jpeg(seed))) or {}
     run.step(f"{order}-photo-node-to-phone", lambda: poll(lambda: _has(phone.state(peer_id), out_body), 90) and {})
     run.step(
         f"{order}-photo-node-to-phone-bytes",
         lambda: poll(lambda: _phone_got_file(phone, photo["attachmentHash"], peer_id), 180),
-        hash=photo["attachmentHash"],
+        hash=photo.get("attachmentHash"),
     )
     run.step(f"{order}-photo-node-sealed-with-the-ratchet", lambda: _ratchet_form(peer, photo.get("id"), group=False))
     back = f"interop pq photo from phone {nonce}"

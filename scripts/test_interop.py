@@ -1932,7 +1932,7 @@ class PqTest(unittest.TestCase):
                 "classical-counters-still", "restart-with-pq", "custody-converges-after-restart", "photo-pulls-settle-after-restart",
                 "node-pins-the-phone-prekey-again", "phone-pins-pqkeys", "node-pins-pqkeys", "trigger-dm-arrives", "reroot-init-is-v4",
                 "pq-root-agreed", "dm-node-to-phone-delivered", "dm-node-to-phone-shown", "dm-node-sealed-with-the-ratchet",
-                "dm-phone-to-node", "photo-node-to-phone", "photo-node-to-phone-bytes", "photo-node-sealed-with-the-ratchet",
+                "dm-phone-to-node", "photo-node-sent", "photo-node-to-phone", "photo-node-to-phone-bytes", "photo-node-sealed-with-the-ratchet",
                 "photo-phone-to-node", "pq-root-holds", "pq-counters", "ratchet-drops",
             ],
         )
