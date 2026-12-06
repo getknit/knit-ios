@@ -79,6 +79,32 @@ import Testing
         #expect(!again, "dave's kept")
     }
 
+    /// The heal's sweep covers every classical session, confirmed or not, as Android's tick does (`classicalSessionPeers`,
+    /// `MeshManager.kt:3055`): our own plain classical init, unanswered, whose at-once re-root the pacer's hourly budget
+    /// refused at the pin, is re-rooted by the first heal once the budget is back.
+    @Test func theHealsSweepRetriesAnUnconfirmedClassicalSessionThePacerRefused() throws {
+        let fixture = try fixture()
+        let bob = try AndroidPeer(peers[1])
+        try fixture.pin(bob)
+        fixture.stores.conversations.accept(bob.nodeId.string)
+        _ = try #require(fixture.engine.sendDirectMessage("unanswered", to: bob.nodeId))
+        let held = try #require(fixture.engine.ratchet.session(of: bob.nodeId))
+        #expect(!held.confirmed && !held.pq.postQuantum, "our own classical init, unanswered")
+        // The hour's budget spent on peers we hold no session with, whose slots then free.
+        let monotonic = fixture.clock.monotonicMilliseconds()
+        for seed in 100..<(100 + PqRootPacer.maxPerHour) {
+            let started = fixture.engine.postQuantumState.pacer.tryStart(TestPeer(seed: seed).nodeId, now: monotonic)
+            #expect(started)
+            fixture.engine.postQuantumState.pacer.settle(now: monotonic) { _, _ in false }
+        }
+        try pinKeys(of: bob.peer, on: fixture, tag: "bob")
+        #expect(fixture.engine.postQuantumCounts.pqReRootsSent == 0, "refused at the pin: no slot")
+        fixture.advance(PqRootPacer.hourMilliseconds)
+        fixture.engine.heal()
+        #expect(fixture.engine.postQuantumCounts.pqReRootsSent == 1, "the sweep re-rooted it")
+        #expect(fixture.engine.ratchet.session(of: bob.nodeId)?.pq.postQuantum == true)
+    }
+
     /// The session layer reaches its engine weakly: once the engine is gone, its target reads as waiting and its peers as
     /// locked, so nothing classical is decided on a read that did not happen.
     @Test func theSessionLayersReadsOutliveTheirEngineAsWaitingAndLocked() throws {

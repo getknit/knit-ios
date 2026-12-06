@@ -41,9 +41,11 @@ extension MeshEngine {
         }
     }
 
-    /// Every confirmed classical session's at-once re-root, at the heal.
+    /// Every classical session's at-once re-root, at the heal, confirmed or not, as Android's tick covers every one
+    /// (`MeshManager.kt:3055` at `138c15403`): an unconfirmed one whose re-root a full pacer refused is retried here too,
+    /// and the session layer's own rules decline what must wait (the minute over our own reset, the responder's skew wait).
     func reRootAtOnceSweep() {
-        guard configuration.ratchet, postQuantum.isOn, let peers = ratchet.confirmedPeers() else {
+        guard configuration.ratchet, postQuantum.isOn, let peers = ratchet.classicalSessionPeers() else {
             return
         }
         for peer in peers where nodeId < peer {
@@ -140,4 +142,19 @@ internal struct ReRootSend {
     let overPendingClassicalInit: Bool
     /// With ``overPendingClassicalInit``, the root tag of the classical init it replaced, whose ✓✓ are re-sent (F2).
     let abandonedRootTag: Int64?
+}
+
+extension RatchetSessions {
+    /// The peers we hold a classical session with, confirmed or not, in node id order, read in a unit of its own: the at-once
+    /// re-root's candidates at the heal (`classicalSessionPeers`, knit-next `RatchetSessions.kt:1670` at `138c15403`; the
+    /// `pqxdh` contract, §9). `nil` when a store failed, and when asked inside a caller's unit.
+    func classicalSessionPeers() -> [NodeId]? {
+        let unit = transactor.atomically { () -> [NodeId]? in
+            store.sessionPeerIds().filter { store.session($0).map { !$0.postQuantum } ?? false }
+        }
+        guard case .committed(let peers) = unit else {
+            return nil
+        }
+        return peers
+    }
 }

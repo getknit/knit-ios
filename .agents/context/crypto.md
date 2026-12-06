@@ -950,8 +950,8 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
 - **Who initiates v4.** `RatchetSessions` takes a `peerKem` reader, built in `MeshEngine.init` over
   `PostQuantumReadiness.kem`: the peer's pinned KEM prekey while post-quantum is on and the `pqkeys` frame it came in is
   no older than 28 days. A session or a re-root started toward a ready peer is v4; a session already held is sealed on
-  as it is. A plain pending classical init of ours toward a ready peer is re-rooted, never marked
-  (`.classicalInitTowardReady`).
+  as it is. A plain pending classical init of ours toward a ready peer is re-rooted, never marked, whatever the cause,
+  after-wipe included, checked before after-wipe as Android's `initLeft` is (`.classicalInitTowardReady`).
 - **The row.** `initiate` stores `kpkid` and `kct`, never the secret; the confirm, a race loss, a replacement and a
   reclaim clear them. `postQuantum` and `previousPostQuantum` are set outright at every era change (establish, replace,
   race either way, reclaim's swap, our own re-root, `retirePrevRoot`).
@@ -994,7 +994,8 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
   `CAP_PQ` or pinned does (`RatchetSessions.pqPeer`, revision 22's F1), where a classical peer's reset restarts at 1 and
   purges; `resetPlan` declines it over a pq root, inside our pending reset's minute and while the responder's skew wait
   runs. `reRootAtSeal` seals it in a DM's send unit before the DM; `reRootAtOnceIfDue` (smaller id, keep set, a DM in
-  7 days, `PqRootPacer`: 4 in flight, 30 an hour, 15 min) runs at a pin, at accept and at the heal.
+  7 days, `PqRootPacer`: 4 in flight, 30 an hour, 15 min) runs at a pin, at accept and at the heal, whose sweep covers
+  every classical session, confirmed or not (`RatchetSessions.classicalSessionPeers`, Android's tick).
 - **Ticks and key requests** start a session as any seal does, v4 toward a ready peer, accepted or not (§7 as written,
   the `quiet-ticks` contract).
 - **Revision 22 to 26's repairs** (ADR 2026-12.w2fp, amended). The ✓✓ filed under an abandoned classical init's root
@@ -1008,9 +1009,9 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
   settles a day after its newest remnant or by the clock rule, with no root tag, and a re-raise runs at once with its
   declines kept, revisions 29 to 33). `downgradeEvidence`'s own-init gate holds only while
   our v4 init is unconfirmed (revision 30). The reinstalled node's reset toward a `CAP_PQ` peer is held
-  (`reinstallResetWaits`) and fires at the pin, an accept or an unblock toward a kept peer or a group co-member
+  (`reinstallResetWaits`) and fires at the pin, an accept, a verify or an unblock toward a kept peer or a group co-member
   (`releaseOwedReset`), never dropped, and always after the remnant's owed v4 reset is retried at the same trigger
-  (revision 34).
+  (revision 34). A DM written to the peer is no such trigger (`onAuthoredDm(_:)`, Android's `onAuthoredDm`).
 
 ### The group form
 

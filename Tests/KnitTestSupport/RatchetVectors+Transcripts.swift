@@ -236,6 +236,9 @@ extension RatchetVectors {
         public let plaintextSealed: String?
         /// Whether a re-root asks the peer to re-seal its unacked day, as a reset does.
         public let reSealsWindow: Bool? // swiftlint:disable:this discouraged_optional_boolean - absent in the file means false
+        /// On a `reset` step, `true` where the peer's stored profile carries `CAP_PQ` (`transcriptFormat.pq.fields`), so the
+        /// reset keeps eras as a re-root does (the `pqxdh` contract, §9, revisions 22 and 25, F1).
+        public let pqCapable: Bool? // swiftlint:disable:this discouraged_optional_boolean - absent in the file means false
 
         private enum CodingKeys: String, CodingKey {
             case step = "step"
@@ -282,6 +285,7 @@ extension RatchetVectors {
             case plaintextOffered = "plaintextOffered"
             case plaintextSealed = "plaintextSealed"
             case reSealsWindow = "reSealsWindow"
+            case pqCapable = "pqCapable"
         }
     }
 

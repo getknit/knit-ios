@@ -5,8 +5,8 @@
 /// decodes today still relays. A receiver whose post-quantum is on checks the lengths (1,568, 64, 2,592 and 4,627 bytes)
 /// and that `kem.id` is 1 or more before any signature (contract §4).
 public struct PqKeysContent: CBORRepresentable, Equatable {
-    /// The most `signed` bytes a `pqkeys` frame may carry (`MAX_PQKEYS_SIGNED_BYTES`): the inbound handler drops a larger
-    /// one at the door before decode, as an oversized profile is, from phase 2; nothing enforces it yet.
+    /// The most `signed` bytes a `pqkeys` frame may carry (`MAX_PQKEYS_SIGNED_BYTES`): every door that takes one drops a
+    /// larger one before decode, as an oversized profile is (`MeshEngine.refusesOversizePqKeys`).
     public static let maxSignedBytes = 10_240
 
     /// The publish's wall clock, ms: `max(now, last published + 1)`.

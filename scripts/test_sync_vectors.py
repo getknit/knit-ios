@@ -5,6 +5,7 @@ cut down to the shapes §13 of `SPOOL_PROTOCOL.md` and §5 of `RELAY_INVITE.md` 
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -159,6 +160,57 @@ class SpoolVectorTests(unittest.TestCase):
         paths = [source["path"] for source in self.vectors["source"]]
         self.assertEqual(paths, ["docs/SPOOL_PROTOCOL.md", "docs/RELAY_INVITE.md"])
         self.assertFalse(any(source["uncommitted"] for source in self.vectors["source"]))
+
+
+@unittest.skipUnless(shutil.which("git"), "the fixture is a git repository, and the CI image for script tests has no git")
+class AheadOfPinTests(unittest.TestCase):
+    """A copy that took one entry ahead of the pin (`source.aheadOfPin`): `--check` reads the rest against the pin and that
+    entry against its own commit, and a sync keeps it until the checkout brings it."""
+
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        root = Path(self.directory.name)
+        self.knit_next = root / "knit-next"
+        (self.knit_next / "vectors").mkdir(parents=True)
+        self.commits = [self.commit({"vectors": {"a": "01"}}), self.commit({"vectors": {"a": "01", "b": "02"}})]
+        self.vectors = root / "Vectors"
+        self.vectors.mkdir()
+        self.saved = sync_vectors.VECTORS
+        sync_vectors.VECTORS = self.vectors
+        record = {"commit": self.commits[1], "path": "vectors/x.json", "section": "vectors", "entries": ["b"]}
+        held = {"source": {"commit": self.commits[0], "aheadOfPin": [record]}, "vectors": {"a": "01", "b": "02"}}
+        (self.vectors / "x.json").write_text(json.dumps(held), encoding="utf-8")
+
+    def tearDown(self) -> None:
+        sync_vectors.VECTORS = self.saved
+        self.directory.cleanup()
+
+    def commit(self, content: dict) -> str:
+        (self.knit_next / "vectors" / "x.json").write_text(json.dumps(content), encoding="utf-8")
+        if not (self.knit_next / ".git").exists():
+            subprocess.run(["git", "-C", str(self.knit_next), "init", "-q"], check=True)
+        for command in (["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "t"]):
+            subprocess.run(["git", "-C", str(self.knit_next), *command], check=True)
+        return sync_vectors.git(self.knit_next, "rev-parse", "HEAD")
+
+    def test_the_pin_and_the_entry_taken_ahead_both_match(self) -> None:
+        self.assertFalse(sync_vectors.is_stale("x.json", {"source": {}, "vectors": {"a": "01"}}, self.knit_next))
+
+    def test_a_pinned_entry_that_moved_is_stale(self) -> None:
+        self.assertTrue(sync_vectors.is_stale("x.json", {"source": {}, "vectors": {"a": "03"}}, self.knit_next))
+
+    def test_an_entry_taken_ahead_that_its_commit_does_not_hold_is_stale(self) -> None:
+        held = json.loads((self.vectors / "x.json").read_text(encoding="utf-8"))
+        held["vectors"]["b"] = "ff"
+        (self.vectors / "x.json").write_text(json.dumps(held), encoding="utf-8")
+        self.assertTrue(sync_vectors.is_stale("x.json", {"source": {}, "vectors": {"a": "01"}}, self.knit_next))
+
+    def test_a_sync_keeps_the_entry_until_the_checkout_brings_it(self) -> None:
+        kept = sync_vectors.carry_ahead("x.json", {"source": {}, "vectors": {"a": "01"}})
+        self.assertEqual(kept["vectors"], {"a": "01", "b": "02"})
+        self.assertEqual(kept["source"]["aheadOfPin"][0]["entries"], ["b"])
+        brought = sync_vectors.carry_ahead("x.json", {"source": {}, "vectors": {"a": "01", "b": "02"}})
+        self.assertNotIn("aheadOfPin", brought["source"])
 
 
 if __name__ == "__main__":

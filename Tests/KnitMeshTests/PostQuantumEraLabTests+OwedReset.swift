@@ -263,4 +263,18 @@ extension PostQuantumEraLabTests {
         lab[0].engine.unblock(bob.nodeId)
         owedWentFirst(lab, resets: resets)
     }
+
+    /// A DM written to bob is no restore trigger (§8, "Restore": "exactly these"; Android's `onAuthoredDm` fires neither):
+    /// both debts stay as they were, the owed one inside its back-off, and the accept after it sends them in order.
+    @Test func aWrittenDmFiresNeitherTheOwedRetryNorTheRestoreReset() throws {
+        let lab = try confirmedPq()
+        let resets = owingBoth(lab)
+        let owed = lab[0].engine.postQuantumState.remnantResets.owed(bob.nodeId)
+        _ = try #require(lab[0].engine.sendDirectMessage("written, not accepted", to: bob.nodeId))
+        #expect(resetLines(lab, 0) == resets, "no reset on the DM")
+        #expect(lab[0].engine.postQuantumState.remnantResets.owed(bob.nodeId) == owed, "the owed v4 reset untouched")
+        #expect(lab[0].engine.postQuantumState.owedResets == [bob.nodeId], "the restore reset still held")
+        lab[0].engine.onAccepted(bob.nodeId)
+        owedWentFirst(lab, resets: resets)
+    }
 }

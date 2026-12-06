@@ -27,6 +27,12 @@ HELLO variant and the invite links) and leaves out the commons, attachments, TUR
 `--only` copies or checks the files it names and nothing else, and leaves the alias words alone. It is for a
 file that lands on a knit-next branch before the pin moves: the other copies keep the provenance they have.
 
+A copy may also hold single entries taken ahead of the pin, verbatim from a later knit-next commit, where a whole sync
+would bring entries this build does not model. Its `source` lists each under `aheadOfPin` (the commit, the path and
+the entries' names in one section). `--check` compares the rest with the checkout, and each listed entry with that
+commit's file, read with `git show`; a sync keeps every listed entry the checkout lacks, and drops from the list
+those it now brings.
+
 `Sources/KnitCrypto/AliasWords.swift` is generated from `identity/AliasWords.kt`. If the lists differ by one
 word, the two platforms show different names for the same person.
 
@@ -256,11 +262,70 @@ def without_source(content: dict) -> dict:
     return {key: value for key, value in content.items() if key != "source"}
 
 
-def is_stale(name: str, fresh: dict) -> bool:
-    committed = VECTORS / name
-    if not committed.is_file():
+def ahead_of_pin(content: dict) -> list[dict]:
+    """The entries a copy took ahead of the pin (`source.aheadOfPin`), each `{commit, path, section, entries}`."""
+    source = content.get("source")
+    return source.get("aheadOfPin", []) if isinstance(source, dict) else []
+
+
+def without_ahead(content: dict, records: list[dict]) -> dict:
+    """`content` without `source` and without every entry `records` lists."""
+    body = without_source(content)
+    for record in records:
+        section = body.get(record["section"])
+        if isinstance(section, dict):
+            body[record["section"]] = {key: value for key, value in section.items() if key not in record["entries"]}
+    return body
+
+
+def ahead_matches(knit_next: Path, record: dict, committed: dict) -> bool:
+    """Whether each entry `record` lists is, in `committed`, byte for byte what its commit's file holds."""
+    try:
+        text = git(knit_next, "show", f"{record['commit']}:{record['path']}")
+    except subprocess.CalledProcessError:
+        print(f"sync-vectors: {knit_next} has no {record['path']} at {record['commit'][:9]}", file=sys.stderr)
+        return False
+    source = json.loads(text).get(record["section"], {})
+    held = committed.get(record["section"], {})
+    return all(entry in source and held.get(entry) == source[entry] for entry in record["entries"])
+
+
+def is_stale(name: str, fresh: dict, knit_next: Path) -> bool:
+    committed_path = VECTORS / name
+    if not committed_path.is_file():
         return True
-    return without_source(json.loads(committed.read_text(encoding="utf-8"))) != without_source(fresh)
+    committed = json.loads(committed_path.read_text(encoding="utf-8"))
+    records = ahead_of_pin(committed)
+    if any(not ahead_matches(knit_next, record, committed) for record in records):
+        return True
+    # An entry taken ahead that the checkout also holds must hold it the same.
+    for record in records:
+        fresh_section = fresh.get(record["section"], {})
+        held = committed.get(record["section"], {})
+        if any(entry in fresh_section and fresh_section[entry] != held.get(entry) for entry in record["entries"]):
+            return True
+    return without_ahead(committed, records) != without_ahead(fresh, records)
+
+
+def carry_ahead(name: str, fresh: dict) -> dict:
+    """`fresh` with every entry the committed copy took ahead of the pin that the checkout lacks, and their records."""
+    committed_path = VECTORS / name
+    if not committed_path.is_file():
+        return fresh
+    committed = json.loads(committed_path.read_text(encoding="utf-8"))
+    kept: list[dict] = []
+    for record in ahead_of_pin(committed):
+        section = fresh.get(record["section"])
+        if not isinstance(section, dict):
+            continue
+        missing = [entry for entry in record["entries"] if entry not in section]
+        for entry in missing:
+            section[entry] = committed[record["section"]][entry]
+        if missing:
+            kept.append({**record, "entries": missing})
+    if kept:
+        fresh["source"] = {**fresh["source"], "aheadOfPin": kept}
+    return fresh
 
 
 def render(content: dict) -> str:
@@ -306,7 +371,7 @@ def main() -> int:
     skipped = f"; {', '.join(absent)} not in that checkout, so not compared" if absent else ""
 
     if args.check:
-        stale = [name for name, fresh in files.items() if is_stale(name, fresh)]
+        stale = [name for name, fresh in files.items() if is_stale(name, fresh, args.knit_next)]
         # The generated header names a commit; compare the lists, not the stamp.
         if words is not None and ALIAS_OUTPUT.read_text(encoding="utf-8").split("\n", 1)[1] != words.split("\n", 1)[1]:
             stale.append(ALIAS_OUTPUT.name)
@@ -318,7 +383,7 @@ def main() -> int:
 
     VECTORS.mkdir(parents=True, exist_ok=True)
     for name, content in files.items():
-        (VECTORS / name).write_text(render(content), encoding="utf-8")
+        (VECTORS / name).write_text(render(carry_ahead(name, content)), encoding="utf-8")
     written = list(files)
     if words is not None:
         ALIAS_OUTPUT.write_text(words, encoding="utf-8")

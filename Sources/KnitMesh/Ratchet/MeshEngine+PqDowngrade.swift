@@ -247,6 +247,14 @@ extension MeshEngine {
         return waits
     }
 
+    /// What writing a DM to `peer` does: ``onAccepted(_:)``, but it is no restore trigger (the `pqxdh` contract, §8,
+    /// "Restore": a pin, a DM accept or verify, an unblock, "exactly these"), so neither the owed v4 reset's retry nor the
+    /// held reinstalled-node reset fires on it, as Android's `onAuthoredDm` fires neither (`MeshManager.kt:2626-2639` at
+    /// `138c15403`). They wait for a real trigger, or the heal's pass for the owed one.
+    func onAuthoredDm(_ peer: NodeId) {
+        onAccepted(peer, restores: false)
+    }
+
     /// Sends the reinstalled-node reset held for `peer` (``reinstallResetWaits(for:)``) once it may go: this phone is ready
     /// toward `peer`, and `peer` is in the keep set or a co-member of a group we hold and have not left, a blocked one
     /// included, since ADR 010 keeps seeds flowing to it and this reset forces its seed flush (qerd). Read now, at the pin,

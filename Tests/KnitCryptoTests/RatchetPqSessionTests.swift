@@ -9,10 +9,12 @@ import Testing
 /// knit-next's post-quantum DM transcripts (`ratchet-v1.json`'s `dmV4`, the `pqxdh` contract, "Vectors"), replayed through
 /// ``RatchetSessions`` as knit-next's `RatchetTranscript` replays them: a v4 opening, a re-root of a classical session with a
 /// frame of the old root still on its way, and a re-root over the initiator's own pending classical reset, which a locked
-/// peer refused. Every party is a real facade over a memory store, on the engine ``ReplayParty`` feeds its listed draws, the
-/// `kem` draws through the encapsulation seam; it is ready toward, and has locked, each peer its `kemPins` names, and each a
-/// later `pinKem` step names. Every seal must give the listed envelope byte for byte, every open the listed outcome and
-/// plaintext, and after every step the actor's state must digest to the listed one, its post-quantum half included.
+/// peer refused, and a classical reset toward a peer whose profile carries `CAP_PQ`, which keeps the old root's receive
+/// state so a frame of that root still in flight opens. Every party is a real facade over a memory store, on the engine
+/// ``ReplayParty`` feeds its listed draws, the `kem` draws through the encapsulation seam; it is ready toward, and has
+/// locked, each peer its `kemPins` names, and each a later `pinKem` step names. Every seal must give the listed envelope
+/// byte for byte, every open the listed outcome and plaintext, and after every step the actor's state must digest to the
+/// listed one, its post-quantum half included.
 @Suite(.enabled(if: PostQuantumGate.system.isAvailable(), "ML-KEM needs iOS 26 or macOS 26"))
 struct RatchetPqSessionTests {
     static let file = RatchetVectors.file
@@ -26,7 +28,7 @@ struct RatchetPqSessionTests {
     /// Every transcript is one this replay knows, and every step an op it runs, so a sync that adds another fails here until
     /// someone decides how to replay it.
     @Test func everyPostQuantumTranscriptIsReplayed() {
-        #expect(Self.names == ["v4Opening", "reRoot", "reRootOverOwnReset"])
+        #expect(Self.names == ["v4Opening", "reRoot", "reRootOverOwnReset", "resetTowardPqPeerKeepsEras"])
         for transcript in Self.file.dmV4 {
             #expect(transcript.steps.allSatisfy { PqSessionReplay.ops.contains($0.op) }, "\(transcript.name)")
             for rule in transcript.steps.compactMap(\.decidedBy) {
@@ -225,6 +227,10 @@ struct PqSessionReplay {
         }
         let aad = try self.aad(step, actor: actor, peer: peer)
         let drawn = actor.replay.draws.count
+        // A classical reset toward a post-quantum peer keeps eras as a re-root does (revisions 22 and 25, F1): the engine's
+        // `pqPeer` reads the profile's `CAP_PQ` (`transcriptFormat.pq.fields`' `pqCapable`) or a pin of the peer's keys.
+        let keepsEras = step.pqCapable == true || actor.replay.kemPins[peer.replay.name] != nil
+        actor.sessions.pqPeer = { _ in keepsEras }
         let answer = actor.sessions.sealResetDm(
             to: peer.replay.identity.bundle,
             prekey: pin.prekey,

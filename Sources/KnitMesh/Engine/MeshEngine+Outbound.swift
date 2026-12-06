@@ -80,7 +80,7 @@ extension MeshEngine {
         // Writing to them accepts them, once the row is stored, and the DM's own init is the first contact (ADR 2026-11.a25p).
         if configuration.ratchet {
             let sent = sendDirect(record, to: recipient, as: directScheme(for: record, to: stores.peers.peer(recipient)))
-            onAccepted(recipient)
+            onAuthoredDm(recipient)
             return sent
         }
         let sealed = seal(Self.content(of: record), id: id, sentAt: sentAt, to: recipient)

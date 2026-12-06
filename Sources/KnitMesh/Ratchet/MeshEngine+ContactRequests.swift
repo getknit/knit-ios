@@ -214,6 +214,11 @@ extension MeshEngine {
     /// Steps 1 and 2 are keyed on the session, never on a request, which is the user's view alone: an unmarked init, a
     /// dismissed request and one the cap dropped are answered alike. A session read that fails does nothing more.
     func onAccepted(_ peer: NodeId) {
+        onAccepted(peer, restores: true)
+    }
+
+    /// ``onAccepted(_:)``; with `restores` false, for a DM written to them (``onAuthoredDm(_:)``), no restore trigger fires.
+    func onAccepted(_ peer: NodeId, restores: Bool) {
         guard peer != nodeId else {
             return
         }
@@ -228,13 +233,17 @@ extension MeshEngine {
         // entering the keep set locks the peer, so a classical session with it re-roots (the `pqxdh` contract, §8, §9).
         defer {
             flushPendingGroupKeys(for: peer, force: false)
-            reRootAtOnceIfDue(peer)
             // The ✓✓ of an abandoned init of ours held apart while we were quiet toward them (the `pqxdh` contract, §9, F2).
             releaseQuietReAcks(of: peer, accepted: true)
             // A reinstalled-node reset held for a peer outside the keep set goes now that it is in (§8, revision 25), after the
             // owed v4 reset, which its marker would otherwise floor (revision 34).
-            retryOwedRemnantReset(of: peer, force: true)
-            releaseOwedReset(to: peer)
+            if restores {
+                retryOwedRemnantReset(of: peer, force: true)
+                releaseOwedReset(to: peer)
+            }
+            // The re-root last, as at the pin and in Android's tick: first, its stamp would decline the held reset as "still on
+            // its way", after `releaseOwedReset` had taken it, and drop it (§8: never dropped).
+            reRootAtOnceIfDue(peer)
         }
         if let debt = presentation.answers.takeDebt(of: peer) {
             answer(debt, of: peer)

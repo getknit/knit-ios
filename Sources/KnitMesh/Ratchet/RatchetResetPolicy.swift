@@ -122,18 +122,21 @@ public enum RatchetResetPolicy {
         if pendingInit, session.initPkid != prekeyId {
             return Plan(action: .reRoot, decidedBy: .initOnARetiredPrekey)
         }
+        // `initiate` stamps `establishedAt` with the `now` a reset stamps; a plain first seal leaves the stamp at 0.
+        let plainInit = pendingInit && session.lastResetSentAt < session.establishedAt
+        // A mark would seal under our classical init, which the peer's lock refuses; toward a peer we are ready toward, a
+        // reset is v4 whatever asks for it (`towardReadyPeer`, the `pqxdh` contract, §7, revision 1). Checked before
+        // after-wipe, as Android's `initLeft` is (`RatchetSessions.kt:1315-1316` at `138c15403`), so an after-wipe reset over
+        // that init re-roots rather than marks.
+        if plainInit, towardReadyPeer, !session.pq.postQuantum {
+            return Plan(action: .reRoot, decidedBy: .classicalInitTowardReady)
+        }
         if cause == .afterWipe {
             let action: Plan.Action = session.lastResetSentAt > 0 ? .decline("a reset already went since the restore") : .mark
             return Plan(action: action, decidedBy: .afterWipe)
         }
         if pendingInit {
-            // `initiate` stamps `establishedAt` with the `now` a reset stamps; a plain first seal leaves the stamp at 0.
-            if session.lastResetSentAt < session.establishedAt {
-                // A mark would seal under our classical init; toward a peer we are ready toward, a reset is v4
-                // (`towardReadyPeer`, the `pqxdh` contract, §7, revision 1).
-                if towardReadyPeer, !session.pq.postQuantum {
-                    return Plan(action: .reRoot, decidedBy: .classicalInitTowardReady)
-                }
+            if plainInit {
                 return Plan(action: .mark, decidedBy: .plainInit)
             }
             let inFlight = now &- session.lastResetSentAt < resetReplacementMilliseconds
@@ -219,7 +222,7 @@ extension RatchetResetPolicy {
             /// No pending init, and no answered-init floor applies.
             case noPendingInit
             /// Our own init is pending, plain and classical, toward a peer this phone is ready toward: re-rooted with a
-            /// post-quantum init, never marked (the `pqxdh` contract, §7, revision 1).
+            /// post-quantum init, never marked, whatever the cause, after-wipe included (the `pqxdh` contract, §7, revision 1).
             case classicalInitTowardReady
         }
 

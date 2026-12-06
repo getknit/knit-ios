@@ -202,6 +202,34 @@ import Testing
         #expect(try bob.open(reset, from: alice) == RatchetSessions.resetPlaintext)
     }
 
+    /// After a restore too (§7, revision 1): the after-wipe reset over our plain classical init toward a ready peer re-roots
+    /// with a v4 init, never the marker under that init, which the peer's lock refuses; Android checks it first
+    /// (`initLeft`, `RatchetSessions.kt:1315`).
+    @Test func anAfterWipeResetOverOurClassicalInitTowardAReadyPeerIsReRootedNeverMarked() throws {
+        let (alice, bob) = (try Side(), try Side())
+        _ = try alice.seal("hello", to: bob)
+        alice.ready(toward: bob)
+        guard case .sealed(let reset, let plan) = try alice.reset(to: bob, now: Self.now + 1, cause: .afterWipe) else {
+            Issue.record("the reset goes")
+            return
+        }
+        #expect(plan == RatchetResetPolicy.Plan(action: .reRoot, decidedBy: .classicalInitTowardReady))
+        #expect(reset.version == EncEnvelope.Version.pqInit && reset.ratchet?.flags == RatchetHeader.resetFlag)
+        #expect(try bob.open(reset, from: alice) == RatchetSessions.resetPlaintext)
+    }
+
+    /// Not ready toward the peer, the after-wipe reset over the same init is still its marker.
+    @Test func anAfterWipeResetOverOurClassicalInitTowardAClassicalPeerMarks() throws {
+        let (alice, bob) = (try Side(), try Side())
+        _ = try alice.seal("hello", to: bob)
+        guard case .sealed(let mark, let plan) = try alice.reset(to: bob, now: Self.now + 1, cause: .afterWipe) else {
+            Issue.record("the mark goes")
+            return
+        }
+        #expect(plan == RatchetResetPolicy.Plan(action: .mark, decidedBy: .afterWipe))
+        #expect(mark.version == EncEnvelope.Version.ratchet && mark.ratchet?.flags == RatchetHeader.resetFlag)
+    }
+
     @Test func aReRootKeepsTheDrainedRootsKind() throws {
         let (alice, bob) = (try Side(), try Side())
         alice.ready(toward: bob)

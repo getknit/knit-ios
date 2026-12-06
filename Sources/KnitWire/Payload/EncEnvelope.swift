@@ -1,8 +1,10 @@
 /// A sealed message (`EncEnvelope` in knit-next's `Wire.kt`).
 ///
-/// Version 1 (``Version/staticKeys``) is the only one this build seals and opens: an AES-256-GCM body and
-/// one HPKE-wrapped key per recipient. Versions 2 and 3 are the epoch ratchet, and version 4 its post-quantum init form;
-/// they are decoded so a frame that carries one can be relayed and carried, then dropped locally.
+/// Version 1 (``Version/staticKeys``) is an AES-256-GCM body and one HPKE-wrapped key per recipient, sealed toward a peer
+/// whose profile carries no ratchet. Versions 2 and 3 are the epoch ratchet, and version 4 its post-quantum init form
+/// (ADR 2026-10.b4yk, ADR 2026-12.w2fp): `KnitMesh` seals and opens them with the ratchet on, version 4 only with
+/// post-quantum on too. A build that does not open a version still decodes it, so the frame is relayed and carried,
+/// then dropped locally.
 public struct EncEnvelope: CBORRepresentable, Equatable {
     /// The envelope's sealing scheme. An unknown value is a delivery gate, never a relay gate.
     public enum Version {
@@ -13,8 +15,8 @@ public struct EncEnvelope: CBORRepresentable, Equatable {
         /// The v3 compact DM ratchet.
         public static let compactRatchet = 3
         /// The post-quantum init form of a DM (the `pqxdh` contract, §6): a v4 envelope carries a `RatchetHeader` whose
-        /// init carries a ``PqInit``, `nonce` and `keys` written empty. This build seals and opens none yet: like any
-        /// version it does not open, it is dropped locally and still carried and relayed.
+        /// init carries a ``PqInit``, `nonce` and `keys` written empty. Sealed and opened with post-quantum on; with it
+        /// off, like any version a build does not open, it is dropped locally and still carried and relayed (§2).
         public static let pqInit = 4
     }
 
