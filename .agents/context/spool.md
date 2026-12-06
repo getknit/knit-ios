@@ -178,7 +178,7 @@ The Kotlin suites to port, each with a doc naming the cases left to groups or Kn
 | G1.1–G1.2 | group scopes' root on the wire, the scope's crypto, the root's store (v29) and policy, unwired (ADR 2026-11.73y4) | done 2026-11-28; G1.3 onward waits for the maintainer |
 | G4 | the "via Internet" mark: `messages.receivedVia` (v30), the plane threaded from the route, the globe and its words (knit-next ADR 2026-10.e42d; adrq amended) | done 2026-11-28 |
 | G6a | the stamp miner's spend, found stamps and progress persisted (v31): reserved before a run, the clamp a write, a load that retries and drops bad rows (adrq amended) | done 2026-11-28 |
-| G3a | the background: a drain of at most 20 s before the pause, and a background refresh window of at most 25 s, both ending when the plane is quiet, with no mining and no redial; consent v2; Debug-only plist keys (adrq amended) | built 2026-12-05; trials owed ("What G3a owes") |
+| G3a | the background: a drain of at most 20 s before the pause, and a background refresh window of at most 25 s, both ending when the plane is quiet, with no mining and no redial; consent v2; Debug-only plist keys (adrq amended) | built 2026-12-05; drain and Bluetooth-wake trials passed 2026-12-05; a refresh window on the phone still owed |
 
 ### The connection as P3a left it (2026-11-16)
 
@@ -888,6 +888,42 @@ Not run yet:
 - **The Keychain attribute check.** It needs the debug diagnostic, which does not exist yet.
 - **Replace identity with the nonce's delete refused, and a release build's log capture.**
 - **The reverse reset with a stale copy on real phones.** `SpoolSeenSetsTests` covers it.
+
+### What the 2026-12-05 trials showed (G3a)
+
+The lab iPhone ran the debug build at ff7d1a50 (build 10), installed over a v32 database with no migration; the switch
+asked for consent again under the version 2 words. The Pixel 7 ran knit-next's debug build, 2.14.0-alpha.1, with its
+Bluetooth and Wi-Fi Aware off to keep it apart, both relays on and `public-1` holding the pair's scope. Another session
+turned the Pixel's Wi-Fi Aware back on mid-trial, and a DM reached it that way; the trial was run again after isolating it.
+
+- **The drain.** A DM sent half a second before Knit went to the background reached the Pixel over the relay (`via`
+  Internet), and the drain ended on its own (`drainsQuiet` 1). Two DMs back to back, then the background: the second went
+  up 5 s after Knit left the front, the heal's floor after the first, so the drain carried it; before G3a it would have
+  waited for the next open. Brought back about 10 s in, the front took that drain over (`runsUpgraded` 1) on the same
+  session, with no redial.
+- **A Bluetooth wake.** With Knit suspended, the Pixel's Bluetooth on and a DM sent over the link, the doorbell woke Knit,
+  the DM landed and its ✓✓ reached the Pixel within 5 s. The relay's `dials` rose only at the next front (2), so the wake
+  opened no relay connection.
+- **The log.** Across the drains and the wake, Knit's lines named no relay host, token or scope and none rose above
+  Notice; the `spool runs:` lines carry counts alone. No stamp was mined in the background.
+- **The refresh request.** Knit registers the refresh at launch (`relay refresh is on in this debug build`), and every
+  move to the background with the gate open logs BackgroundTasks' `submitTaskRequest: <BGAppRefreshTaskRequest …>`.
+
+Not shown: a refresh window running on the phone. Starting one from the debugger failed three ways, which bear on any
+later try:
+
+- `device process attach` from the command line stalls at `connected` until Xcode has the phone's device support. This
+  Mac had iOS 27.0's and the phone ran 27.2.1; once Xcode attached by hand over USB and copied the symbols, the attach
+  worked.
+- Even then, lldb could not run an expression in Knit (`could not execute support code to read Objective-C class data`),
+  whether Knit was suspended or a second into a drain, so `_simulateLaunchForTaskWithIdentifier:` hung.
+- When a stuck simulate fired later, as Knit thawed, iOS logged `Simulating launch … Running task`, and Xcode's debug-dylib
+  launcher called Knit's entry point a second time in the same process: SwiftUI trapped (`AppGraph.shared may only be set
+  once`) before the refresh handler ran. Two processes died that way. A simulate needs a build without the debug dylib
+  (`ENABLE_DEBUG_DYLIB = NO`) or a debug-only bridge command, and expressions that run.
+
+A real refresh was left to iOS overnight from 22:36, with Knit's log captured on the Mac (`~/g3a-overnight.log` there).
+Still owed: a window that runs, the expiry, a cold refresh launch and one before the first unlock.
 
 ### What the 2026-11-28 trials showed (P9, G4, G6a)
 
