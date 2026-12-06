@@ -1943,6 +1943,32 @@ class PqTest(unittest.TestCase):
         commands = [call.kwargs for call in peer.command.call_args_list]
         accepts = [index for index, command in enumerate(commands) if command == {"cmd": "accept", "conv": PHONE}]
         self.assertEqual(len(accepts), 3, "the classical half's, the restart's and the post-quantum half's")
+        # knit-peer's post-restart counters are read before it relinks: the restart's accept comes after that status.
+        statuses = [index for index, command in enumerate(commands) if command == {"cmd": "status"}]
+        self.assertLess(statuses[2], accepts[1], "the after-restart read precedes the restart's accept")
+
+    def test_the_run_links_knit_peer_with_the_phone_alone(self) -> None:
+        phone = mock.MagicMock()
+        phone.state.return_value = {"self": {"nodeId": PHONE}}
+        built: list[dict] = []
+        arguments = argparse.Namespace(
+            device="d", order="phone-dials", radio_profile="android", peer_log="info", rssi_floor=-100, pin_timeout=1
+        )
+
+        def peer(*_: object, **kwargs: object) -> mock.MagicMock:
+            built.append(kwargs)
+            return mock.MagicMock()
+
+        with (
+            mock.patch.object(interop, "Phone", return_value=phone),
+            mock.patch.object(interop, "others_in_range", return_value=set()),
+            mock.patch.object(interop, "keygen", return_value=IPHONE),
+            mock.patch.object(interop, "Peer", side_effect=peer),
+            mock.patch.object(interop, "_pq_order", return_value={}),
+            mock.patch("builtins.print"),
+        ):
+            interop.pq(arguments)
+        self.assertEqual([kwargs.get("only_link") for kwargs in built], [{PHONE}])
 
 
 class TopLevelNamesTest(unittest.TestCase):

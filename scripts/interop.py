@@ -10379,8 +10379,9 @@ def pq(arguments: argparse.Namespace) -> int:
         both sides (neither dump carries a post-quantum flag yet, so the counter stands in; a `pq` flag in an entry is
         read when there is one).
     3. knit-peer restarts with `--pq` on the same identity and instance: its stores start empty, the reinstall case, and
-        it mints its KEM prekey and publishes `pqkeys`. It accepts the phone again at once, as a reinstalled user would,
-        so the phone is in its keep set and its `pqkeys` is wanted. Custody converges again.
+        it mints its KEM prekey and publishes `pqkeys`. Its counters are read before it relinks. It accepts the phone
+        again at once, as a reinstalled user would, so the phone is in its keep set and its `pqkeys` is wanted. Custody
+        converges again. knit-peer links with the phone alone throughout (`--only-link`).
     4. `pqkeys` crosses both ways: the phone pins knit-peer's from the flood alone (a stranger's is never asked for), and
         knit-peer pins the phone's, asking when the profile's `pqv` names one, within `--pin-timeout`. The phone is woken
         and HEALed throughout.
@@ -10406,7 +10407,12 @@ def pq(arguments: argparse.Namespace) -> int:
         others = others_in_range(phone_id)
         peer_id = keygen(phone_id, order, others)
         print(json.dumps({"run": "pq", "order": order, "phone": phone_id, "peer": peer_id, "refused": sorted(others), "nonce": nonce}))
-        peer = Peer(arguments.radio_profile, f"knit-peer {nonce}", others, arguments.peer_log, arguments.rssi_floor, ratchet=True, pq=False)
+        # knit-peer links with the phone alone (`--only-link`, knit-ios #58): a lab phone in range but not yet seen, a relay
+        # between them, would carry the pair's frames and serve knit-peer no one's `pqkeys` but its own.
+        peer = Peer(
+            arguments.radio_profile, f"knit-peer {nonce}", others, arguments.peer_log, arguments.rssi_floor, ratchet=True, pq=False,
+            only_link={phone_id},
+        )
         peer.start()
         try:
             counters[order] = _pq_order(run, peer, phone, phone_id, f"{nonce} {order}", order, arguments.pin_timeout)
@@ -10454,18 +10460,23 @@ def _pq_order(run: Run, peer: Peer, phone: Phone, phone_id: str, nonce: str, ord
     before_restart = read("before-restart")
     run.step(f"{order}-classical-counters-still", lambda: _pq_still(before_restart, start))
     # 3
+    restart: dict = {}
+
     def restarted() -> dict:
         peer.stop()
         peer.pq = True
         peer.start()
+        # knit-peer's counters start again with its process, so its side counts from here. They are read before it
+        # relinks: a phone with the smaller id re-roots at once, and its v4 init can land before any later read.
+        restart.update(read("after-restart"))
         # A reinstalled user accepts the contact again: the keep set it puts the phone in is what wants its `pqkeys`.
         peer.command(cmd="accept", conv=phone_id)
         return link_up(peer, phone, phone_id) and {}
 
     restart_mark = peer.log_mark()
     run.step(f"{order}-restart-with-pq", restarted)
-    # knit-peer's counters start again with its process, so its side counts from here.
-    restart = read("after-restart")
+    if not restart:
+        restart.update(read("after-restart"))
     node_drops = _ratchet_drops(peer)
     run.step(f"{order}-custody-converges-after-restart", lambda: _converges(peer, phone, 600))
     run.step(f"{order}-photo-pulls-settle-after-restart", lambda: _pulls_settle(peer, 600))
