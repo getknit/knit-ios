@@ -150,7 +150,7 @@ extension PostQuantumEraLabTests {
     }
 
     /// Bob's signed classical remnant, its init stamped `at` with ephemeral `eph`, read by alice under the session she holds.
-    private func readRemnant(_ lab: EngineLab, at: Int64, eph: UInt8) throws {
+    private func readRemnant(_ lab: EngineLab, at: Int64, eph: UInt8, sentAt: Int64? = nil) throws {
         let session = try #require(lab[0].engine.ratchet.session(of: bob.nodeId))
         let now = lab[0].clock.wallMilliseconds()
         let initial = RatchetInit(eph: [UInt8](repeating: eph, count: 32), pkid: 1, at: at)
@@ -159,7 +159,7 @@ extension PostQuantumEraLabTests {
             type: .chat,
             id: frameIdOf("remnant-\(eph)"),
             senderId: bob.nodeId.string,
-            sentAt: now,
+            sentAt: sentAt ?? now,
             recipientId: alice.nodeId.string,
             payload: []
         )
@@ -178,6 +178,25 @@ extension PostQuantumEraLabTests {
         let ratchet = lab[0].engine.ratchet
         let open = DirectOpen(envelope: envelope, header: header, sender: bob.nodeId, route: route, now: now, before: ratchet)
         lab[0].engine.oweResetAfterRemnant(delta, open)
+    }
+
+    /// A re-raise six hours on, for a remnant stamped older than the one held, keeps the larger stored stamp (revision 37:
+    /// raised, never lowered); and a remnant's far-future signed time is stored clamped, as a refusal's is.
+    @Test func aReRaiseNeverLowersTheStampAndARemnantsSignedTimeIsClamped() throws {
+        let lab = try confirmedPq()
+        let session = try #require(lab[0].engine.ratchet.session(of: bob.nodeId))
+        let now = lab[0].clock.wallMilliseconds()
+        let skew = WireProtocol.maxFutureSkewMilliseconds
+        lab[0].engine.ratchet.lastUnreadableResetAt[bob.nodeId] = now
+        try readRemnant(lab, at: now + Self.hour, eph: 4, sentAt: now + 30 * 24 * Self.hour)
+        let first = try #require(lab[0].engine.postQuantumState.remnantResets.owed(bob.nodeId))
+        #expect(first.initAt == max(now, session.establishedAt) + skew && first.sentAt == now + skew, "both clamped")
+        lab[0].clock.advance(RemnantResets.floorMilliseconds)
+        lab[0].engine.ratchet.lastUnreadableResetAt[bob.nodeId] = lab[0].clock.wallMilliseconds()
+        try readRemnant(lab, at: session.establishedAt + 1, eph: 5)
+        let raised = try #require(lab[0].engine.postQuantumState.remnantResets.owed(bob.nodeId))
+        #expect(raised.frameId == frameIdOf("remnant-5"), "re-raised")
+        #expect(raised.initAt == first.initAt, "the larger stamp kept")
     }
 
     /// A remnant's `init.at` far ahead is stored clamped past the session held (revision 31), and its entry still settles a

@@ -124,11 +124,12 @@ public struct PqKeysFrameEntry: Sendable, Equatable {
 /// - **A direct contact's frame** (``Rank/keep``: accepted, verified or written to, never blocked) is never evicted:
 ///   evicting one makes this phone unready toward a locked contact, and the want, pin and evict cycle can thrash.
 ///   Acceptance bounds it.
-/// - **A frame kept only through a group roster** (``Rank/roster``) goes in a tier of its own, capped at 2 MiB, oldest
-///   kept first (revision 39): rosters are not bounded by acceptance, and one hostile contact can roster any number of
-///   identities it minted across groups.
+/// - **A frame kept only through a group roster** (``Rank/roster``, a group the user accepted) goes in a tier of its
+///   own, capped at 2 MiB, oldest kept first (revision 39): rosters are not bounded by acceptance, and one hostile contact
+///   can roster any number of identities it minted across groups.
 /// - **The pool** is everything else, capped at 256 KiB, about 28 frames. Flood-only strangers go first, oldest kept
-///   first; then the frames of peers we hold a link to or share a group with (``Rank/known``), oldest first.
+///   first, a member of a group never accepted among them; then the frames of peers we hold a link to (``Rank/known``),
+///   oldest first.
 /// - **Lazily ranked:** while every kept frame together fits the pool's cap, nothing is ranked, so the keep set is never
 ///   read per frame. Over it, each entry is ranked once.
 public enum PqKeysPool {
@@ -141,9 +142,9 @@ public enum PqKeysPool {
     public enum Rank: Sendable, Equatable {
         /// Someone we know of only through the flood, or a blocked peer.
         case stranger
-        /// A peer linked to us now, or on the roster of a group we hold but have not accepted.
+        /// A peer linked to us now, outside the keep set.
         case known
-        /// A peer in the keep set only through the roster of a group we accepted.
+        /// A peer in the keep set only through the roster of a group the user accepted: kept, and no direct contact.
         case roster
         /// A direct contact: accepted, verified or written to, and not blocked.
         case keep

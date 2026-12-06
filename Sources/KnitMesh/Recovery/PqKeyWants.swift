@@ -155,12 +155,21 @@ internal struct PqKeyWants: Sendable {
         wants.removeAll { $0.reasons.isEmpty }
     }
 
-    /// Drops the wants nothing raised for ``expiryMilliseconds``, and answers how many.
+    /// Drops the wants nothing raised for ``expiryMilliseconds``, and answers how many. A refused-init want whose peer is
+    /// in `owed`, owed a downgrade reset, lives as long as that debt does, in place of the expiry (the `pqxdh` contract, §5,
+    /// revision 42): ``Reason/refusedClassicalInit`` goes with the debt instead (``dropRefusedInitWant(of:)``).
     @discardableResult
-    mutating func sweep(now: Int64) -> Int {
+    mutating func sweep(now: Int64, owed: Set<NodeId>) -> Int {
         let before = wants.count
-        wants.removeAll { now - $0.wantedAt > Self.expiryMilliseconds }
+        wants.removeAll { want in
+            now - want.wantedAt > Self.expiryMilliseconds && !(want.reasons.contains(.refusedClassicalInit) && owed.contains(want.peer))
+        }
         return before - wants.count
+    }
+
+    /// `peer`'s debt settled or expired: its refused-init reason goes, and the want with it unless another reason holds.
+    mutating func dropRefusedInitWant(of peer: NodeId) {
+        prune { wanted, reason in wanted != peer || reason != .refusedClassicalInit }
     }
 
     /// The asks due at `now`, by neighbour: each due want goes to its author when the author is in `linked`, and to the next

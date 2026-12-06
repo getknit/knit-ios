@@ -263,7 +263,8 @@ disagree, the contract wins. The code cites the phases it was built in, 1, 2a (p
   - **Storage.** Schema `v33-post-quantum` adds the peers' post-quantum columns, `pqkeys_frames`, `own_pqkeys_frame`
     (with the spool wrapper), `own_profile.pqv` and five session columns, and fills `lastUnreadableResetAt` from
     `lastResetSentAt`, as Android's v42 does; it is tested from v21, v28 and v32. Frames kept to serve are the keep
-    set's newest and a 256 KiB pool for the rest, flood-only strangers evicted first (revision 37: the keep set's never). Off and
+    set's newest and a 256 KiB pool for the rest, flood-only strangers evicted first; revisions 37 and 39 made it three
+    tiers (below). Off and
     undecided builds keep frames that pass the cheap checks, and never pin, count or ask.
   - **The doorbell:** `pqkeys` is upkeep and never rings (ADR 2026-09.khjj, amended).
 - **Fetching `pqkeys`** (contract §5).
@@ -428,7 +429,7 @@ default.
   `LaunchPostQuantumTests` and `PostQuantumSessionLabTests` (a side with the switch on and the gate shut keeps v3 both
   ways).
 
-**Amended 2026-12-06 (the `pqxdh` contract, revisions 37 to 40): parity review round 1.** Every item both sides agreed,
+**Amended 2026-12-06 (the `pqxdh` contract, revisions 37 to 42): parity review rounds 1 and 2.** Every item both sides agreed,
 and the restore hold's retry. Still uncommitted on `feat/pqxdh` at `eb176ba6`.
 
 - **§3, the KEM prekey rotates on its own 7-day age.** A due rotation (`PrekeyRing.rotateIfDue`) mints a KEM prekey in
@@ -436,8 +437,9 @@ and the restore hold's retry. Still uncommitted on `feat/pqxdh` at `eb176ba6`.
   five-key window. A reinstall's forced rotation still mints both, as Android's `rotatePrekey` does.
 - **§5.** A one-off refused-init want is held but asked only while its peer is in the keep set (`PqKeyWants.plan`'s
   `keepSet`). A stranger asking for `pqkeys` is charged a bucket of its own (10 KiB burst, 256 B/s) and the strangers'
-  shared one (`PqKeyAnswerBudget`). Keep-set frames are never evicted, and the 2 MiB backstop is gone; the 256 KiB pool
-  evicts strangers, then linked or rostered peers, oldest first (`PqKeysPool.evictions`). iOS already pushes its `pqkeys`
+  shared one (`PqKeyAnswerBudget`). The pool keeps three tiers since revision 39 (below): a direct contact's frame is never
+  evicted, a roster-only frame sits in a 2 MiB tier, and the 256 KiB pool evicts strangers, then linked peers, oldest
+  first (`PqKeysPool.evictions`); the old 2 MiB backstop over everything is gone. iOS already pushes its `pqkeys`
   to the spool at once, within "by the next heal round".
 - **§7, our pending init in order** (`RatchetResetPolicy.plan`'s `readyKpkid`): a superseded prekey re-roots, either half
   (the `pkid`, or the `kpkid` of a v4 init while ready); inside our own pending classical reset's floor, a reset of any
@@ -463,7 +465,8 @@ and the restore hold's retry. Still uncommitted on `feat/pqxdh` at `eb176ba6`.
   no others.
 - **Revision 39, the security review's tiers.** The keep set's "never evicted" covers direct contacts alone
   (`Acquaintances.knows`: accepted, verified or written to); a frame kept only through an accepted group's roster has its
-  own 2 MiB tier, oldest first (`PqKeysPool.Rank.roster`), and such a sender stays under the churn limit, since one
+  own 2 MiB tier, oldest first (`PqKeysPool.Rank.roster`: kept and not direct, a group the user accepted alone; the pool's
+  second tier is linked peers alone), and such a sender stays under the churn limit, since one
   hostile contact can roster any number of identities it minted. A full owed table gives the roster-only debt owed
   longest up to a direct contact's (`RemnantResets.owe`).
 - **Revision 40.** A race lost over our own re-root or a pending classical reset as §9 defines it
@@ -471,6 +474,24 @@ and the restore hold's retry. Still uncommitted on `feat/pqxdh` at `eb176ba6`.
   mark on a first contact counts. §7's new rule for Android's dgj2 re-mark and resend has nothing to apply here: iOS has
   no such path. Its only reinstall reset (ADR 2026-10.wcex) goes through `sendSessionReset(cause: .unreadable)` and
   `RatchetResetPolicy.plan` like any reset, and `Cause` has no re-mark or resend case.
+- **Parity round 2 and crypto's follow-ups** (uncommitted on `e3b158f6`). A held restore reset ends before anything is
+  sealed once a reset of ours went since the restore (`restoreDone`), unless our pending init names a prekey the peer no
+  longer pins: §7's first rule comes first, and the release re-roots it. A kept hold that finds its peer not ready or not
+  kept is no decline: its retry goes, so the hold waits for a trigger again. `heldResetClears` holds the law's three
+  declines (our reset in its floor, no usable prekey, a failed send or store) and qerd's minute after the peer adopted an
+  init or a reset of ours. A remnant's re-raise keeps the larger stored stamp, and its signed time is stored clamped to
+  our clock plus the skew bound (the larger stamp kept only over a remnant's entry). The roster tier is exactly the
+  keep set beyond the direct contacts, an accepted group's members; a member of a group never accepted stays in the pool,
+  linked or a stranger, so minted identities in groups we never accepted can't evict an accepted co-member's frame. A
+  debt a full table evicts ends its one-off want, and the heal's sweep spares only debts still inside their day.
+- **Revision 42.** A full owed table evicts the oldest debt of the lowest tier present, the new one included (roster-only
+  below direct; a new roster-only debt over a table of direct debts is dropped). A one-off refused-init want lives while
+  its peer is owed a downgrade reset, past the 30 min expiry (`PqKeyWants.sweep(now:owed:)`), and ends when the debt
+  settles or expires (`settleOwedReset`), at the pin or at readiness. Already true here: the verify's per-sender limit
+  and the strangers' bucket (32, one per 10 s) skipped by direct contacts alone (`PqKeysChurn`), the re-root's floor
+  before the superseded-prekey rule (`RatchetSessions.resetPlan`), the locked bits (`ratchetSuite`, with `inlineAck`),
+  the group-only budget's fallback to the heuristic, the forced owed retry at an accept, verify or unblock, qerd's minute
+  keeping a hold, and a sealed re-ask ending it.
 - **Kept true by** `RatchetResetPolicyPqTests`, `RatchetSessionsPqTests`, `RatchetEngineTests+Lock`, `PrekeyRingPostQuantumTests`,
   `PqRevision37Tests`, `PqKeyAnswerTests`, `PeerPostQuantumStoreTests`, `MeshEnginePqKeyRecoveryTests`,
   `PostQuantumDowngradeEdgeTests` (`+OwedRefusal`, `+HeldRetry`), `PostQuantumEraLabTests+ReAsk` and `+OwedReset`, and

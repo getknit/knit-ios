@@ -61,18 +61,20 @@ import Testing
     }
 
     /// Over the pool's cap, the ranking reads every kind of sender: a blocked one is a stranger and goes first, an accepted
-    /// one is in the keep set and outside the pool, and a co-member is known and stays while strangers are left to go.
+    /// one is a direct contact and outside the pool, and an accepted group's co-member is in the roster tier (revision 39),
+    /// outside it too.
     @Test func thePoolRanksBlockedAcceptedAndCoMembersApart() throws {
         let alices = try EngineFixture.postQuantum(alice, keychain: KeptSecretStore(alice.keys.storedForm), seed: 7)
         try alices.pin(bob)
         let blocked = nodeId(1)
         let accepted = nodeId(2)
         let member = nodeId(3)
-        let strangers = (10..<36).map(nodeId)
+        let strangers = (10..<37).map(nodeId)
         alices.stores.blocks.block(blocked, deviceTag: nil)
         alices.stores.conversations.accept(accepted.string)
         alices.stores.groups.save(
             GroupRecord(id: "g-pool", createdBy: member.string, createdAt: 1, roster: [GroupMember(nodeId: member.string)]))
+        alices.stores.conversations.accept("g-pool")
         for (index, sender) in ([blocked, accepted, member] + strangers).enumerated() {
             let filler = WireEnvelope(relay: false, sig: fixtureBytes(64, seed: index), signed: fixtureBytes(9000, seed: index + 100))
             #expect(alices.stores.peers.keepPqKeysFrame(filler, of: sender, version: 1, storedAt: Int64(index + 1)))

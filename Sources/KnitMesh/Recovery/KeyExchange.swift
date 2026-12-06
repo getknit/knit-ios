@@ -194,12 +194,13 @@ public struct KeyExchange: Sendable {
     }
 
     /// Drops wants nobody refreshed for ``missingMilliseconds``, and the `pqkeys` wants nothing raised for as long
-    /// (``PqKeyWants/sweep(now:)``). Hygiene only: the caps are the bound. Answers how many profile wants went.
+    /// (``PqKeyWants/sweep(now:owed:)``), but a refused-init want whose peer is in `owed`, owed a downgrade reset. Hygiene
+    /// only: the caps are the bound. Answers how many profile wants went.
     @discardableResult
-    public mutating func sweep(now: Int64) -> Int {
+    public mutating func sweep(now: Int64, owed: Set<NodeId> = []) -> Int {
         let before = missing.count
         missing.removeAll { now - $0.askedAt > Self.missingMilliseconds }
-        pqWants.sweep(now: now)
+        pqWants.sweep(now: now, owed: owed)
         return before - missing.count
     }
 

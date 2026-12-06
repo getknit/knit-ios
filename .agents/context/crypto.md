@@ -1017,17 +1017,26 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
   (`reinstallResetWaits`) and fires at the pin, an accept, a verify or an unblock toward a kept peer or a group co-member
   (`releaseOwedReset`), never dropped, and always after the remnant's owed v4 reset is retried at the same trigger
   (revision 34). A DM written to the peer is no such trigger (`onAuthoredDm(_:)`, Android's `onAuthoredDm`). A release
-  declined for a reason that will clear (`heldResetClears`: our own reset in its floor, no usable prekey, a failed send)
+  declined for a reason that will clear (`heldResetClears`: the law's three, our own reset in its floor, no usable
+  prekey, a failed send or store; and qerd's minute after the peer adopted an init or a reset of ours; not ready or not
+  kept is no decline, and drops the retry so the hold waits for a trigger)
   keeps the hold, retried at the next trigger and at each heal past a back-off from 60 s to 6 h (`retryHeldResets`,
-  revision 38); a decline once a v4 reset of ours went since the restore (`restoreDone`) ends it. A counted refusal's
+  revision 38); a reset of ours that went since the restore ends it before anything is sealed (`restoreDone`), unless
+  our pending init names a prekey the peer no longer pins, which §7's first rule re-roots. A counted refusal's
   reset that doesn't go is owed in the same table as a remnant's (`OwedRemnantReset.remnant` false), retried at the pin,
   the heal and before a held restore reset, its era gate run again, and expires a day after its newest refusal.
 - **Revision 37's tables.** The KEM prekey rotates on its own 7-day age, in the X25519 rotation's write when both are due
   and never younger (`PrekeyRing.rotateIfDue`; a reinstall's forced rotation mints both). `PqKeysPool` keeps three tiers
-  (revision 39): a direct contact's frame (`Acquaintances.knows`) is never evicted; a frame kept only through an accepted
-  group's roster (`.roster`) has its own 2 MiB tier, oldest first, and stays under the churn limit; the rest is the
-  256 KiB pool. A full `RemnantResets` gives a roster-only debt up to a direct contact's (`OwedRemnantReset.direct`). A stranger asking for `pqkeys` is charged its own bucket and the
-  strangers' shared one (`PqKeyAnswerBudget`). A re-root carries `CTL_SESSION_RESET` over any pending classical reset of
+  (revision 39): a direct contact's frame (`Acquaintances.knows`) is never evicted; a frame kept only through the
+  roster of a group the user accepted (`.roster`, kept and not direct, exactly the keep set's own read) has its own 2 MiB
+  tier, oldest first, and stays under the churn limit; the rest is the 256 KiB pool, strangers first (a member of a group
+  never accepted among them), then linked peers (`.known`). An evicted debt's one-off want ends with it, and the heal's
+  sweep spares only the wants of debts still inside their day. A full `RemnantResets` gives a
+  roster-only debt up to a direct contact's, and otherwise evicts the oldest debt of the lowest tier present
+  (`OwedRemnantReset.direct`, revision 42). A one-off refused-init want lives while its peer's debt does, past the 30 min
+  expiry (`PqKeyWants.sweep(now:owed:)`), and ends with it (`settleOwedReset`). A re-raise keeps the larger stored stamp, and a
+  remnant's signed time is stored clamped as a refusal's is. A stranger asking for `pqkeys` is charged its own bucket and
+  the strangers' shared one (`PqKeyAnswerBudget`). A re-root carries `CTL_SESSION_RESET` over any pending classical reset of
   ours (`RatchetResetPolicy.isPendingClassicalReset`), whatever the previous-root slot holds.
 
 ### The group form

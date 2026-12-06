@@ -263,17 +263,17 @@ extension MeshEngine {
 
     /// How the pool ranks a sender (``PqKeysPool``), every store read made at the first call alone, which comes only once
     /// the pool is over its cap: a direct contact (``Acquaintances/knows(_:)``, §8's revision-16 split); then a peer in the
-    /// keep set only through an accepted group's roster (revision 39); then a peer linked now or on the roster of a group we
-    /// hold; then the rest, a blocked peer among them. Only inside a unit.
-    private func pqKeysRanking() -> (NodeId) -> PqKeysPool.Rank {
+    /// keep set only through the roster of a group the user accepted (revision 39's roster tier, exactly what the keep set
+    /// keeps beyond the direct contacts); then a peer linked now; then the rest, a blocked peer and a member of a group
+    /// never accepted among them. Only inside a unit.
+    func pqKeysRanking() -> (NodeId) -> PqKeysPool.Rank {
         var read: PqRankInputs?
         return { [self] peer in
             let inputs =
                 read
                 ?? PqRankInputs(
                     blocked: stores.blocks.blockedNodeIds(),
-                    known: Acquaintances(reading: self),
-                    members: Set(stores.groups.groups().filter { !$0.hasLeft }.flatMap(\.members).map(ExactKey.init))
+                    known: Acquaintances(reading: self)
                 )
             read = inputs
             if inputs.blocked.contains(peer) {
@@ -282,18 +282,19 @@ extension MeshEngine {
             if inputs.known.knows(peer) {
                 return .keep
             }
+            // Kept only through the roster of a group the user accepted (revision 39, the keep set's own read, Android's
+            // `serveTier`: kept and not direct). A member of a group not accepted is not kept, and stays in the pool.
             if isAccepted(peer, inputs.known, blocked: inputs.blocked) {
                 return .roster
             }
-            return transport.isLinked(peer) || inputs.members.contains(ExactKey(peer.string)) ? .known : .stranger
+            return transport.isLinked(peer) ? .known : .stranger
         }
     }
 
-    /// What the pool's ranking reads once: the block list, the acquaintances, and every roster member of a group we hold.
+    /// What the pool's ranking reads once: the block list and the acquaintances.
     private struct PqRankInputs {
         let blocked: Set<NodeId>
         let known: Acquaintances
-        let members: Set<ExactKey>
     }
 
     /// An Ed25519 signature's length, `kem.sig`'s.

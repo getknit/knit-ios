@@ -278,10 +278,18 @@ extension MeshEngine {
     /// before it seals (`RatchetSessions.kt:1324-1327` at `138c15403`). So does our reset's ask sent again under a root we
     /// adopted (``askResetAgain(of:)``). Any other decline ends the hold too, as the reset going does, and a restart.
     func releaseOwedReset(to peer: NodeId) {
-        guard postQuantumState.owedResets.contains(peer), readPostQuantumTarget(of: peer).kem != nil, owedResetMayGo(to: peer) else {
+        guard postQuantumState.owedResets.contains(peer) else {
             return
         }
-        if let held = ratchet.session(of: peer), Self.restoreDone(by: held) {
+        let kem = readPostQuantumTarget(of: peer).kem
+        guard kem != nil, owedResetMayGo(to: peer) else {
+            // Not ready, or not kept: no decline, so the hold waits for a trigger as before revision 38, and the heal stops
+            // reading it.
+            postQuantumState.owedResetRetries[peer] = nil
+            return
+        }
+        let pins = (prekey: stores.peers.peer(peer)?.prekey?.id, kem: kem?.id)
+        if let held = ratchet.session(of: peer), Self.restoreDone(by: held, pins: pins) {
             endHeldReset(of: peer)
             log.log(.info, "mesh the reset owed \(peer) since its pqkeys pinned did not go: a reset already went since the restore")
             return

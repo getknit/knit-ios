@@ -63,7 +63,7 @@ extension MeshEngine {
         pendingInbound.sweep(now: now)
         // Beside the key-wait park, as Android sweeps both (`sweepExpired`, `MeshManager.kt:2333-2334`).
         pendingGroupKeys.sweep(now: now)
-        keyExchange.sweep(now: now)
+        keyExchange.sweep(now: now, owed: postQuantumState.remnantResets.livePeers(now: now))
         ackSync.sweep(now: now)
         if blobExchange.sweep(now: now) > 0 {
             syncAcceptedFiles()

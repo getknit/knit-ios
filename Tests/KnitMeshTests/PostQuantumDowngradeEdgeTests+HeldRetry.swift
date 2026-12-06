@@ -109,4 +109,46 @@ extension PostQuantumDowngradeEdgeTests {
         #expect(resetLines(fixture) == resets, "no second reset")
         #expect(fixture.engine.postQuantumState.owedResets.isEmpty && fixture.engine.postQuantumState.owedResetRetries.isEmpty)
     }
+
+    /// §7's first rule comes before "already went": our own v4 reset pending on a KEM prekey bob has since rotated away from
+    /// is no reset that did the restore's job. His renewed pin, a trigger once he is kept, re-roots it instead of ending the
+    /// hold silently.
+    @Test func aPendingV4ResetOnASupersededKemPrekeyIsReRootedNotTakenForTheRestore() throws {
+        let fixture = try EngineFixture.postQuantum(alice, keychain: KeptSecretStore(alice.keys.storedForm), seed: 7)
+        let android = try AndroidPeer(bob)
+        let now = fixture.clock.wallMilliseconds()
+        let capable = AndroidPeer.capabilities | Capabilities.pq.rawValue
+        fixture.deliver(try bob.profile(publishedAt: now, capabilities: capable, prekey: android.prekey.info, pqv: now), from: bob)
+        #expect(fixture.engine.reinstallResetWaits(for: bob.nodeId))
+        try pinBob(fixture)
+        guard case .sent = fixture.engine.sendRatchetReset(to: bob.nodeId) else {
+            Issue.record("our v4 reset goes")
+            return
+        }
+        #expect(fixture.engine.ratchet.session(of: bob.nodeId)?.pq.kpkid == 1, "pending on his KEM prekey 1")
+        fixture.stores.conversations.accept(bob.nodeId.string)
+        fixture.clock.advance(PqKeysChurn.limitMilliseconds + RatchetResetPolicy.resetReplacementMilliseconds)
+        let resets = resetLines(fixture)
+        let later = fixture.clock.wallMilliseconds()
+        let rotated = try bob.pqKeys(version: later, id: frameIdOf("pqkeys-rotated"), sentAt: later, kemId: 2, kemSeed: 2)
+        fixture.deliver(rotated, from: bob)
+        #expect(resetLines(fixture) == resets + 1, "re-rooted onto his new KEM prekey")
+        #expect(fixture.engine.ratchet.session(of: bob.nodeId)?.pq.kpkid == 2)
+        #expect(fixture.engine.postQuantumState.owedResets.isEmpty, "and the hold ended with the reset sent")
+    }
+
+    /// A kept hold that finds its peer no longer kept, blocked since, is no decline: its retry entry goes, so the heal stops
+    /// reading it, and the hold waits for a trigger as before revision 38.
+    @Test func aKeptHoldWhosePeerLeftTheKeepSetWaitsForATriggerAgain() throws {
+        let fixture = try heldOverOurClassicalReset()
+        try pinBob(fixture)
+        #expect(fixture.engine.postQuantumState.owedResetRetries[bob.nodeId] != nil, "declined in the floor, kept")
+        fixture.engine.block(bob.nodeId)
+        fixture.clock.advance(RatchetResetPolicy.resetReplacementMilliseconds + 1000)
+        let resets = resetLines(fixture)
+        fixture.engine.heal()
+        #expect(resetLines(fixture) == resets, "nothing sent")
+        #expect(fixture.engine.postQuantumState.owedResets == [bob.nodeId], "still held")
+        #expect(fixture.engine.postQuantumState.owedResetRetries.isEmpty, "but no longer retried by the heal")
+    }
 }

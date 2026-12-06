@@ -74,9 +74,45 @@ import Testing
         #expect(resets.owed(wideNodeId(100)) == nil, "the roster-only debt owed longest gave it up")
         #expect(resets.owedPeers.count == RemnantResets.maxPeers)
         resets.owe(wideNodeId(2), debt(10_000, direct: false))
-        #expect(resets.owed(wideNodeId(2)) == nil, "another roster-only debt finds no slot")
+        #expect(resets.owed(wideNodeId(2)) != nil, "a new roster-only debt evicts the oldest roster-only one (revision 42)")
+        #expect(resets.owed(wideNodeId(101)) == nil)
         resets.owe(contact, debt(10_001, direct: true))
         #expect(resets.owed(contact)?.owedAt == 10_001, "a debt held is updated in place")
+    }
+
+    /// Over a full table of direct debts, a new direct debt evicts the oldest, and a new roster-only one is dropped, being
+    /// the only debt of the lowest tier present (revision 42).
+    @Test func aFullTableOfDirectDebtsEvictsItsOldestForADirectOneAndDropsARosterOnlyOne() {
+        var resets = RemnantResets()
+        func debt(_ at: Int64, direct: Bool) -> OwedRemnantReset {
+            var owed = OwedRemnantReset(frameId: "f", sentAt: at, initAt: at, owedAt: at, declines: 0, retryAt: 0)
+            owed.direct = direct
+            return owed
+        }
+        for index in 0..<RemnantResets.maxPeers {
+            resets.owe(wideNodeId(100 + index), debt(Int64(index), direct: true))
+        }
+        resets.owe(wideNodeId(1), debt(9999, direct: false))
+        #expect(resets.owed(wideNodeId(1)) == nil, "dropped")
+        resets.owe(wideNodeId(2), debt(9999, direct: true))
+        #expect(resets.owed(wideNodeId(2)) != nil && resets.owed(wideNodeId(100)) == nil, "the oldest direct debt went")
+        #expect(resets.owedPeers.count == RemnantResets.maxPeers)
+    }
+
+    /// A refused-init want lives while its peer is owed a downgrade reset, past the 30 min expiry, and ends with the debt
+    /// (revision 42); with no debt, the expiry takes it as before.
+    @Test func aOneOffWantLivesWhileItsDebtDoes() {
+        var wants = PqKeyWants()
+        let author = fixtureNodeId(1)
+        wants.want(author, atLeast: 3, reason: .refusedClassicalInit, now: 0)
+        let late = PqKeyWants.expiryMilliseconds + 1
+        let kept = wants.sweep(now: late, owed: [author])
+        #expect(kept == 0 && wants.peers == [author], "kept while owed")
+        wants.dropRefusedInitWant(of: author)
+        #expect(wants.peers.isEmpty, "ends with the debt")
+        wants.want(author, atLeast: 3, reason: .refusedClassicalInit, now: 0)
+        let swept = wants.sweep(now: late, owed: [])
+        #expect(swept == 1, "with no debt, the expiry takes it")
     }
 }
 

@@ -43,10 +43,14 @@ extension MeshEngine {
         // A re-raise keeps the entry's declines, so a decline now backs off from the count reached, but its first run goes at
         // once, never deferred to the previous retry time (revisions 31 and 32, Android's `PqOwedResets`).
         let held = postQuantumState.remnantResets.owed(open.sender)
+        // The stamp is raised, never lowered (revision 37): over a remnant's entry, the larger of the one held, which the
+        // refresh above raised, and this remnant's; a refusal's entry holds no init stamp to keep. The signed time is
+        // clamped to our clock plus the skew bound, as a refusal's is, so a far-future remnant cannot keep a later refusal
+        // from taking the entry over.
         let owed = OwedRemnantReset(
             frameId: open.envelope.id,
-            sentAt: open.envelope.sentAt,
-            initAt: initAt,
+            sentAt: min(open.envelope.sentAt, clock.wallMilliseconds() &+ WireProtocol.maxFutureSkewMilliseconds),
+            initAt: held.map { $0.remnant ? max(initAt, $0.initAt) : initAt } ?? initAt,
             owedAt: monotonic,
             declines: held?.declines ?? 0,
             retryAt: 0
@@ -90,7 +94,7 @@ extension MeshEngine {
         }
         guard readProfileLock(of: peer) == .locked, monotonic &- owed.owedAt < RemnantResets.ttlMilliseconds, stillCallsForReset(owed, peer)
         else {
-            postQuantumState.remnantResets.settle(peer)
+            settleOwedReset(of: peer)
             log.log(.info, "mesh the reset owed \(peer) is settled: nothing calls for it any more")
             return
         }
@@ -112,6 +116,13 @@ extension MeshEngine {
         return true
     }
 
+    /// `peer`'s owed downgrade reset is settled, and the one-off want for its `pqkeys` that lived with it ends (the `pqxdh`
+    /// contract, §5, revision 42).
+    func settleOwedReset(of peer: NodeId) {
+        postQuantumState.remnantResets.settle(peer)
+        keyExchange.pqWants.dropRefusedInitWant(of: peer)
+    }
+
     /// The heal's pass over every owed downgrade reset, a remnant's or a refusal's.
     func retryOwedRemnantResets() {
         for peer in postQuantumState.remnantResets.owedPeers {
@@ -125,7 +136,7 @@ extension MeshEngine {
         let frame = (id: owed.frameId, sentAt: owed.sentAt)
         switch sendOwedDowngradeReset(to: peer, frame: frame, remnant: owed.remnant, counts: counts, now: clock.wallMilliseconds()) {
         case .sent:
-            postQuantumState.remnantResets.settle(peer)
+            settleOwedReset(of: peer)
             return
         case .waiting:
             next.retryAt = now
@@ -135,7 +146,10 @@ extension MeshEngine {
         }
         // Read only now that it is owed, after the send's own reads: a full table keeps a direct contact's debt (revision 39).
         next.direct = isDirectContact(peer)
-        postQuantumState.remnantResets.owe(peer, next)
+        // A debt evicted ends the one-off want that lived with it (revision 42; Android's `endOwed`).
+        if let gone = postQuantumState.remnantResets.owe(peer, next) {
+            keyExchange.pqWants.dropRefusedInitWant(of: gone)
+        }
     }
 
     /// Whether a remnant whose init is stamped `initAt` still calls for a reset over `session`: post-quantum and confirmed,
@@ -195,24 +209,37 @@ internal struct RemnantResets: Sendable {
         owing.keys.sorted()
     }
 
+    /// The peers owed a reset still inside its ``ttlMilliseconds`` at `now`, on the monotonic clock: those whose one-off want
+    /// lives on (revision 42).
+    func livePeers(now: Int64) -> Set<NodeId> {
+        Set(owing.filter { now &- $0.value.owedAt < Self.ttlMilliseconds }.keys)
+    }
+
     /// `peer`'s owed reset not yet sent, or `nil`.
     func owed(_ peer: NodeId) -> OwedRemnantReset? {
         owing[peer]
     }
 
-    /// Keeps `peer`'s owed reset for a retry. At ``maxPeers`` peers a direct contact's new debt takes the slot of the
-    /// roster-only debt owed longest (the `pqxdh` contract, §8, revision 39), so a swarm of roster-only identities one hostile
-    /// contact minted cannot push a contact's debt out; any other new debt is not kept, and its peer's next refusal or
-    /// remnant raises it again.
-    mutating func owe(_ peer: NodeId, _ owed: OwedRemnantReset) {
+    /// Keeps `peer`'s owed reset for a retry. At ``maxPeers`` peers the oldest debt of the lowest tier present, the new one
+    /// included, goes (the `pqxdh` contract, §8, revisions 39 and 42): roster-only below direct, so a swarm of roster-only
+    /// identities one hostile contact minted cannot push a contact's debt out, a new direct debt over a table of direct
+    /// debts evicts the oldest, and a new roster-only debt over a table with none is dropped. Answers the peer whose debt
+    /// went, the new one included, or `nil`.
+    @discardableResult
+    mutating func owe(_ peer: NodeId, _ owed: OwedRemnantReset) -> NodeId? {
         if owing[peer] == nil, owing.count >= Self.maxPeers {
-            let rosterOnly = owing.filter { !$0.value.direct }
-            guard owed.direct, let out = rosterOnly.min(by: { ($0.value.owedAt, $0.key) < ($1.value.owedAt, $1.key) }) else {
-                return
+            // The lowest tier present, the new debt included: roster-only below direct.
+            let tier = owed.direct && !owing.values.contains { !$0.direct }
+            let candidates = owing.filter { $0.value.direct == tier }
+            guard let out = candidates.min(by: { ($0.value.owedAt, $0.key) < ($1.value.owedAt, $1.key) }) else {
+                return peer
             }
             owing[out.key] = nil
+            owing[peer] = owed
+            return out.key
         }
         owing[peer] = owed
+        return nil
     }
 
     /// A newer remnant from `peer`, its init stamped `initAt`, read at `now`: an owed reset's day runs from it, and its gate

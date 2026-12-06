@@ -78,4 +78,48 @@ extension PostQuantumDowngradeEdgeTests {
         #expect(owed(fixture)?.frameId == frameIdOf("newer"), "a newer frame takes it over")
         #expect((owed(fixture)?.declines ?? 0) >= 2, "its declines carried over")
     }
+
+    /// The one-off want for bob's keys ends when his debt does (revision 42): a day on, the debt expires and the want goes
+    /// with it, though the heal's not-ready retries kept raising it.
+    @Test func theOneOffWantEndsWithItsDebt() throws {
+        let (fixture, _) = try locked()
+        fixture.advance(29 * Self.day)
+        fixture.deliver(try refusedV1(fixture, "aged"), from: bob)
+        #expect(owed(fixture) != nil && fixture.engine.keyExchange.pqWants.peers.contains(bob.nodeId))
+        fixture.clock.advance(RemnantResets.ttlMilliseconds)
+        fixture.engine.heal()
+        #expect(owed(fixture) == nil, "the debt expired")
+        #expect(!fixture.engine.keyExchange.pqWants.peers.contains(bob.nodeId), "and the want with it")
+    }
+
+    /// A debt evicted from a full table ends the one-off want that lived with it (revision 42): bob's, the oldest of a table
+    /// of direct debts, goes for carol's, and no ask names him past the grace.
+    @Test func anEvictedDebtEndsItsWant() throws {
+        let (fixture, _) = try locked()
+        fixture.advance(29 * Self.day)
+        fixture.deliver(try refusedV1(fixture, "aged"), from: bob)
+        guard let bobs = owed(fixture) else {
+            Issue.record("bob's debt is owed")
+            return
+        }
+        #expect(fixture.engine.keyExchange.pqWants.peers.contains(bob.nodeId))
+        for index in 1..<RemnantResets.maxPeers {
+            let bytes = [0xEE, UInt8(index >> 8), UInt8(index & 0xFF)] + [UInt8](repeating: 2, count: NodeId.byteCount - 3)
+            let peer = try #require(NodeId(bytes: bytes))
+            let debt = OwedRemnantReset(
+                frameId: "f", sentAt: 0, initAt: 0, owedAt: bobs.owedAt + Int64(index), declines: 0, retryAt: .max)
+            fixture.engine.postQuantumState.remnantResets.owe(peer, debt)
+        }
+        let carol = TestPeer(seed: 3)
+        fixture.stores.conversations.accept(carol.nodeId.string)
+        let refused = try carol.directMessage("v1", to: alice, id: frameIdOf("carol"), sentAt: fixture.clock.wallMilliseconds())
+        fixture.engine.oweResetAfterRefusal(from: carol.nodeId, envelope: refused.envelope, now: fixture.clock.wallMilliseconds())
+        #expect(owed(fixture) == nil, "bob's debt, the oldest, was evicted")
+        #expect(!fixture.engine.keyExchange.pqWants.peers.contains(bob.nodeId), "and his want with it")
+        fixture.link(bob)
+        fixture.transport.clear()
+        fixture.advance(PqKeyWants.graceMilliseconds + 60_000)
+        let asks = fixture.transport.written(.keyRequest).compactMap { try? KeyRequestContent(decoding: $0.envelope.payload) }
+        #expect(!asks.contains { $0.pq?.contains { $0.nodeId == bob.nodeId.string } == true }, "no ask names him")
+    }
 }

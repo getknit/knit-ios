@@ -49,22 +49,25 @@ import Testing
         #expect(!asks.mayRaise(peer(1), eph: ephemerals[1], now: later + 2), "a newer one still floored")
     }
 
-    @Test func theOwedResetsKeepAtMostMaxPeersAndRefreshOnANewerRemnant() {
+    @Test func theOwedResetsKeepAtMostMaxPeersAndRefreshOnANewerRemnant() throws {
         var resets = RemnantResets()
         let owed = OwedRemnantReset(frameId: "x", sentAt: 0, initAt: 10, owedAt: 0, declines: 0, retryAt: 0)
         for index in 0..<RemnantResets.maxPeers {
             resets.owe(peer(index), owed)
         }
-        resets.owe(peer(RemnantResets.maxPeers), owed)
-        #expect(resets.owedPeers.count == RemnantResets.maxPeers && resets.owed(peer(RemnantResets.maxPeers)) == nil, "full")
-        resets.owe(peer(0), owed)
-        #expect(resets.owed(peer(0)) != nil, "a peer held is kept")
-        resets.refresh(peer(0), initAt: 20, now: 500)
-        #expect(resets.owed(peer(0))?.owedAt == 500 && resets.owed(peer(0))?.initAt == 20, "its day runs from the newest")
-        resets.refresh(peer(RemnantResets.maxPeers), initAt: 20, now: 500)
-        #expect(resets.owed(peer(RemnantResets.maxPeers)) == nil, "nothing owed, nothing refreshed")
-        resets.settle(peer(0))
-        #expect(resets.owed(peer(0)) == nil)
+        // Full, a new direct debt evicts the oldest of its tier (the `pqxdh` contract, §8, revision 42).
+        let newest = peer(RemnantResets.maxPeers)
+        resets.owe(newest, owed)
+        #expect(resets.owedPeers.count == RemnantResets.maxPeers && resets.owed(newest) != nil, "full, and the new debt kept")
+        let gone = try #require((0..<RemnantResets.maxPeers).map(peer).first { resets.owed($0) == nil }, "one evicted")
+        resets.owe(newest, owed)
+        #expect(resets.owedPeers.count == RemnantResets.maxPeers, "a peer held is kept in place")
+        resets.refresh(newest, initAt: 20, now: 500)
+        #expect(resets.owed(newest)?.owedAt == 500 && resets.owed(newest)?.initAt == 20, "its day runs from the newest")
+        resets.refresh(gone, initAt: 20, now: 500)
+        #expect(resets.owed(gone) == nil, "nothing owed, nothing refreshed")
+        resets.settle(newest)
+        #expect(resets.owed(newest) == nil)
     }
 
     @Test func aDeclineBacksOffFromAMinuteDoublingToTheFloor() {

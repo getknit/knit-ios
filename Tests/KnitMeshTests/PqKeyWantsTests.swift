@@ -66,7 +66,7 @@ import Testing
         #expect(result11[author] == [PqWant(nodeId: author.string, version: 7)])
         let result12 = wants.plan(me: me, linked: [author], kept: [], others: [], keepSet: [author], now: grace + cooldown - 1)
         #expect(result12.isEmpty, "the same cooldown")
-        wants.sweep(now: PqKeyWants.expiryMilliseconds + 11)
+        wants.sweep(now: PqKeyWants.expiryMilliseconds + 11, owed: [])
         #expect(wants.peers.isEmpty, "the same expiry")
     }
 
@@ -158,9 +158,9 @@ import Testing
             now += cooldown
         }
         #expect(wants.peers == [author], "asked all along, and still wanted")
-        let result19 = wants.sweep(now: PqKeyWants.expiryMilliseconds)
+        let result19 = wants.sweep(now: PqKeyWants.expiryMilliseconds, owed: [])
         #expect(result19 == 0)
-        let result20 = wants.sweep(now: PqKeyWants.expiryMilliseconds + 1)
+        let result20 = wants.sweep(now: PqKeyWants.expiryMilliseconds + 1, owed: [])
         #expect(result20 == 1, "nothing raised it again")
     }
 
