@@ -108,7 +108,7 @@ import Testing
     }
 
     /// For each line, whether it compiles only under `DEBUG`: inside an `#if DEBUG` branch, however deep, short of its `#else`.
-    private static func debugOnly(_ lines: [String]) -> [Bool] {
+    static func debugOnly(_ lines: [String]) -> [Bool] {
         var stack: [Bool] = []
         return lines.map { raw in
             let line = raw.trimmingCharacters(in: .whitespaces)

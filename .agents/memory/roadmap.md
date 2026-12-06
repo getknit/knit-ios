@@ -755,7 +755,10 @@ explicit direction.** Update this file in the change that ships an item.
   - Done on `feat/pqxdh`, 2026-12-05: the primitives, the wire, our keys and the switch (`171bfc76`), the publish, the
     pin and the lock (`d04d1d52`), fetching and the spool (`6516139c`, `33b9a83c`), and v4 with the lock's refusal, the
     re-root and the re-seals (`4b875d1d`, `0983c1fa`). The interop run passed on phone-dials (revision 35), and
-    post-quantum is on by default since.
+    post-quantum is on by default since, in Debug builds alone from revision 43 (2026-12-06): 1a and 1e ship in debug
+    builds first, a Release build (TestFlight and the App Store) defaults off unless its identity already published or
+    pinned, and knit-peer stays on.
+  - Next, a later order: turn post-quantum on in Release builds, and rewrite the copy from upcoming to current.
   - Owed: trials T4 to T7, T5 with knit-peer's own dial to a new Pixel. Also a narrow fix for a first meeting's
     ~17-minute wait for a pin, under Bluetooth review (the ADR's open item).
   - Deferred, each a later order: 1b, the LoRa compact DM's pair secret (LoRa is never on iOS, below); 1c, the link's

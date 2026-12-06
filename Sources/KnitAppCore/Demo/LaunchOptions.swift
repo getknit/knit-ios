@@ -56,13 +56,24 @@ public struct LaunchOptions: Sendable, Equatable {
     public var ratchetChoice: Choice?
     /// Whether a live launch turns post-quantum's switch on (`MeshConfiguration.postQuantum`, the `pqxdh` contract, §2):
     /// `-pq on|off`, or the choice an earlier launch kept, else ``postQuantumDefault``. A release build reads no choice, so
-    /// it is always the default. The switch cannot turn post-quantum off once the identity has published or pinned a
+    /// it is always the default, off. The switch cannot turn post-quantum off once the identity has published or pinned a
     /// post-quantum key; the engine decides that, not this.
     public var postQuantum = Self.postQuantumDefault
-    /// Post-quantum's switch with no choice made or kept: on since the paired change's interop run passed (the `pqxdh`
-    /// contract, revision 35; ADR 2026-12.w2fp), and off before. Below iOS 26 the engine's gate keeps it off whatever this
-    /// says.
-    public static let postQuantumDefault = true
+    /// Post-quantum's switch with no choice made or kept, set when the app is built (the `pqxdh` contract, §2, revision 43;
+    /// ADR 2026-12.w2fp): on in a Debug build, and off in a Release one, which TestFlight and the App Store use, until a later
+    /// order turns releases on. A Release build has no `-pq`, so this is its switch; an identity a Debug build published or
+    /// pinned under keeps post-quantum on there all the same, since the engine decides that (`PostQuantumMode`). Below iOS 26
+    /// the engine's gate keeps it off whatever this says.
+    #if DEBUG
+        public static let postQuantumDefault = true
+        /// The line the app logs of ``postQuantumDefault`` as it composes a live environment. Each arm's line sits beside its
+        /// value: `scripts/check.sh release` fails when a Release build holds this one or lacks the other, which is how the
+        /// gate sees the compiled default.
+        public static let postQuantumDefaultLine = "post-quantum is on by default in this debug build"
+    #else
+        public static let postQuantumDefault = false
+        public static let postQuantumDefaultLine = "post-quantum is off by default in this release build"
+    #endif
     /// What this launch's `-pq` chose, for the app to keep, or `nil` when it chose nothing.
     public var postQuantumChoice: Choice?
     /// Whether a debug build's blinded advert starts with its runtime switch on (ADR 2026-11.prsp, "Two gates"): `-blind

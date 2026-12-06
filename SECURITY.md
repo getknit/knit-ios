@@ -44,12 +44,14 @@ reports:
   which open the messages sealed under them. A conversation's first messages, and those after a reset, are
   sealed to a signed prekey before your phone answers. Knit rotates that prekey weekly and keeps the last five,
   so for about five weeks whoever takes your phone's keys can open those messages too.
-- **Post-quantum protection covers direct messages between up-to-date phones.** When both phones run this version
-  of Knit for iPhone or a Knit for Android build that carries it, and every iPhone among them runs iOS 26 or later, a
-  direct message session's keys come from X25519 and ML-KEM-1024 together, so someone who records those messages
-  today can't read them later with a quantum computer. Existing sessions between such phones switch over on their own.
-  Each phone also publishes an ML-DSA-87 identity key, and once a peer has pinned it and accepted you, that peer refuses
-  to fall back to classical keys with you. Not covered:
+- **Post-quantum protection for direct messages is built but not yet on.** This version carries it, and a future
+  release turns it on; until then, direct message sessions stay classical. Once it's on, when both phones run a
+  version that carries it and every iPhone among them runs iOS 26 or later, a direct message session's keys come from
+  X25519 and ML-KEM-1024 together, so someone who records those messages can't read them later with a quantum
+  computer. Existing sessions between such phones will switch over on their own. Each phone will also publish an
+  ML-DSA-87 identity key, and once a peer has pinned it and accepted you, that peer refuses to fall back to classical
+  keys with you. A phone whose identity already published post-quantum keys, or pinned a peer's, on a developer build
+  keeps using them. What it won't cover:
   - an iPhone on iOS 18 to 25, which includes every iPhone XS, XS Max and XR. Its sessions stay classical, and so
     does every group it's in, since group keys travel through those sessions;
   - a group's messages until the group's key next changes after every member's session has switched over. Group

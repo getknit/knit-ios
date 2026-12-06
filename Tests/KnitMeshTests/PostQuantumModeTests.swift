@@ -104,6 +104,28 @@ import Testing
         #expect(ratchetOff.engine.postQuantum == .kept(.published(1234)) && ratchetOff.engine.configuration.ratchet, "kept on, ratchet too")
     }
 
+    /// Revision 43: a Release build defaults the switch off, and on iOS a Debug install and a TestFlight one share the
+    /// Keychain identity. An identity a Debug build published under, started with the switch off over the same item and an
+    /// empty database (a reinstall keeps the Keychain and loses the database, ADR 2026-09.tkww), keeps post-quantum and the
+    /// ratchet on, and its profile still carries the bits, `CAP_PQ` and `pqv`; one that never published stays classical.
+    @Test func aBuildDefaultingOffKeepsPostQuantumOverAnIdentityADebugBuildPublished() throws {
+        let keychain = KeptSecretStore(alice.keys.storedForm)
+        let debug = try EngineFixture.postQuantum(alice, keychain: keychain)
+        #expect(debug.engine.postQuantum == .on)
+        _ = try debug.ownPqKeys()
+        let open = PostQuantumGate { true }
+        let releaseDefault = MeshConfiguration(ratchet: true, postQuantum: false, postQuantumGate: open)
+        let release = try EngineFixture.ratcheting(alice, stores: .inMemory(), keychain: keychain, configuration: releaseDefault, seed: 9)
+        #expect(release.engine.postQuantum == .kept(.published(EngineFixture.start)) && release.engine.configuration.ratchet)
+        let profile = try release.ownProfileContent()
+        #expect(Capabilities(rawValue: profile.capabilities ?? 0).isSuperset(of: Capabilities.ratchetSuite.union(.pq)))
+        #expect(profile.pqv == EngineFixture.start + 1, "republished past the version the Keychain kept, as a reinstall does")
+        let never = try EngineFixture.ratcheting(
+            bob, stores: .inMemory(), keychain: KeptSecretStore(bob.keys.storedForm), configuration: releaseDefault, seed: 10)
+        #expect(never.engine.postQuantum == .off)
+        #expect(!Capabilities(rawValue: try never.ownProfileContent().capabilities ?? 0).contains(.pq), "no bit")
+    }
+
     /// A v4 envelope is a DM form by the wire rule, so the spool and the replays take it, but a build whose post-quantum is
     /// off never routes it to the ratchet (the `pqxdh` contract, §2).
     @Test func aV4EnvelopeIsADirectFormThatAnOffBuildDoesNotOpen() {

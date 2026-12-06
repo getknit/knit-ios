@@ -203,6 +203,8 @@
             )
             parts.links = blind.links
             parts.postQuantum = options.postQuantum
+            // `scripts/check.sh release` reads which default the build holds by this line (the `pqxdh` contract, revision 43).
+            log.log(.info, LaunchOptions.postQuantumDefaultLine)
             parts.shareInbox = ShareContainer.inbox()
             parts.partials = AppStorage.partials(in: directory, database: database, log: log)
             #if DEBUG
@@ -225,8 +227,8 @@
             let identity: IdentityKeys
             /// The ratchet prekeys kept beside the identity; a demo keeps none.
             var prekeys: PrekeyRing?
-            /// Post-quantum's switch (`-pq on|off` in a debug build, the default, on, in a release one); the sample chats and
-            /// a demo leave it off.
+            /// Post-quantum's switch (`-pq on|off` in a debug build, else ``LaunchOptions/postQuantumDefault``, on in a debug
+            /// build and off in a release one); the sample chats and a demo leave it off.
             var postQuantum = false
             let stores: MeshStores
             let radio: any Radio

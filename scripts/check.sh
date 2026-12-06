@@ -383,6 +383,15 @@ check_release_app() {
 			return 1
 		fi
 	done
+	# Post-quantum is off by default in a store build until a later order turns releases on (the pqxdh contract, §2,
+	# revision 43). The default is a Bool the compiler inlines, so the gate reads the line logged beside it
+	# (LaunchOptions.postQuantumDefaultLine), which each arm of the same #if DEBUG sets: the release arm's line must be in
+	# the binary and the debug arm's must not.
+	if grep -q -a -F "post-quantum is on by default in this debug build" "$app/Knit" ||
+		! grep -q -a -F "post-quantum is off by default in this release build" "$app/Knit"; then
+		echo "$app/Knit does not default post-quantum off: a store build must, until releases turn it on (pqxdh, revision 43)" >&2
+		return 1
+	fi
 	# The demo's faces are a debug build's alone (ADR 2026-10.2acj): their licence doesn't reach a store build.
 	if [ -e "$app/DemoMedia" ]; then
 		echo "$app holds DemoMedia, the demo's faces, which only a debug build bundles" >&2

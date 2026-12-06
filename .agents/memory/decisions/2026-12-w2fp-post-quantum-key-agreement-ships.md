@@ -8,7 +8,7 @@ topics: [crypto, security, identity, interop, wire, platform]
 
 # ADR 2026-12.w2fp — post-quantum key agreement ships on iPhones running iOS 26 or later, through CryptoKit alone
 
-Status: Accepted (2026-12-04) by the maintainer, as the `pqxdh` contract amends it (amended 2026-12-05, below, and flipped on at revision 35). The iOS
+Status: Accepted (2026-12-04) by the maintainer, as the `pqxdh` contract amends it (amended 2026-12-05, below, flipped on at revision 35, and on in debug builds alone since revision 43). The iOS
 half of knit-next ADR 2026-11.d97g ("post-quantum key agreement ships additively and the wire break makes it mandatory",
 proposed 2026-11-30, amended 2026-12-04). It follows d97g phase by phase and stands or falls with it. It first recorded
 research and a design; the code shipped with the `pqxdh` paired change (the amendment below). No dependency changed, and
@@ -496,6 +496,27 @@ and the restore hold's retry. Still uncommitted on `feat/pqxdh` at `eb176ba6`.
   `PqRevision37Tests`, `PqKeyAnswerTests`, `PeerPostQuantumStoreTests`, `MeshEnginePqKeyRecoveryTests`,
   `PostQuantumDowngradeEdgeTests` (`+OwedRefusal`, `+HeldRetry`), `PostQuantumEraLabTests+ReAsk` and `+OwedReset`, and
   `PostQuantumBatchLabTests+RosterTier`.
+
+**Amended 2026-12-06 (the `pqxdh` contract, revision 43, the maintainer's choice): debug builds first.** 1a and 1e ship
+in Debug builds first, and a later order turns Release builds on. Revision 35's flip is narrowed, so `feat/pqxdh` can
+merge before releases turn post-quantum on.
+
+- **The default is set when the app is built.** `LaunchOptions.postQuantumDefault` is on under `DEBUG` and off otherwise,
+  so a Release build (TestFlight and the App Store) has post-quantum off by default. The code ships in it, and nothing is
+  stripped. A Release build has no run-time switch: `-pq` and `debug.launch.postQuantum` stay compiled out.
+- **knit-peer stays on by default:** it is a lab tool, not a release. `MeshConfiguration.postQuantum` stays off where a
+  test starts.
+- **A Release build whose identity already published or pinned stays on**, by §2's rule. On iOS a Debug install and a
+  TestFlight install share the Keychain identity, so a phone that ran a Debug build keeps post-quantum in TestFlight.
+- **The release gate pins it.** `check_release_app` reads the compiled default by the line logged beside it
+  (`LaunchOptions.postQuantumDefaultLine`), set in each arm of the same `#if DEBUG`: a Release binary must hold the
+  release arm's line and not the debug arm's. A `-c release` test run would need the whole package built for release
+  with testing enabled, too heavy for a shared machine on every pipeline, where the Mac's Release build already runs.
+- **The trials ran on debug builds, so they stand.** The copy calls post-quantum built and coming in a future release
+  until the order that turns releases on rewrites it as current.
+- **Kept true by** `LaunchPostQuantumTests` (each build's default), `PostQuantumDefaultGateTests` (the arms, the logged
+  line and the gate's greps), `PostQuantumModeTests.aBuildDefaultingOffKeepsPostQuantumOverAnIdentityADebugBuildPublished`
+  and `MeshEnginePqKeysTests.thePinsComeFromTheStoreAndAFailedReadKeepsTheRatchetOn`.
 
 **Sources:**
 

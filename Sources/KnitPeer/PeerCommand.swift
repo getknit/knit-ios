@@ -186,10 +186,11 @@ public struct RunOptions: Equatable, Sendable {
     /// identity, publishes one with the ratchet's bits in its profile, and seals and opens DMs with the ratchet.
     /// `--no-ratchet` turns it off, and the peer is what it was before the ratchet.
     public var ratchet = true
-    /// Post-quantum's switch (`MeshConfiguration.postQuantum`, the `pqxdh` contract, §2): on by default beside the ratchet,
-    /// as in the app since the paired change's interop run passed (revision 35), and with `--pq`, which an interop run
-    /// still passes. `--no-pq` turns it off, playing an iPhone on iOS 18 to 25 in trial T5, and `--no-ratchet` alone
-    /// turns it off too, since it needs the ratchet: the peer is then what it was before both.
+    /// Post-quantum's switch (`MeshConfiguration.postQuantum`, the `pqxdh` contract, §2): on by default beside the ratchet
+    /// since the paired change's interop run passed (revision 35), and still on, a lab tool, where the app's Release build
+    /// defaults off since revision 43; and with `--pq`, which an interop run still passes. `--no-pq` turns it off, playing an
+    /// iPhone on iOS 18 to 25 in trial T5, and `--no-ratchet` alone turns it off too, since it needs the ratchet: the peer is
+    /// then what it was before both.
     public var postQuantum = true
     /// Whether the peer mints, rotates and sends its own presence keys (`MeshConfiguration.sendsOwnPresenceKeys`, ADR
     /// 2026-11.prsp): by default, as in the app; `--no-presence-keys` turns it off. They are sealed by the ratchet, so with

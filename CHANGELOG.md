@@ -21,9 +21,9 @@ document:
 
 ### Added
 
-- Direct messages between up-to-date phones now use post-quantum encryption when every iPhone involved runs
-  iOS 26 or later, and existing chats switch over on their own. Messages sent that way stay unreadable to
-  anyone who records them now and gets a quantum computer later.
+- Post-quantum encryption for direct messages is built in and turns on in a future release. Once it's on,
+  chats between up-to-date phones switch over on their own when every iPhone involved runs iOS 26 or later,
+  and messages sent that way stay unreadable to anyone who records them now and gets a quantum computer later.
 
 ### Changed
 

@@ -8,13 +8,13 @@ extension Copy.Chat {
             "chat.encryption.post-quantum",
             bundle: .main,
             value: """
-                When both phones are up to date and every iPhone among them runs iOS 26 or later, this chat switches to \
-                post-quantum keys, so someone who records it from then on can't read it later with a quantum computer. \
-                An iPhone on an earlier iOS keeps today's encryption.
+                A future version of Knit will switch this chat to post-quantum keys once both phones are up to date and \
+                every iPhone among them runs iOS 26 or later. From then on, someone who records it can't read it later \
+                with a quantum computer. An iPhone on an earlier iOS will keep today's encryption.
                 """,
             comment: """
-                Encryption sheet: a DM between up-to-date phones switches to post-quantum keys, except where an iPhone \
-                runs an iOS before 26
+                Encryption sheet: a future version switches a DM between up-to-date phones to post-quantum keys, except \
+                where an iPhone runs an iOS before 26
                 """
         )
     }

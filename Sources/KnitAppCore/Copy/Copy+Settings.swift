@@ -202,8 +202,8 @@ extension Copy {
                 value: """
                     Direct messages are end-to-end encrypted. The Nearby room is open to everyone in range. The Bluetooth links between \
                     phones aren't encrypted themselves, so anyone listening can see public posts and who each direct message is from and \
-                    to, but not what it says. Between up-to-date phones, on iPhones running iOS 26 or later, direct messages are \
-                    post-quantum too.
+                    to, but not what it says. A future version will make direct messages post-quantum too, between up-to-date phones \
+                    and on iPhones running iOS 26 or later.
                     """,
                 comment: "About: what encryption covers"
             )
