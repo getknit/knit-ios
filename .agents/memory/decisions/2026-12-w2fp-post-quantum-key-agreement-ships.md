@@ -355,7 +355,7 @@ disagree, the contract wins. The code cites the phases it was built in, 1, 2a (p
   Still owed: the vectors from Android's handoff and Carol's `ios-emitted-v1.json` entries, the interop run, and trials
   T4 to T7. **On a first meeting, a trial allows about 20 minutes for a pin** before counting it as failed.
 
-**Amended 2026-12-05 (the `pqxdh` contract, revisions 22–33):** Android's session lab found four defects of this change,
+**Amended 2026-12-05 (the `pqxdh` contract, revisions 22–34):** Android's session lab found four defects of this change,
 and its answers settled the questions iOS's design pass raised. `680f493c` holds F1 and F2, and the rest follows on
 `feat/pqxdh`.
 
@@ -397,7 +397,9 @@ and its answers settled the questions iOS's design pass raised. `680f493c` holds
 - **The restore rule** (revisions 23 and 25). The reinstalled node's reset (ADR 2026-10.wcex) toward a peer carrying
   `CAP_PQ` is held in memory until we are ready toward it, whoever the peer is. The keep set is read when it fires: at
   the pin, an accept or an unblock, toward a kept peer or a co-member of a group we hold, blocked co-members included
-  (ADR 010, qerd). Otherwise it stays held, never dropped (a block included) and never sent at once. A reinstall loses
+  (ADR 010, qerd). Otherwise it stays held, never dropped (a block included) and never sent at once. On each trigger, the
+  pin, an accept or verify, and an unblock, the owed v4 reset of a remnant is retried first and the held restore reset
+  second, or the restore marker would floor the owed reset for 6 h (revision 34). A reinstall loses
   the keep set with the database, so in practice the hold waits for the user's accept.
 - **Kept true by** `RatchetSessionsPqTests+Resets` and `+Lock`, `RatchetEngineTests+Resets` and `+FollowUps`,
   `PostQuantumEraLabTests+FollowUps`, `PostQuantumAbandonedTicksLabTests`, `MeshEngineQuietReAckTests`,

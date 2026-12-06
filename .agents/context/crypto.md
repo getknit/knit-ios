@@ -1006,7 +1006,8 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
   declines kept, revisions 29 to 33). `downgradeEvidence`'s own-init gate holds only while
   our v4 init is unconfirmed (revision 30). The reinstalled node's reset toward a `CAP_PQ` peer is held
   (`reinstallResetWaits`) and fires at the pin, an accept or an unblock toward a kept peer or a group co-member
-  (`releaseOwedReset`), never dropped.
+  (`releaseOwedReset`), never dropped, and always after the remnant's owed v4 reset is retried at the same trigger
+  (revision 34).
 
 ### The group form
 

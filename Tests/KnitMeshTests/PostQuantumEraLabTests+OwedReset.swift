@@ -196,4 +196,71 @@ extension PostQuantumEraLabTests {
         lab[0].engine.heal()
         #expect(owesNothing(lab) && resetLines(lab, 0) == resets, "settled a day on")
     }
+
+    // MARK: Revision 34: the owed v4 reset before the held restore reset
+
+    /// Alice owes bob both a remnant's v4 reset, its back-off far off so no heal sends it, and a held reinstalled-node
+    /// reset; answers the reset lines so far.
+    private func owingBoth(_ lab: EngineLab) -> Int {
+        let monotonic = lab[0].clock.monotonicMilliseconds()
+        let owed = OwedRemnantReset(
+            frameId: frameIdOf("remnant"),
+            sentAt: lab[0].clock.wallMilliseconds(),
+            initAt: lab[0].clock.wallMilliseconds(),
+            owedAt: monotonic,
+            declines: 1,
+            retryAt: monotonic + Self.hour
+        )
+        lab[0].engine.postQuantumState.remnantResets.owe(bob.nodeId, owed)
+        lab[0].engine.postQuantumState.owedResets.insert(bob.nodeId)
+        return resetLines(lab, 0)
+    }
+
+    /// The trigger sent the owed v4 reset first: one reset went, the remnant's debt is settled, and the restore reset, run
+    /// after it, sealed nothing over our own reset just out ("our reset is still on its way") and is no longer held. In the
+    /// old order the restore reset was the one sealed, and the remnant's debt then settled unsent over its unconfirmed root.
+    private func owedWentFirst(_ lab: EngineLab, resets: Int, sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(resetLines(lab, 0) == resets + 1, "one reset", sourceLocation: sourceLocation)
+        #expect(lab[0].engine.postQuantumState.remnantResets.owedPeers.isEmpty, "the owed v4 reset went", sourceLocation: sourceLocation)
+        #expect(lab[0].engine.postQuantumState.owedResets.isEmpty, "the restore reset ran", sourceLocation: sourceLocation)
+        let declined = "mesh the reset owed \(bob.nodeId) since its pqkeys pinned did not go: our reset is still on its way"
+        #expect(lab[0].log.all.contains { $0.contains(declined) }, "and sealed nothing on top", sourceLocation: sourceLocation)
+        // In the old order the restore reset went and the debt then settled unsent: neither line may show here.
+        let settled = "mesh the reset owed \(bob.nodeId) is settled: nothing calls for it any more"
+        #expect(!lab[0].log.all.contains { $0.contains(settled) }, "the debt went, it did not settle", sourceLocation: sourceLocation)
+        let sent = lab[0].log.all.filter { $0.contains("ratchet reset to \(bob.nodeId) sent") }
+        #expect(sent.count == resets + 1, "exactly one reset sent at the trigger", sourceLocation: sourceLocation)
+        let last = lab[0].transport.written(.chat).last { $0.envelope.recipientId == bob.nodeId.string }
+        let enc = last.flatMap { try? ChatContent(decoding: $0.envelope.payload).enc }
+        #expect(enc?.version == EncEnvelope.Version.pqInit, "a v4 reset", sourceLocation: sourceLocation)
+    }
+
+    @Test func atThePinTheOwedV4ResetGoesBeforeTheRestoreReset() throws {
+        let lab = try confirmedPq()
+        let resets = owingBoth(lab)
+        lab[0].engine.postQuantumPinned(bob.nodeId)
+        owedWentFirst(lab, resets: resets)
+    }
+
+    @Test func atTheAcceptTheOwedV4ResetGoesBeforeTheRestoreReset() throws {
+        let lab = try confirmedPq()
+        let resets = owingBoth(lab)
+        lab[0].engine.onAccepted(bob.nodeId)
+        owedWentFirst(lab, resets: resets)
+    }
+
+    @Test func atTheVerifyTheOwedV4ResetGoesBeforeTheRestoreReset() throws {
+        let lab = try confirmedPq()
+        let resets = owingBoth(lab)
+        lab[0].engine.setVerified(bob.nodeId, true)
+        owedWentFirst(lab, resets: resets)
+    }
+
+    @Test func atTheUnblockTheOwedV4ResetGoesBeforeTheRestoreReset() throws {
+        let lab = try confirmedPq()
+        lab[0].engine.block(bob.nodeId)
+        let resets = owingBoth(lab)
+        lab[0].engine.unblock(bob.nodeId)
+        owedWentFirst(lab, resets: resets)
+    }
 }

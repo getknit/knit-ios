@@ -208,8 +208,9 @@ extension MeshEngine {
     /// re-roots at once when ours is the smaller id.
     func postQuantumPinned(_ peer: NodeId) {
         flushPendingDirect(to: peer)
-        releaseOwedReset(to: peer)
+        // The owed v4 reset first, then the held restore reset, whose marker would otherwise floor it for 6 h (revision 34).
         retryOwedRemnantReset(of: peer, force: true)
+        releaseOwedReset(to: peer)
         reRootAtOnceIfDue(peer)
     }
 

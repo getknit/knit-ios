@@ -51,7 +51,9 @@ extension MeshEngine {
         }
         _ = reapplyHeldProfile(of: peer)
         restoreFace(of: peer)
-        // A reinstalled-node reset held for them may go now (the `pqxdh` contract, §8, revision 25).
+        // A reinstalled-node reset held for them may go now (the `pqxdh` contract, §8, revision 25), after the owed v4 reset,
+        // which its marker would otherwise floor (revision 34).
+        retryOwedRemnantReset(of: peer, force: true)
         releaseOwedReset(to: peer)
     }
 

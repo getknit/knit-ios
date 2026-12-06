@@ -231,7 +231,9 @@ extension MeshEngine {
             reRootAtOnceIfDue(peer)
             // The ✓✓ of an abandoned init of ours held apart while we were quiet toward them (the `pqxdh` contract, §9, F2).
             releaseQuietReAcks(of: peer, accepted: true)
-            // A reinstalled-node reset held for a peer outside the keep set goes now that it is in (§8, revision 25).
+            // A reinstalled-node reset held for a peer outside the keep set goes now that it is in (§8, revision 25), after the
+            // owed v4 reset, which its marker would otherwise floor (revision 34).
+            retryOwedRemnantReset(of: peer, force: true)
             releaseOwedReset(to: peer)
         }
         if let debt = presentation.answers.takeDebt(of: peer) {
