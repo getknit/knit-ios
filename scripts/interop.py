@@ -12,6 +12,13 @@ driven through knit-next's debug bridge on the other (.agents/specs/mvp.md, .age
     scripts/interop.py ratchet --device SERIAL [--radio-profile android|ios]
     scripts/interop.py ratchet-group --device SERIAL --second-device SERIAL
     scripts/interop.py pq      --device SERIAL [--order phone-dials|peer-dials|both] [--pin-timeout 1200]
+    scripts/interop.py pq-iphone --device SERIAL --phase before|after [--launched-at MS] [--state FILE] [--pin-timeout 1200]
+                                [--converge-timeout 900] [--host ADDRESS]
+    scripts/interop.py pq-legacy --device SERIAL [--relay-wait SECONDS] [--host ADDRESS]
+    scripts/interop.py pq-lock --device SERIAL [--forges classical-init,drop-pq-bit,forge-pqkeys] [--pin-timeout 1200] [--settle 300]
+                                [--host ADDRESS]
+    scripts/interop.py pq-reinstall --device SERIAL --phase before|after [--launched-at MS] [--state FILE] [--pin-timeout 1200]
+                                [--converge-timeout 900] [--host ADDRESS]
     scripts/interop.py contact-request --device emulator-NNNN [--directions peer-adds,phone-adds] [--hold 150] [--converge 180]
     scripts/interop.py iphone  --device SERIAL [--udid UDID] [--skip-offline] [--links N] [--hold 60] [--edge-wait SECONDS]
     scripts/interop.py iphone-relay --device SERIAL [--udid UDID] [--expect-avatar] [--peer-avatar JPEG]
@@ -80,6 +87,13 @@ pqxdh branch with post-quantum on, in each dial order: `pqkeys` crosses both way
 session at its next DM, a DM and a photo cross each way under the new root, and `pqRoots` moves on both sides; in the
 peer-dials order knit-peer runs `--blind` and dials the phone with its advert switched clear for the order, and the phone's
 log and `ADVERT` judge each link;
+`pq-iphone`, `pq-legacy`, `pq-lock` and `pq-reinstall` are that change's device trials T4 to T7 with the iPhone: the
+iPhone's update to post-quantum beside a Pixel it shares a classical session with, in two phases around the install (pins
+both ways, the re-root timed from the launch, a DM and a photo each way); knit-peer with `--no-pq` against both phones (v3
+both ways, no `CAP_PQ`, and its relay of a `pqkeys` frame when one is published in `--relay-wait`); the downgrade lock
+against both phones with knit-peer's three forges; and the iPhone's delete and reinstall in two phases (the same node id, a
+newer `pqkeys` taken under the same pin). None of them needs usbmuxd, so the iPhone may be reached with `--host` alone,
+and `pq-iphone` and `pq-reinstall` leave every advert switch as it is;
 `contact-request` runs a one-sided add each way between the peer and an Android emulator on knit-next's
 `emulator-hci-bridge.sh`, on fresh identities, and checks that the request waits and the answer holds until the other
 adds back (ADR 2026-11.a25p); it clears the emulator's app data, so it refuses any other serial;
@@ -10941,6 +10955,1011 @@ def _phone_message_id(phone: Phone, conversation: str, body: str) -> str:
     raise RuntimeError(f"the phone has no message {body!r} in {conversation}")
 
 
+# The `pqxdh` device trials T4 to T7 (its contract, "Interop run, flip and trials", revisions 35 and 36): `pq-iphone`,
+# `pq-legacy`, `pq-lock` and `pq-reinstall`. The iPhone's bridge is reached with `--host` (a tunnel to the Mac it is
+# plugged into), so nothing here asks usbmuxd for anything: no log, crash report, restart or UDID.
+
+# `CAP_PQ`, bit 24 (the contract, §5): a pinned profile's `capabilities` in `peers` carries it once its sender's
+# post-quantum is on and it has published `pqkeys`. This port's row keeps the bit as the latest profile says; the sticky
+# `pqCapable` beside it is not in the reply.
+CAP_PQ = 0x1000000
+# Where the two phased trials keep what their before phase found, for the after phase.
+PQ_IPHONE_STATE = ROOT / ".build" / "interop-pq-iphone.json"
+PQ_REINSTALL_STATE = ROOT / ".build" / "interop-pq-reinstall.json"
+# The runs that drive the iPhone and a Pixel that already share a session, and judge no link by an advertised id:
+# `ClearAdverts` leaves the Pixel's switch alone, since a flip in the after phase would churn the links T4 times.
+PQ_PAIR_RUNS = frozenset({"pq-iphone", "pq-reinstall"})
+# T6's forges, in the order the contract lists them (knit-peer `run --lying`, linux-peer.md "Lying on purpose").
+PQ_FORGES = ("classical-init", "drop-pq-bit", "forge-pqkeys")
+# A refused classical init's drop on either platform: the only ratchet drop a forge adds, bar a duplicate.
+PQ_DOWNGRADE_DROPS = frozenset({"RATCHET_DOWNGRADE_REFUSED", "ratchetDowngradeRefused"})
+# What T4's report cannot carry: no bridge gives a frame's bytes. knit-peer's and the iPhone's `custody` name a sealed
+# chat's `v`, Android's `STORE` its addressing, and neither logs a frame's length; `pqkeys` is never in custody at all.
+PQ_BYTES_NOTE = (
+    "not observable: no bridge reports a frame's bytes (custody gives a chat's v and addressing, never its length, and "
+    "pqkeys is never custodied); pq-lock's forge-pqkeys reply gives knit-peer's own pqkeys signed size"
+)
+# The phone's lines for a peer's `pqkeys` taken (knit-next `InboundPipeline.kt`, under the `MeshManager` tag): a first pin,
+# or a newer version under the pin it holds. Android logs neither for a stale or refused frame.
+PQ_KEYS_LINE = re.compile(r"^(?P<first>pinned )?post-quantum keys of (?P<node>\S+) (?:now )?at version (?P<version>\d+)$")
+# The phone's line as it re-roots a classical session (knit-next `MeshManager.kt`).
+PQ_REROOT_LINE = re.compile(r"^re-rooting the session with (?P<node>\S+) post-quantum \((?P<why>.*)\)$")
+# What T5's relay oracle proves, and what it cannot, for its summary.
+PQ_RELAY_PROVES = (
+    "knit-peer, its post-quantum off, received and checked a pqkeys frame from a phone it pinned while both phones were "
+    "linked to it, and its router relays every flooded frame with hops left to each neighbour it was not heard from. It "
+    "cannot prove that the copy the other phone took came through knit-peer: the phones may also be linked directly, or "
+    "through another lab phone."
+)
+
+
+class IPhoneAsPhone:
+    """The iPhone's bridge answering the few Android bridge reads the ratchet's oracles make, so `_pq_agreed`,
+    `_ratchet_pinned`, `_phone_sends` and `_has` judge a pair of knit-peer and the iPhone as they judge one with a Pixel:
+    `RATCHET` is its `ratchet`, `STATE`'s `metrics` its `status` and `messages` its own, and a send is its `dm`."""
+
+    def __init__(self, ios: IPhone) -> None:
+        self.ios = ios
+        self.serial = "iphone"
+
+    def bridge(self, action: str, **_: str | int | bool) -> dict:
+        if action == "RATCHET":
+            return self.ios.command(cmd="ratchet")
+        raise RuntimeError(f"the iPhone's bridge has no {action}")
+
+    def state(self, conversation: str | None = None, limit: int = 20) -> dict:
+        state = {"self": {"nodeId": self.ios.node_id}, "metrics": self.ios.command(cmd="status")}
+        if conversation:
+            state["messages"] = self.ios.command(cmd="messages", conv=conversation, limit=limit).get("messages", [])
+        return state
+
+    def send(self, text: str, conversation: str = "nearby") -> dict:
+        reply = self.ios.command(cmd="dm", to=conversation, text=text)
+        return {**reply, "status": "ok" if reply.get("ok") else "error"}
+
+    def wake(self) -> None:
+        """Nothing: the iPhone is open at the front for the run."""
+
+
+def _epoch_messages(log: str) -> list[tuple[float, str]]:
+    """Each line of `logcat -v epoch` as its time in seconds since the epoch, on the phone's clock, and its message."""
+    found = []
+    for line in log.splitlines():
+        head, separator, message = line.partition(": ")
+        fields = head.split()
+        if not separator or not fields:
+            continue
+        try:
+            found.append((float(fields[0]), message))
+        except ValueError:
+            continue
+    return found
+
+
+def _phone_epoch_lines(phone: Phone, tag: str = "MeshManager") -> list[tuple[float, str]]:
+    return _epoch_messages(phone.shell(f"logcat -d -v epoch -s {tag}:*", timeout=60))
+
+
+def _pq_key_versions(messages: list[tuple[float, str]], node: str) -> list[dict]:
+    """The phone's takes of `node`'s `pqkeys`, oldest first: when, which version, and whether it was the first pin."""
+    taken = []
+    for at, message in messages:
+        match = PQ_KEYS_LINE.match(message)
+        if match and match["node"] == node:
+            taken.append({"at": at, "version": int(match["version"]), "firstPin": bool(match["first"])})
+    return taken
+
+
+def _phone_pq_key_versions(phone: Phone, node: str) -> list[dict]:
+    return _pq_key_versions(_phone_epoch_lines(phone), node)
+
+
+def _phone_reroot_lines(phone: Phone, node: str) -> list[dict]:
+    """The phone's re-roots of its classical session with `node`, oldest first, with when and why."""
+    found = []
+    for at, message in _phone_epoch_lines(phone):
+        match = PQ_REROOT_LINE.match(message)
+        if match and match["node"] == node:
+            found.append({"at": at, "why": match["why"]})
+    return found
+
+
+def _since_launch(at_seconds: float, launched_at_ms: int | None) -> float | None:
+    """Seconds from `--launched-at` to `at_seconds`, or None without it. The two stamps may be on different clocks."""
+    return None if launched_at_ms is None else round(at_seconds - launched_at_ms / 1000, 1)
+
+
+def _pq_moved(deltas: dict[str, dict[str, int]], grew: dict[str, tuple[str, ...]]) -> dict | None:
+    """Each side's four counters moved as `grew` says: every key it names for a side went up, and no other moved. A key
+    that should have moved and has not yet answers None, for a poll; one that moved and should not raises."""
+    moved = [
+        f"{side} {key} {counts.get(key, 0):+d}"
+        for side, counts in deltas.items()
+        for key in PQ_COUNTERS
+        if counts.get(key, 0) and key not in grew.get(side, ())
+    ]
+    if moved:
+        raise RuntimeError(f"{'; '.join(moved)}: {deltas}")
+    if any(deltas.get(side, {}).get(key, 0) <= 0 for side, keys in grew.items() for key in keys):
+        return None
+    return deltas
+
+
+def _pq_moves(deltas: dict[str, dict[str, int]], grew: dict[str, tuple[str, ...]]) -> dict:
+    """`_pq_moved`, once: a key that should have moved and did not fails too."""
+    verdict = _pq_moved(deltas, grew)
+    if verdict is None:
+        still = [f"{side} {key}" for side, keys in grew.items() for key in keys if deltas.get(side, {}).get(key, 0) <= 0]
+        raise RuntimeError(f"{', '.join(still)} did not move: {deltas}")
+    return verdict
+
+
+def _pq_moves_within(deltas_now: Callable[[], dict], grew: dict[str, tuple[str, ...]], timeout: float, phone: Phone) -> dict:
+    """`_pq_moved` polled for up to `timeout`, the phone woken meanwhile; `_pq_moves`' verdict when time runs out."""
+    last: dict = {}
+
+    def moved() -> dict | None:
+        last.clear()
+        last.update(deltas_now())
+        return _pq_moved(last, grew)
+
+    try:
+        return _pq_waking(phone, moved, timeout)
+    except TimeoutError:
+        return _pq_moves(last, grew)
+
+
+def _pq_counted_at_least(now: dict, before: dict, key: str, least: int) -> dict | None:
+    """`key` went up by `least` or more since `before`, or None."""
+    grown = now.get(key, 0) - before.get(key, 0)
+    return {key: grown} if grown >= least else None
+
+
+def _pq_sides_drops(grown: dict[str, dict[str, int]], allowed: frozenset[str] = frozenset()) -> dict:
+    """No side dropped a ratchet frame since its first read but a duplicate, or a drop `allowed` names."""
+    refused = {f"{side}.{key}": count for side, drops in grown.items() for key, count in drops.items() if key not in RATCHET_DUPLICATES | allowed}
+    if refused:
+        raise RuntimeError(f"ratchet drops: {refused}")
+    return grown
+
+
+def _pq_no_downgrade_drops(grown: dict[str, dict[str, int]]) -> dict:
+    """No side refused a classical init or a v1 DM as a downgrade: a reinstall's failed opens and resets may be there."""
+    refused = {f"{side}.{key}": count for side, drops in grown.items() for key, count in drops.items() if key in PQ_DOWNGRADE_DROPS}
+    if refused:
+        raise RuntimeError(f"downgrade drops: {refused}")
+    return grown
+
+
+def _pq_phase_save(path: Path, record: dict) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return str(path)
+
+
+def _pq_phase_load(path: Path, run: str) -> dict:
+    """What `run`'s before phase kept at `path`. A missing or foreign file fails the after phase before it moves anything."""
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise SystemExit(f"no before phase at {path}: run `{run} --phase before` first ({error})") from error
+    if record.get("run") != run or record.get("phase") != "before":
+        raise SystemExit(f"{path} is not {run}'s before phase: {record.get('run')} {record.get('phase')}")
+    return record
+
+
+def _pq_build(status: dict, post_quantum: bool) -> dict:
+    """The iPhone runs a build with post-quantum (its `status` carries `pqRoots`, the `pqxdh` contract's §10), or one from
+    before it, as `post_quantum` wants."""
+    has = "pqRoots" in status
+    if has != post_quantum:
+        wanted = "a post-quantum build" if post_quantum else "a build from before post-quantum (1.2.1)"
+        raise RuntimeError(f"the iPhone's status {'carries' if has else 'lacks'} pqRoots: this phase wants {wanted}")
+    return {"capabilities": status.get("capabilities"), "postQuantum": has}
+
+
+def _same_node(now: str, before: str | None) -> dict:
+    if not before or now != before:
+        raise RuntimeError(f"the iPhone is {now}, and the before phase saw {before}")
+    return {"nodeId": now}
+
+
+def _pq_bits(node: Node, expected: dict[str, bool]) -> dict:
+    """Each pinned profile `node`'s `peers` shows carries `CAP_PQ` or not, as `expected` says by node id."""
+    rows = {entry.get("peer"): entry.get("capabilities") for entry in node.command(cmd="peers").get("peers", [])}
+    seen = {peer: None if rows.get(peer) is None else bool(int(rows[peer], 16) & CAP_PQ) for peer in expected}
+    wrong = {peer: bit for peer, bit in seen.items() if bit is not expected[peer]}
+    if wrong:
+        raise RuntimeError(f"CAP_PQ {wrong}, wanted {expected}; capabilities {rows}")
+    return {"capPq": seen}
+
+
+def _pq_peer_capabilities(node: Node, peer: str) -> str | None:
+    return next((entry.get("capabilities") for entry in node.command(cmd="peers").get("peers", []) if entry.get("peer") == peer), None)
+
+
+def _no_v4_frames(frames: list[dict], node: str) -> dict:
+    """No DM to or from `node` among `frames` went in the v4 form: a node with post-quantum off is sealed to classically,
+    and seals so itself."""
+    v4 = [frame.get("id") for frame in frames if frame.get("v") == PQ_INIT_VERSION and node in (frame.get("from"), frame.get("to"))]
+    if v4:
+        raise RuntimeError(f"v4 frames to or from {node}: {v4}")
+    return {"chats": len([frame for frame in frames if "v" in frame and node in (frame.get("from"), frame.get("to"))])}
+
+
+def _pq_init_seen(node: Node, other: str, timeout: float) -> dict:
+    """`node` carries a v4 init between itself and `other`, either way: whichever side re-rooted sealed it."""
+
+    def seen() -> dict | None:
+        frames = node.command(cmd="custody")["frames"]
+        for sender, recipient in ((other, node.node_id), (node.node_id, other)):
+            found = _pq_init_form(frames, sender, recipient)
+            if found:
+                return {**found, "from": sender}
+        return None
+
+    try:
+        return poll(seen, timeout, every=5)
+    except TimeoutError as error:
+        raise TimeoutError(f"carries no v4 init between {node.node_id} and {other}") from error
+
+
+def _pq_round_trip(run: Run, node: Node, phone: Phone | IPhoneAsPhone, phone_id: str, nonce: str, label: str, name: str) -> None:
+    """A DM each way between `node`, called `name` in the steps, and the phone: the phone's arriving on `node`, and
+    `node`'s delivered and shown on the phone."""
+    inbound = f"interop pq dm from {phone_id[:6]} {label} {nonce}"
+    _phone_sends(phone, inbound, node.node_id)
+    run.step(f"{label}-dm-to-{name}", lambda: _arrival(node, inbound, 180))
+    outbound = f"interop pq dm from {name} {label} {nonce}"
+    sent = node.command(cmd="dm", to=phone_id, text=outbound)
+    run.step(f"{label}-dm-from-{name}-delivered", lambda: _delivered(node, sent, 180))
+    run.step(f"{label}-dm-from-{name}-shown", lambda: _timed(lambda: _has(phone.state(node.node_id), outbound), 60))
+
+
+def _pq_photos(run: Run, ios: IPhone, phone: Phone, phone_id: str, nonce: str, label: str) -> None:
+    """A photo each way between the iPhone and the phone, in their DM: each shown, and its bytes on the far side."""
+    seed = f"{nonce}-{label}-iphone".replace(" ", "-")
+    out_body = f"interop pq photo from iphone {label} {nonce}"
+    photo = run.step(f"{label}-photo-iphone-sent", lambda: _ios_photo(ios, "dm", phone_id, out_body, _noise_jpeg(seed))) or {}
+    run.step(f"{label}-photo-iphone-to-phone", lambda: poll(lambda: _has(phone.state(ios.node_id), out_body), 120) and {})
+    run.step(
+        f"{label}-photo-iphone-to-phone-bytes",
+        lambda: poll(lambda: _phone_got_file(phone, photo["attachmentHash"], ios.node_id), 240),
+        hash=photo.get("attachmentHash"),
+    )
+    back = f"interop pq photo from phone {label} {nonce}"
+    staged = run.step(
+        f"{label}-photo-phone-sent",
+        lambda: phone.bridge("SENDIMG", path=_stage_photo(phone, f"{nonce}-{label}-phone".replace(" ", "-")), text=back, conv=ios.node_id),
+    )
+    run.step(f"{label}-photo-phone-to-iphone", lambda: poll(lambda: _ios_holds(ios, phone_id, back), 240), sent=staged)
+
+
+def pq_iphone(arguments: argparse.Namespace) -> int:
+    """Trial T4 (the `pqxdh` contract, "Interop run, flip and trials"): the iPhone and a Pixel with post-quantum on, which
+    already share a confirmed classical session, across the iPhone's update to the post-quantum build. Two phases, the
+    install and launch between them done by hand from the Mac; nothing here installs, launches or restarts anything.
+
+    `--phase before`, the iPhone on 1.2.1:
+    1. The iPhone's `status` lacks `pqRoots`: a build from before post-quantum.
+    2. The pair agree on a confirmed session: both `RATCHET` dumps, one root hash and `establishedAt`, opposite roles.
+    3. A DM goes each way, and the root holds.
+    4. The ids, the root and both sides' counters go to `--state` (`.build/interop-pq-iphone.json`).
+
+    `--phase after`, the new build just launched at `--launched-at` (epoch ms), timed as seconds since that launch:
+    1. The same iPhone, and its `status` carries `pqRoots`.
+    2. The Pixel pins the iPhone's `pqkeys`: `pqKeysPinned` +1 since the before phase, and its log's `pinned post-quantum
+        keys of <iphone> at version V`, the stamp of the iPhone's own publish. Up to `--pin-timeout` (20 min by default,
+        a first meeting's), the Pixel woken and HEALed every 20 s.
+    3. The iPhone pins a `pqkeys` frame: its `pqKeysPinned` is 1 or more since the launch (the counter names no peer).
+    4. The re-root: the pair agree on a new confirmed root, and `pqRoots` moved on both since the before phase (the
+        iPhone's counters start at its launch). The Pixel 7's id is the smaller, so it re-roots an accepted, active session
+        at once; its log's `re-rooting the session with <iphone>` line is printed with its time. The iPhone carries the
+        v4 init, whichever side sealed it. Up to `--converge-timeout`.
+    5. A DM and a photo go each way under that root, which holds through them.
+    6. The counters: the Pixel's `pqKeysPinned` and `pqRoots` moved, the iPhone's too, and neither refused anything. No
+        ratchet drop but a duplicate on either side.
+
+    The bytes T4 asks for (the iPhone's `pqkeys`, the v4 init, a DM before and after) are reported as not observable:
+    no bridge gives a frame's length (`PQ_BYTES_NOTE`). The four counters on both sides are printed before and after."""
+    phone = Phone(arguments.device)
+    ios = IPhone(arguments.udid, arguments.host)
+    run = Run()
+    nonce = secrets.token_hex(3)
+    state = Path(arguments.state) if arguments.state else PQ_IPHONE_STATE
+    before = _pq_phase_load(state, "pq-iphone") if arguments.phase == "after" else {}
+    ios.start()
+    try:
+        phone_id = phone.state()["self"]["nodeId"]
+        print(json.dumps({"run": "pq-iphone", "phase": arguments.phase, "phone": phone_id, "iphone": ios.node_id, "nonce": nonce}))
+        if arguments.phase == "before":
+            summary = _pq_iphone_before(run, ios, phone, phone_id, nonce, state)
+        else:
+            summary = _pq_iphone_after(
+                run, ios, phone, phone_id, nonce, before, arguments.launched_at, arguments.pin_timeout, arguments.converge_timeout
+            )
+    finally:
+        ios.stop()
+    print(json.dumps({
+        "summary": "pq-iphone", "phase": arguments.phase, "steps": run.steps, "failed": run.failed, "inconclusive": run.inconclusive, **summary,
+    }))
+    return run.failed
+
+
+def _pq_pair_reader(run_name: str, ios: IPhone, phone: Phone, reads: dict) -> Callable[[str], dict]:
+    """A reader of the four counters on the iPhone and the phone, which prints each read under its label and keeps it."""
+
+    def read(label: str) -> dict:
+        reads[label] = {"iphone": _pq_counts(ios.command(cmd="status")), "phone": _pq_counts(_phone_metrics(phone))}
+        print(json.dumps({"counters": label, "run": run_name, **reads[label]}), flush=True)
+        return reads[label]
+
+    return read
+
+
+def _pq_iphone_before(run: Run, ios: IPhone, phone: Phone, phone_id: str, nonce: str, state: Path) -> dict:
+    """T4's before phase, its steps prefixed `before-`."""
+    reads: dict = {}
+    read = _pq_pair_reader("pq-iphone", ios, phone, reads)
+    read("start")
+    run.step("before-iphone-runs-a-pre-pq-build", lambda: _pq_build(ios.command(cmd="status"), post_quantum=False))
+    agreed = run.step("before-pair-agrees", lambda: _ratchet_agreement(ios, phone, phone_id, 120)) or {}
+    _pq_round_trip(run, ios, phone, phone_id, nonce, "before", "iphone")
+    run.step("before-root-holds", lambda: _ratchet_agreement(ios, phone, phone_id, 120, same_as=agreed.get("rootHash")))
+    end = read("end")
+    record = {
+        "run": "pq-iphone", "phase": "before", "at": round(time.time() * 1000), "iphone": ios.node_id, "phone": phone_id,
+        "rootHash": agreed.get("rootHash"), "establishedAt": agreed.get("establishedAt"), "counters": end,
+        "phoneDrops": _phone_ratchet_drops(phone),
+    }
+    kept = run.step("before-state-kept", lambda: {"state": _pq_phase_save(state, record)} if agreed else _no_root())
+    return {"counters": reads, "rootHash": agreed.get("rootHash"), "state": (kept or {}).get("state")}
+
+
+def _no_root() -> dict:
+    raise RuntimeError("the pair agreed on no root, so nothing is kept for the after phase")
+
+
+def _phone_pinned_iphone(phone: Phone, node: str, before: dict, since_ms: int, launched_at: int | None) -> dict | None:
+    """The phone pinned `node`'s `pqkeys` since `since_ms`: its `pinned post-quantum keys of <node>` line, or, when its log
+    no longer holds one, `pqKeysPinned` above `before` (which names no peer). The line's version is the stamp of the
+    publish on the iPhone's clock, so both give seconds since the launch."""
+    lines = [line for line in _phone_pq_key_versions(phone, node) if line["firstPin"] and line["at"] * 1000 >= since_ms]
+    counted = _pq_counted(_pq_counts(_phone_metrics(phone)), before, "pqKeysPinned")
+    if not lines and not counted:
+        return None
+    detail: dict = {**(counted or {"pqKeysPinned": 0}), "logged": lines[-1] if lines else None}
+    if lines:
+        detail["pinnedSinceLaunchS"] = _since_launch(lines[-1]["at"], launched_at)
+        detail["publishedSinceLaunchS"] = _since_launch(lines[-1]["version"] / 1000, launched_at)
+    else:
+        detail["pinnedSinceLaunchS"] = _since_launch(time.time(), launched_at)
+    return detail
+
+
+def _ios_pinned_since_launch(ios: IPhone, launched_at: int | None) -> dict | None:
+    """The iPhone pinned a `pqkeys` frame since its launch, whose counters start at 0: `pqKeysPinned` is 1 or more."""
+    count = _pq_counts(ios.command(cmd="status"))["pqKeysPinned"]
+    return {"pqKeysPinned": count, "sinceLaunchS": _since_launch(time.time(), launched_at)} if count > 0 else None
+
+
+def _pq_rerooted(ios: IPhone, phone: Phone, phone_id: str, phone_before: dict, root_before: str | None, launched_at: int | None) -> dict | None:
+    """The pair agree on a root other than `root_before`, with `pqRoots` moved on both: the iPhone's since its launch, the
+    phone's since `phone_before`. With the phone's re-root line and the seconds since the launch."""
+    agreed = _pq_agreed(ios, phone, phone_id, True, _pq_counts({}), phone_before, other_than=root_before)
+    if not agreed:
+        return None
+    lines = _phone_reroot_lines(phone, ios.node_id)
+    line = lines[-1] if lines else None
+    return {
+        **agreed, "sinceLaunchS": _since_launch(time.time(), launched_at), "phoneReRoot": line,
+        "phoneReRootSinceLaunchS": _since_launch(line["at"], launched_at) if line else None,
+    }
+
+
+def _pq_iphone_after(
+    run: Run, ios: IPhone, phone: Phone, phone_id: str, nonce: str, before: dict, launched_at: int | None, pin_timeout: float,
+    converge_timeout: float,
+) -> dict:
+    """T4's after phase, its steps prefixed `after-`."""
+    reads: dict = {}
+    read = _pq_pair_reader("pq-iphone", ios, phone, reads)
+    start = read("start")
+    phone_before = (before.get("counters") or {}).get("phone") or start["phone"]
+    phone_drops = before.get("phoneDrops") or {}
+    run.step("after-same-iphone", lambda: _same_node(ios.node_id, before.get("iphone")))
+    run.step("after-iphone-runs-post-quantum", lambda: _pq_build(ios.command(cmd="status"), post_quantum=True))
+    timings: dict = {}
+    pinned = run.step("after-phone-pins-iphone-pqkeys", lambda: _pq_waking(
+        phone, lambda: _phone_pinned_iphone(phone, ios.node_id, phone_before, before.get("at", 0), launched_at), pin_timeout)) or {}
+    timings |= {key: pinned.get(key) for key in ("pinnedSinceLaunchS", "publishedSinceLaunchS")}
+    timings["iphonePqkeysVersion"] = (pinned.get("logged") or {}).get("version")
+    ours = run.step("after-iphone-pins-pqkeys", lambda: _pq_waking(phone, lambda: _ios_pinned_since_launch(ios, launched_at), pin_timeout)) or {}
+    timings["iphonePinnedSinceLaunchS"] = ours.get("sinceLaunchS")
+    rerooted = run.step("after-pq-root-agreed", lambda: _pq_waking(
+        phone, lambda: _pq_rerooted(ios, phone, phone_id, phone_before, before.get("rootHash"), launched_at), converge_timeout)) or {}
+    timings["reRootedSinceLaunchS"] = rerooted.get("sinceLaunchS")
+    timings["phoneReRootSinceLaunchS"] = rerooted.get("phoneReRootSinceLaunchS")
+    run.step("after-reroot-init-is-v4", lambda: _pq_init_seen(ios, phone_id, 60))
+    root = rerooted.get("rootHash")
+    _pq_round_trip(run, ios, phone, phone_id, nonce, "after", "iphone")
+    _pq_photos(run, ios, phone, phone_id, nonce, "after")
+    run.step("after-pq-root-holds", lambda: _pq_agreement(
+        ios, phone, phone_id, 120, want_pq=True, node_before=_pq_counts({}), phone_before=phone_before, same_as=root))
+    end = read("end")
+    run.step("after-pq-counters", lambda: _pq_moves(
+        {"phone": _pq_deltas(end["phone"], phone_before), "iphone": end["iphone"]},
+        {"phone": ("pqKeysPinned", "pqRoots"), "iphone": ("pqKeysPinned", "pqRoots")},
+    ))
+    run.step("after-ratchet-drops", lambda: _pq_sides_drops(
+        {"iphone": _ratchet_drops(ios), "phone": _grown_drops(_phone_ratchet_drops(phone), phone_drops)}))
+    bytes_ = {"pqkeys": None, "v4Init": None, "dmBefore": None, "dmAfter": None, "note": PQ_BYTES_NOTE}
+    return {"counters": reads, "rootBefore": before.get("rootHash"), "rootAfter": root, "launchedAt": launched_at, "timings": timings, "bytes": bytes_}
+
+
+def pq_reinstall(arguments: argparse.Namespace) -> int:
+    """Trial T7 (the `pqxdh` contract, "Interop run, flip and trials"): the iPhone deleted and reinstalled by hand between
+    two phases. The Keychain keeps its identity, so its node id stays; its database goes, so its next start mints and
+    publishes a KEM prekey under a newer `pqkeys` version, which the Pixel must take under the ML-DSA key it pinned.
+
+    `--phase before`:
+    1. The iPhone runs post-quantum, and the pair agree on a confirmed root.
+    2. The version of the iPhone's `pqkeys` the Pixel holds, from its log's newest line for the iPhone (inconclusive when
+        the log has wrapped past it: the after phase then compares against this phase's clock instead).
+    3. The ids, that version, the root and both sides' counters go to `--state` (`.build/interop-pq-reinstall.json`).
+
+    `--phase after`, the reinstall launched (`--launched-at`, epoch ms, optional, times the steps):
+    1. The same node id, and a post-quantum build.
+    2. The iPhone accepts the Pixel again, as its user would after a reinstall: its keep set starts empty, and only a kept
+        peer's `pqkeys` is asked for.
+    3. The Pixel takes a newer `pqkeys` of the iPhone's: its log's `post-quantum keys of <iphone> now at version V`, logged
+        only for a version above the one it holds, with V above the before phase's version (or its clock). A first-pin line
+        instead fails: the Pixel had lost its pin. Up to `--pin-timeout`, the Pixel woken and HEALed.
+    4. The same pin: the Pixel's `pqPinRefused` and `pqKeysPinned` did not move since the before phase. Android refuses
+        another ML-DSA key at step 7, before it logs or stores anything, so a version taken is one signed by the key it
+        pinned; no bridge shows the key itself.
+    5. The iPhone pins a `pqkeys` frame since its launch (the Pixel's, as the only peer it keeps).
+    6. Three DMs from the Pixel and one from the iPhone arrive, through whatever resets the empty stores need (the
+        restore hold, the heuristic), and the pair agree on a new confirmed root with `pqRoots` moved on both. Up to
+        `--converge-timeout`. Then a DM each way, and the root holds.
+    7. The counters: the Pixel's `pqRoots` moved and nothing else of its four; the iPhone's `pqKeysPinned` and `pqRoots`
+        moved and neither refusal. Neither side refused a downgrade; a reinstall's failed opens are printed, not judged."""
+    phone = Phone(arguments.device)
+    ios = IPhone(arguments.udid, arguments.host)
+    run = Run()
+    nonce = secrets.token_hex(3)
+    state = Path(arguments.state) if arguments.state else PQ_REINSTALL_STATE
+    before = _pq_phase_load(state, "pq-reinstall") if arguments.phase == "after" else {}
+    ios.start()
+    try:
+        phone_id = phone.state()["self"]["nodeId"]
+        print(json.dumps({"run": "pq-reinstall", "phase": arguments.phase, "phone": phone_id, "iphone": ios.node_id, "nonce": nonce}))
+        if arguments.phase == "before":
+            summary = _pq_reinstall_before(run, ios, phone, phone_id, state)
+        else:
+            summary = _pq_reinstall_after(
+                run, ios, phone, phone_id, nonce, before, arguments.launched_at, arguments.pin_timeout, arguments.converge_timeout
+            )
+    finally:
+        ios.stop()
+    print(json.dumps({
+        "summary": "pq-reinstall", "phase": arguments.phase, "steps": run.steps, "failed": run.failed, "inconclusive": run.inconclusive,
+        **summary,
+    }))
+    return run.failed
+
+
+def _pq_held_version(phone: Phone, node: str) -> dict:
+    """The newest version of `node`'s `pqkeys` the phone's log says it took; inconclusive when the log holds none."""
+    taken = _phone_pq_key_versions(phone, node)
+    if not taken:
+        raise Inconclusive(f"the phone's log holds no pqkeys line for {node}: the after phase compares against this phase's clock")
+    return taken[-1]
+
+
+def _pq_reinstall_before(run: Run, ios: IPhone, phone: Phone, phone_id: str, state: Path) -> dict:
+    """T7's before phase, its steps prefixed `before-`."""
+    reads: dict = {}
+    read = _pq_pair_reader("pq-reinstall", ios, phone, reads)
+    read("start")
+    run.step("before-iphone-runs-post-quantum", lambda: _pq_build(ios.command(cmd="status"), post_quantum=True))
+    agreed = run.step("before-pair-agrees", lambda: _ratchet_agreement(ios, phone, phone_id, 120)) or {}
+    held = run.step("before-phone-holds-iphone-pqkeys-version", lambda: _pq_held_version(phone, ios.node_id)) or {}
+    end = read("end")
+    record = {
+        "run": "pq-reinstall", "phase": "before", "at": round(time.time() * 1000), "iphone": ios.node_id, "phone": phone_id,
+        "pqkeysVersion": held.get("version"), "rootHash": agreed.get("rootHash"), "counters": end, "phoneDrops": _phone_ratchet_drops(phone),
+    }
+    kept = run.step("before-state-kept", lambda: {"state": _pq_phase_save(state, record)})
+    return {"counters": reads, "pqkeysVersion": held.get("version"), "rootHash": agreed.get("rootHash"), "state": (kept or {}).get("state")}
+
+
+def _pq_newer(taken: list[dict], old_version: int | None, floor_ms: int) -> dict | None:
+    """T7's version check over the phone's takes of the iPhone's `pqkeys` since the before phase: None while there are
+    none; a first pin fails (the pin was gone), and so does a version not above `old_version`, or `floor_ms` (the before
+    phase's clock) when the log held no old version."""
+    if not taken:
+        return None
+    newest = taken[-1]
+    if newest["firstPin"]:
+        raise RuntimeError(f"the phone pinned the iPhone's post-quantum key afresh at version {newest['version']}: its pin was gone")
+    bar = old_version if old_version is not None else floor_ms
+    if newest["version"] <= bar:
+        raise RuntimeError(f"version {newest['version']} is not above {bar}")
+    return {"version": newest["version"], "oldVersion": old_version, "above": bar, "at": newest["at"]}
+
+
+def _pq_reinstall_after(
+    run: Run, ios: IPhone, phone: Phone, phone_id: str, nonce: str, before: dict, launched_at: int | None, pin_timeout: float,
+    converge_timeout: float,
+) -> dict:
+    """T7's after phase, its steps prefixed `after-`."""
+    reads: dict = {}
+    read = _pq_pair_reader("pq-reinstall", ios, phone, reads)
+    start = read("start")
+    phone_before = (before.get("counters") or {}).get("phone") or start["phone"]
+    phone_drops = before.get("phoneDrops") or {}
+    since_ms = before.get("at", 0)
+    run.step("after-same-node-id", lambda: _same_node(ios.node_id, before.get("iphone")))
+    run.step("after-iphone-runs-post-quantum", lambda: _pq_build(ios.command(cmd="status"), post_quantum=True))
+    run.step("after-iphone-accepts-the-phone-again", lambda: _ios_ok(ios.command(cmd="accept", conv=phone_id)) and {})
+
+    def newer() -> dict | None:
+        taken = [line for line in _phone_pq_key_versions(phone, ios.node_id) if line["at"] * 1000 >= since_ms]
+        verdict = _pq_newer(taken, before.get("pqkeysVersion"), since_ms)
+        return verdict and {**verdict, "sinceLaunchS": _since_launch(verdict["at"], launched_at)}
+
+    run.step("after-phone-takes-a-newer-pqkeys", lambda: _pq_waking(phone, newer, pin_timeout))
+    run.step("after-same-pin", lambda: _pq_same_pin(_pq_deltas(_pq_counts(_phone_metrics(phone)), phone_before)))
+    run.step("after-iphone-pins-pqkeys", lambda: _pq_waking(phone, lambda: _ios_pinned_since_launch(ios, launched_at), pin_timeout))
+    stranded = [f"interop pq after the reinstall {index} {nonce}" for index in range(3)]
+    for body in stranded:
+        _phone_sends(phone, body, ios.node_id)
+    run.step("after-dms-phone-to-iphone", lambda: _pq_waking(
+        phone, lambda: {"arrived": len(stranded)} if all(_ios_has_body(ios, phone_id, body) for body in stranded) else None, converge_timeout))
+    outbound = f"interop pq after the reinstall from iphone {nonce}"
+    ios.command(cmd="dm", to=phone_id, text=outbound)
+    run.step("after-dm-iphone-to-phone", lambda: _pq_waking(phone, lambda: _shown(phone, ios.node_id, outbound), converge_timeout))
+    rerooted = run.step("after-pq-root-agreed", lambda: _pq_waking(
+        phone, lambda: _pq_rerooted(ios, phone, phone_id, phone_before, before.get("rootHash"), launched_at), converge_timeout)) or {}
+    root = rerooted.get("rootHash")
+    _pq_round_trip(run, ios, phone, phone_id, nonce, "after-converged", "iphone")
+    run.step("after-pq-root-holds", lambda: _pq_agreement(
+        ios, phone, phone_id, 120, want_pq=True, node_before=_pq_counts({}), phone_before=phone_before, same_as=root))
+    end = read("end")
+    run.step("after-pq-counters", lambda: _pq_moves(
+        {"phone": _pq_deltas(end["phone"], phone_before), "iphone": end["iphone"]},
+        {"phone": ("pqRoots",), "iphone": ("pqKeysPinned", "pqRoots")},
+    ))
+    run.step("after-no-downgrade-drops", lambda: _pq_no_downgrade_drops(
+        {"iphone": _ratchet_drops(ios), "phone": _grown_drops(_phone_ratchet_drops(phone), phone_drops)}))
+    return {"counters": reads, "rootBefore": before.get("rootHash"), "rootAfter": root, "pqkeysVersionBefore": before.get("pqkeysVersion")}
+
+
+def _pq_same_pin(deltas: dict[str, int]) -> dict:
+    """The phone took the reinstalled iPhone's `pqkeys` under the pin it held: no `pqPinRefused` and no fresh pin."""
+    moved = {key: deltas.get(key, 0) for key in ("pqPinRefused", "pqKeysPinned") if deltas.get(key, 0)}
+    if moved:
+        raise RuntimeError(f"the phone's pin moved: {moved}")
+    return {"deltas": deltas, "mlDsaKey": "unchanged by Android's step 7, which refuses another before taking a version"}
+
+
+def pq_legacy(arguments: argparse.Namespace) -> int:
+    """Trial T5 (the `pqxdh` contract, "Interop run, flip and trials"): knit-peer with `--no-pq`, standing in for an iPhone
+    on iOS 18 to 25, on a fresh identity, linked with the Pixel and the iPhone alone (`--only-link`), the Pixel dialing it.
+    Its other half, knit-peer with `--pq` dialing a new Pixel, is `pq --order peer-dials`.
+
+    1. knit-peer links with both phones; custody converges with the Pixel, and each pair pins the other's ratchet prekey.
+    2. knit-peer's `peers` shows both phones' profiles with `CAP_PQ` (both run post-quantum), and the iPhone's `peers`
+        shows knit-peer's without it. Android's bridge reports no peer's capabilities, so the Pixel's view of the bit is
+        not observable; its classical seal to knit-peer is what follows from it.
+    3. A DM each way with each phone, each phone's first: arrived, delivered, shown, and in knit-peer's custody each in
+        the ratchet's classical form (v2 or v3, its `v` printed), never v4. No v4 frame to or from knit-peer is carried at
+        all, and each pair agrees on a confirmed root with no `pqRoots` moved.
+    4. None of the four counters moved on any side, and no ratchet drop but a duplicate.
+    5. With `--relay-wait`, knit-peer relays `pqkeys`: within the wait, its `pqKeysChecked` rises (it received and checked
+        a phone's `pqkeys` frame, which only a publish floods: the iPhone's start after a fresh install or its first
+        post-quantum launch, done by hand during the wait), and the Pixel's log shows it taking the iPhone's newer
+        version (`PQ_RELAY_PROVES` says what that proves). Without a wait, or with nothing published in it, the step is
+        inconclusive. The iPhone's bridge is not used during the wait, so a reinstall may happen in it.
+
+    The four counters on all three sides are printed at the start, after the DMs and at the end."""
+    phone = Phone(arguments.device)
+    ios = IPhone(arguments.udid, arguments.host)
+    run = Run()
+    nonce = secrets.token_hex(3)
+    ios.start()
+    try:
+        phone_id = phone.state()["self"]["nodeId"]
+        others = others_in_range(phone_id) - {ios.node_id}
+        peer_id = keygen(phone_id, "phone-dials", others)
+        print(json.dumps({"run": "pq-legacy", "phone": phone_id, "iphone": ios.node_id, "peer": peer_id, "refused": sorted(others), "nonce": nonce}))
+        peer = Peer(
+            arguments.radio_profile, f"knit-peer {nonce}", others, arguments.peer_log, arguments.rssi_floor, ratchet=True, pq=False,
+            only_link={phone_id, ios.node_id},
+        )
+        peer.start()
+        try:
+            summary = _pq_legacy_walk(run, peer, phone, phone_id, ios, nonce, arguments.relay_wait)
+        finally:
+            peer.stop()
+    finally:
+        ios.stop()
+    print(json.dumps({"summary": "pq-legacy", "steps": run.steps, "failed": run.failed, "inconclusive": run.inconclusive, **summary}))
+    return run.failed
+
+
+def _pq_trio_reader(run_name: str, peer: Peer, phone: Phone, ios: IPhone, reads: dict) -> Callable[..., dict]:
+    """A reader of the four counters on knit-peer and both phones. `tolerant` records a side that cannot answer, as the
+    iPhone's bridge after a reinstall, instead of raising."""
+
+    def read(label: str, tolerant: bool = False) -> dict:
+        sides = {
+            "node": lambda: _pq_counts(peer.command(cmd="status")),
+            "phone": lambda: _pq_counts(_phone_metrics(phone)),
+            "iphone": lambda: _pq_counts(ios.command(cmd="status")),
+        }
+        found: dict = {}
+        for side, counts in sides.items():
+            try:
+                found[side] = counts()
+            except (RuntimeError, OSError, TimeoutError, json.JSONDecodeError, subprocess.TimeoutExpired) as error:
+                if not tolerant:
+                    raise
+                found[side] = {"error": str(error)[:200]}
+        reads[label] = found
+        print(json.dumps({"counters": label, "run": run_name, **found}), flush=True)
+        return found
+
+    return read
+
+
+def _pq_legacy_walk(run: Run, peer: Peer, phone: Phone, phone_id: str, ios: IPhone, nonce: str, relay_wait: float) -> dict:
+    """`pq-legacy`'s steps on a started `--no-pq` knit-peer."""
+    peer_id = peer.node_id
+    iphone = IPhoneAsPhone(ios)
+    reads: dict = {}
+    read = _pq_trio_reader("pq-legacy", peer, phone, ios, reads)
+    start = read("start")
+    drops = {"node": _ratchet_drops(peer), "phone": _phone_ratchet_drops(phone), "iphone": _ratchet_drops(ios)}
+    # 1
+    run.step("link-phone", lambda: link_up(peer, phone, phone_id) and {})
+    run.step("link-iphone", lambda: link_up(peer, phone, ios.node_id) and {})
+    run.step("custody-converges", lambda: _converges(peer, phone, 600))
+    run.step("photo-pulls-settle", lambda: _pulls_settle(peer, 600))
+    run.step("prekeys-pinned-phone", lambda: _timed(lambda: _ratchet_pinned(peer, phone, phone_id), 180))
+    run.step("prekeys-pinned-iphone", lambda: _timed(lambda: _ratchet_pinned(peer, iphone, ios.node_id), 180))
+    # 2
+    run.step("node-sees-the-phones-pq-bit", lambda: _pq_bits(peer, {phone_id: True, ios.node_id: True}))
+    run.step("iphone-sees-no-pq-bit", lambda: _pq_bits(ios, {peer_id: False}))
+    # 3
+    for name, side, side_id in (("phone", phone, phone_id), ("iphone", iphone, ios.node_id)):
+        first = f"interop pq-legacy dm from {name} {nonce}"
+        _phone_sends(side, first, peer_id)
+        arrived = run.step(f"dm-{name}-to-node", lambda first=first: _arrival(peer, first, 180)) or {}
+        run.step(f"dm-{name}-to-node-classical", lambda arrived=arrived: _ratchet_form(peer, arrived.get("id"), group=False))
+        peer.command(cmd="accept", conv=side_id)
+        reply = f"interop pq-legacy dm from node to {name} {nonce}"
+        sent = peer.command(cmd="dm", to=side_id, text=reply)
+        run.step(f"dm-node-to-{name}-delivered", lambda sent=sent: _delivered(peer, sent, 180))
+        run.step(f"dm-node-to-{name}-shown", lambda side=side, reply=reply: _timed(lambda: _has(side.state(peer_id), reply), 60))
+        run.step(f"dm-node-to-{name}-classical", lambda sent=sent: _ratchet_form(peer, sent.get("id"), group=False))
+    run.step("no-v4-to-or-from-node", lambda: _no_v4_frames(peer.command(cmd="custody")["frames"], peer_id))
+    for name, side, side_id in (("phone", phone, phone_id), ("iphone", iphone, ios.node_id)):
+        run.step(f"classical-root-{name}", lambda name=name, side=side, side_id=side_id: _pq_agreement(
+            peer, side, side_id, 120, want_pq=False, node_before=start["node"], phone_before=start[name]))
+    # 4
+    after = read("after-dms")
+    run.step("no-pq-counter-moves", lambda: _pq_moves({side: _pq_deltas(after[side], start[side]) for side in after}, {}))
+    run.step("ratchet-drops", lambda: _pq_sides_drops({
+        "node": _grown_drops(_ratchet_drops(peer), drops["node"]),
+        "phone": _grown_drops(_phone_ratchet_drops(phone), drops["phone"]),
+        "iphone": _grown_drops(_ratchet_drops(ios), drops["iphone"]),
+    }))
+    # 5
+    relay = run.step("node-relays-pqkeys", lambda: _pq_relay_wait(peer, phone, ios.node_id, relay_wait)) or {}
+    read("end", tolerant=True)
+    return {"counters": reads, "relay": relay, "relayProves": PQ_RELAY_PROVES}
+
+
+def _pq_relay_seen(peer: Peer, phone: Phone, iphone_id: str, checked_before: int, relayed_before: int, since: float) -> dict | None:
+    """What shows knit-peer carried a `pqkeys` frame: its `pqKeysChecked` above `checked_before`, with its router's relays,
+    its links then, and the phone's newest take of the iPhone's `pqkeys` logged since `since` (epoch seconds), if any."""
+    status = peer.command(cmd="status")
+    checked = int(status.get("pqKeysChecked", 0) or 0) - checked_before
+    if checked <= 0:
+        return None
+    taken = [line for line in _phone_pq_key_versions(phone, iphone_id) if line["at"] >= since]
+    links = sorted(link.get("peer") for link in peer.command(cmd="links").get("links", []))
+    relayed = int((status.get("router") or {}).get("relayed", 0)) - relayed_before
+    return {"nodeChecked": checked, "routerRelayed": relayed, "nodeLinks": links, "phoneTook": taken[-1] if taken else None}
+
+
+def _pq_relay_wait(peer: Peer, phone: Phone, iphone_id: str, wait: float) -> dict:
+    """T5's relay oracle over `wait` seconds (`_pq_relay_seen`), the phone woken meanwhile. Inconclusive with no wait or no
+    publish in it; a frame knit-peer checked passes once the phone took the iPhone's newer version too, or when the wait
+    ends without it (said so in the detail)."""
+    if wait <= 0:
+        raise Inconclusive("no --relay-wait: no phone floods pqkeys unless the iPhone publishes (a first post-quantum launch, or a reinstall)")
+    status = peer.command(cmd="status")
+    checked = int(status.get("pqKeysChecked", 0) or 0)
+    relayed = int((status.get("router") or {}).get("relayed", 0))
+    since = time.time()
+    print(json.dumps({"action": f"within {round(wait)} s, make the iPhone publish pqkeys: a fresh install's first start (T7) or a first post-quantum launch"}), flush=True)
+    last: dict = {}
+
+    def seen() -> dict | None:
+        found = _pq_relay_seen(peer, phone, iphone_id, checked, relayed, since)
+        if found:
+            last.clear()
+            last.update(found)
+        return found if found and found.get("phoneTook") else None
+
+    try:
+        return _pq_waking(phone, seen, wait)
+    except TimeoutError as error:
+        if last:
+            return {**last, "note": "the phone's log shows no newer pqkeys of the iPhone in the wait"}
+        raise Inconclusive(f"no pqkeys frame reached knit-peer in {round(wait)} s: nothing was published") from error
+
+
+def _pq_classical_expectation(entry: dict) -> str:
+    """What a phone does with knit-peer's forged classical init, unflagged, as both ports have it (the `pqxdh` contract, §8,
+    revisions 13 and 28): `remnant` when it holds a confirmed session it initiated with no peer init resolved, so the init
+    loses the race by kind and is read read-only, uncounted, and its v4 reset is owed; otherwise `refused`, counted
+    (`pqDowngradeRefused`), and answered at once with its v4 reset, knit-peer being a direct contact."""
+    remnant = entry.get("confirmed") and entry.get("weAreInitiator") and not entry.get("hasPeerInitAnchor")
+    return "remnant" if remnant else "refused"
+
+
+def _pq_forged(reply: dict) -> dict:
+    """A forge knit-peer set: its reply's id, signed size and the links it was written on."""
+    if not reply.get("ok") or not reply.get("id"):
+        raise RuntimeError(f"knit-peer forged nothing: {reply.get('error') or reply}")
+    return {"id": reply["id"], "signedBytes": reply.get("signedBytes"), "written": reply.get("written")}
+
+
+def _pq_cleared(peer: Peer) -> dict:
+    """The forge cleared: `pad-profile`'s clear stops the injection, and a profile forge's honest edit goes out."""
+    reply = peer.command(cmd="pad-profile", clear=True, timeout=20)
+    if not reply.get("ok"):
+        raise RuntimeError(f"knit-peer did not clear its forge: {reply.get('error') or reply}")
+    return {}
+
+
+def pq_lock(arguments: argparse.Namespace) -> int:
+    """Trial T6 (the `pqxdh` contract, §8 and "Interop run, flip and trials"): the downgrade lock, with knit-peer `--lying`
+    and post-quantum on, on a fresh identity, linked with the Pixel and the iPhone alone, the Pixel dialing it.
+
+    The lock first, built so that each phone is the responder of its session with knit-peer:
+    1. Links, custody converged with the Pixel, each pair's ratchet prekeys pinned.
+    2. knit-peer accepts both phones, which wants their `pqkeys`, and pins both (its `pqKeysPinned` +2).
+    3. knit-peer writes each phone first: a v4 init. Each phone answers it, which keeps knit-peer (accepted, a direct
+        contact), and pins knit-peer's `pqkeys` (the Pixel's `pqKeysPinned` +1 with its log line naming knit-peer, the
+        iPhone's +1). Pinned and kept, each has locked knit-peer. Each pair agrees on a root with `pqRoots` moved on both.
+
+    Then each forge of `--forges`, one at a time, cleared after (`pad-profile`'s clear), the counters on all three sides
+    read before and judged after, within `--settle`:
+    - `classical-init`, to each phone in turn, past knit-peer's one-minute replacement floor: an unflagged classical init
+        and a DM. The phone's dump decides the expectation (`_pq_classical_expectation`). `refused`: its
+        `pqDowngradeRefused` +1, the DM never shown, and its v4 reset at once, so the pair agree on a new root with
+        `pqRoots` +1 on it and on knit-peer. `remnant`: no count, and the owed v4 reset re-roots the pair the same way.
+        The other phone moves nothing.
+    - `drop-pq-bit`: knit-peer's profile at a higher version without `CAP_PQ` or `pqv`, which both phones carry. The bit
+        is sticky on both (Android keeps it in the stored capabilities, this port in `pqCapable`), and neither counts
+        anything for it: no counter moves anywhere, and both roots hold. The iPhone's `peers` row shows the profile's own
+        bits, so its `capabilities` before, during and after are printed.
+    - `forge-pqkeys`: knit-peer's `pqkeys` at the next version under a fresh ML-DSA key. Each phone's `pqPinRefused` +1
+        and nothing else (Android logs `drop pqkeys … another identity key than the one pinned`); both roots hold. The
+        reply's `signedBytes` is a real `pqkeys` frame's size, the key's and the signature's lengths being fixed.
+    After each forge, a DM each way on each pair it touched: the post-quantum session survives it. At the end, no ratchet
+    drop but a duplicate or a refused classical init."""
+    phone = Phone(arguments.device)
+    ios = IPhone(arguments.udid, arguments.host)
+    run = Run()
+    nonce = secrets.token_hex(3)
+    forges = [forge for forge in arguments.forges.split(",") if forge]
+    ios.start()
+    try:
+        phone_id = phone.state()["self"]["nodeId"]
+        others = others_in_range(phone_id) - {ios.node_id}
+        peer_id = keygen(phone_id, "phone-dials", others)
+        print(json.dumps({
+            "run": "pq-lock", "phone": phone_id, "iphone": ios.node_id, "peer": peer_id, "refused": sorted(others), "forges": forges, "nonce": nonce,
+        }))
+        peer = Peer(
+            arguments.radio_profile, f"knit-peer {nonce}", others, arguments.peer_log, arguments.rssi_floor, ratchet=True, pq=True,
+            lying=True, only_link={phone_id, ios.node_id},
+        )
+        peer.start()
+        try:
+            summary = _pq_lock_walk(run, peer, phone, phone_id, ios, nonce, forges, arguments.pin_timeout, arguments.settle)
+        finally:
+            # No forge outlives the run, whatever stopped it.
+            with contextlib.suppress(RuntimeError, TimeoutError, OSError, BrokenPipeError):
+                peer.command(cmd="pad-profile", clear=True, timeout=20)
+            peer.stop()
+    finally:
+        ios.stop()
+    print(json.dumps({"summary": "pq-lock", "steps": run.steps, "failed": run.failed, "inconclusive": run.inconclusive, **summary}))
+    return run.failed
+
+
+def _pq_lock_walk(
+    run: Run, peer: Peer, phone: Phone, phone_id: str, ios: IPhone, nonce: str, forges: list[str], pin_timeout: float, settle: float
+) -> dict:
+    """`pq-lock`'s steps on a started, lying, post-quantum knit-peer."""
+    peer_id = peer.node_id
+    targets = {"phone": (phone, phone_id), "iphone": (IPhoneAsPhone(ios), ios.node_id)}
+    reads: dict = {}
+    read = _pq_trio_reader("pq-lock", peer, phone, ios, reads)
+    start = read("start")
+    drops = {"node": _ratchet_drops(peer), "phone": _phone_ratchet_drops(phone), "iphone": _ratchet_drops(ios)}
+    # 1
+    run.step("link-phone", lambda: link_up(peer, phone, phone_id) and {})
+    run.step("link-iphone", lambda: link_up(peer, phone, ios.node_id) and {})
+    run.step("custody-converges", lambda: _converges(peer, phone, 600))
+    run.step("photo-pulls-settle", lambda: _pulls_settle(peer, 600))
+    for name, (side, side_id) in targets.items():
+        run.step(f"prekeys-pinned-{name}", lambda side=side, side_id=side_id: _timed(lambda: _ratchet_pinned(peer, side, side_id), 180))
+    # 2
+    for _, side_id in targets.values():
+        peer.command(cmd="accept", conv=side_id)
+    run.step("node-pins-both-pqkeys", lambda: _pq_waking(
+        phone, lambda: _pq_counted_at_least(_pq_counts(peer.command(cmd="status")), start["node"], "pqKeysPinned", 2), pin_timeout))
+    # 3
+    for name, (side, side_id) in targets.items():
+        opener = f"interop pq-lock opener from node to {name} {nonce}"
+        # A stranger's DM is ticked only once its thread is accepted (quiet-ticks), so the opener is judged as shown.
+        peer.command(cmd="dm", to=side_id, text=opener)
+        run.step(f"opener-node-to-{name}-shown", lambda side=side, opener=opener: _pq_waking(
+            phone, lambda: _shown(side, peer_id, opener), 300))
+        if name == "iphone":
+            ios.command(cmd="accept", conv=peer_id)
+        answer = f"interop pq-lock answer from {name} {nonce}"
+        _phone_sends(side, answer, peer_id)
+        run.step(f"answer-{name}-to-node", lambda answer=answer: _arrival(peer, answer, 300))
+    run.step("phone-pins-node-pqkeys", lambda: _pq_waking(phone, lambda: _phone_pq_pinned(phone, peer_id, start["phone"]), pin_timeout))
+    run.step("iphone-pins-node-pqkeys", lambda: _pq_waking(
+        phone, lambda: _pq_counted(_pq_counts(ios.command(cmd="status")), start["iphone"], "pqKeysPinned"), pin_timeout))
+    roots: dict[str, str | None] = {}
+    for name, (side, side_id) in targets.items():
+        agreed = run.step(f"pq-root-{name}", lambda name=name, side=side, side_id=side_id: _pq_agreement(
+            peer, side, side_id, 300, want_pq=True, node_before=start["node"], phone_before=start[name])) or {}
+        roots[name] = agreed.get("rootHash")
+    read("locked")
+    lock = _PqLock(run, peer, phone, ios, targets, roots, read, start, nonce, settle)
+    forged: dict = {}
+    for forge in forges:
+        if forge == "classical-init":
+            for name in targets:
+                forged[f"classical-init-{name}"] = lock.classical_init(name)
+        elif forge == "drop-pq-bit":
+            forged[forge] = lock.drop_pq_bit()
+        else:
+            forged[forge] = lock.forge_pqkeys()
+    read("end")
+    allowed = PQ_DOWNGRADE_DROPS if "classical-init" in forges else frozenset()
+    run.step("ratchet-drops", lambda: _pq_sides_drops({
+        "node": _grown_drops(_ratchet_drops(peer), drops["node"]),
+        "phone": _grown_drops(_phone_ratchet_drops(phone), drops["phone"]),
+        "iphone": _grown_drops(_ratchet_drops(ios), drops["iphone"]),
+    }, allowed))
+    return {"counters": reads, "forged": forged, "roots": roots}
+
+
+class _PqLock:
+    """T6's forges once both phones have locked knit-peer: each sets one forge, judges it on all three sides, clears it
+    and checks each pair it touched still talks under a post-quantum root. `roots` follows each pair's root."""
+
+    def __init__(
+        self, run: Run, peer: Peer, phone: Phone, ios: IPhone, targets: dict, roots: dict, read: Callable[[str], dict], start: dict,
+        nonce: str, settle: float,
+    ) -> None:
+        self.run, self.peer, self.phone, self.ios, self.targets, self.roots = run, peer, phone, ios, targets, roots
+        self.read, self.start, self.nonce, self.settle = read, start, nonce, settle
+
+    def deltas_since(self, before: dict) -> Callable[[], dict]:
+        """The four counters' moves on all three sides since `before`, read afresh at each call."""
+
+        def deltas() -> dict:
+            now = {
+                "node": _pq_counts(self.peer.command(cmd="status")),
+                "phone": _pq_counts(_phone_metrics(self.phone)),
+                "iphone": _pq_counts(self.ios.command(cmd="status")),
+            }
+            return {side: _pq_deltas(now[side], before[side]) for side in now}
+
+        return deltas
+
+    def holds(self, label: str) -> None:
+        """Each pair still agrees on its post-quantum root, and a DM goes each way on it."""
+        for name, (side, side_id) in self.targets.items():
+            self.run.step(f"{label}-pq-root-{name}-holds", lambda name=name, side=side, side_id=side_id: _pq_agreement(
+                self.peer, side, side_id, 120, want_pq=True, node_before=self.start["node"], phone_before=self.start[name],
+                same_as=self.roots[name]))
+            self.round_trip(name, label)
+
+    def round_trip(self, name: str, label: str) -> None:
+        side, side_id = self.targets[name]
+        self.peer.command(cmd="accept", conv=side_id)
+        _pq_round_trip(self.run, self.peer, side, side_id, self.nonce, f"{label}-{name}", "node")
+
+    def classical_init(self, name: str) -> dict:
+        """The forged classical init to the phone `name`, judged as its dump says it will go."""
+        side, side_id = self.targets[name]
+        label = f"classical-init-{name}"
+        # Past knit-peer's one-minute replacement floor (qerd), so the phone's v4 reset is not refused by it.
+        time.sleep(RESET_FLOOR_SECONDS)
+        before = self.read(f"before-{label}")
+        entry = _ratchet_peer_entry(side.bridge("RATCHET"), self.peer.node_id) or {}
+        expect = _pq_classical_expectation(entry)
+        text = f"interop pq-lock forged classical init to {name} {self.nonce}"
+        reply = self.peer.command(cmd="classical-init", peer=side_id, text=text, timeout=20)
+        forged = self.run.step(f"{label}-forged", lambda: _pq_forged(reply), expect=expect, initiator=entry.get("weAreInitiator")) or {}
+        grew = {name: ("pqDowngradeRefused", "pqRoots"), "node": ("pqRoots",)} if expect == "refused" else {name: ("pqRoots",), "node": ("pqRoots",)}
+        self.run.step(f"{label}-counters", lambda: _pq_moves_within(self.deltas_since(before), grew, self.settle, self.phone))
+        rerooted = self.run.step(f"{label}-new-pq-root", lambda: _pq_agreement(
+            self.peer, side, side_id, self.settle, want_pq=True, node_before=before["node"], phone_before=before[name],
+            other_than=self.roots[name])) or {}
+        shown = _has(side.state(self.peer.node_id, limit=50), text)
+        if expect == "refused":
+            self.run.step(f"{label}-dm-not-shown", lambda: {"shown": False} if not shown else _shown_refused(text))
+        if name == "phone" and expect == "refused":
+            self.run.step(f"{label}-phone-names-the-refusal", lambda: _timed(lambda: any(
+                line.startswith(f"refused a classical init from {self.peer.node_id} ") for line in _phone_lines(self.phone, "MeshManager")), 30))
+        self.run.step(f"{label}-cleared", lambda: _pq_cleared(self.peer))
+        self.read(f"after-{label}")
+        self.roots[name] = rerooted.get("rootHash") or self.roots[name]
+        self.round_trip(name, f"after-{label}")
+        return {**forged, "expect": expect, "shown": shown, "root": self.roots[name]}
+
+    def drop_pq_bit(self) -> dict:
+        """knit-peer's profile without the bit: both phones carry it, nothing counts, and both roots hold."""
+        label = "drop-pq-bit"
+        before = self.read(f"before-{label}")
+        capabilities = {"before": _pq_peer_capabilities(self.ios, self.peer.node_id)}
+        reply = self.peer.command(cmd="drop-pq-bit", timeout=20)
+        forged = self.run.step(f"{label}-forged", lambda: _pq_forged(reply)) or {}
+        forged_id = forged.get("id")
+        self.run.step(f"{label}-reaches-phone", lambda: _pq_waking(
+            self.phone, lambda: {"held": True} if forged_id in self.phone.bridge("STORE", limit=1).get("allIds", []) else None, self.settle))
+        self.run.step(f"{label}-reaches-iphone", lambda: _pq_waking(
+            self.phone, lambda: {"held": True} if forged_id in self.ios.command(cmd="digest").get("ids", []) else None, self.settle))
+        capabilities["forged"] = _pq_peer_capabilities(self.ios, self.peer.node_id)
+        self.run.step(f"{label}-counters", lambda: _pq_moves(self.deltas_since(before)(), {}), iphoneCapabilities=capabilities)
+        self.run.step(f"{label}-cleared", lambda: _pq_cleared(self.peer))
+        self.read(f"after-{label}")
+        self.holds(f"after-{label}")
+        capabilities["cleared"] = _pq_peer_capabilities(self.ios, self.peer.node_id)
+        return {**forged, "iphoneCapabilities": capabilities}
+
+    def forge_pqkeys(self) -> dict:
+        """knit-peer's `pqkeys` under another ML-DSA key: each phone's `pqPinRefused` +1, and both roots hold."""
+        label = "forge-pqkeys"
+        before = self.read(f"before-{label}")
+        reply = self.peer.command(cmd="forge-pqkeys", timeout=30)
+        forged = self.run.step(f"{label}-forged", lambda: _pq_forged(reply)) or {}
+        self.run.step(f"{label}-counters", lambda: _pq_moves_within(
+            self.deltas_since(before), {"phone": ("pqPinRefused",), "iphone": ("pqPinRefused",)}, self.settle, self.phone))
+        self.run.step(f"{label}-phone-names-the-refusal", lambda: _timed(lambda: any(
+            line.startswith("drop pqkeys ") and f" from {self.peer.node_id}: another identity key" in line
+            for line in _phone_lines(self.phone, "MeshManager")), 30))
+        self.run.step(f"{label}-cleared", lambda: _pq_cleared(self.peer))
+        self.read(f"after-{label}")
+        self.holds(f"after-{label}")
+        return forged
+
+
+def _shown(phone: Phone | IPhoneAsPhone, conversation: str, body: str) -> dict | None:
+    """The phone shows `body` in `conversation`, as a poll's truthy answer, or None."""
+    return {"shown": True} if _has(phone.state(conversation, limit=50), body) else None
+
+
+def _shown_refused(text: str) -> dict:
+    raise RuntimeError(f"the phone shows the forged DM it should have refused: {text!r}")
+
+
 def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     """The command line `main` runs, `argv` or the process's own."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -10952,7 +11971,7 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     for name in (
         "check", "refusal", "replace", "soak", "relay", "iphone-relay", "group", "iphone-group", "ratchet", "ratchet-group", "contact-request",
-        "pq",
+        "pq", "pq-legacy", "pq-lock",
     ):
         sub = commands.add_parser(name)
         sub.add_argument("--device", required=True, help="the adb serial of a phone the maintainer approved for this session")
@@ -10969,6 +11988,26 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     commands.choices["pq"].add_argument(
         "--pin-timeout", type=float, default=1200, help="seconds each side may take to pin the other's pqkeys (the contract allows about 17 minutes)"
     )
+    commands.choices["pq-legacy"].add_argument(
+        "--relay-wait", type=float, default=0, help="seconds to watch knit-peer relay a pqkeys frame while the iPhone publishes one; 0 skips"
+    )
+    commands.choices["pq-lock"].add_argument(
+        "--forges", default=",".join(PQ_FORGES), help=f"which forges to run, comma-separated, in order, from {','.join(PQ_FORGES)}"
+    )
+    commands.choices["pq-lock"].add_argument(
+        "--pin-timeout", type=float, default=1200, help="seconds each side may take to pin the other's pqkeys (the contract allows about 17 minutes)"
+    )
+    commands.choices["pq-lock"].add_argument("--settle", type=float, default=300, help="seconds each forge's counters and re-root may take")
+    for name in ("pq-iphone", "pq-reinstall"):
+        sub = commands.add_parser(name)
+        sub.add_argument("--device", required=True, help="the adb serial of the Pixel the maintainer approved for this trial")
+        sub.add_argument("--phase", required=True, choices=["before", "after"], help="before or after the install done by hand from the Mac")
+        sub.add_argument("--launched-at", type=int, help="when the new build was launched, in ms since the epoch: the after phase's timings start there")
+        sub.add_argument("--state", default="", help="where the before phase keeps what it found for the after phase (default under .build/)")
+        sub.add_argument(
+            "--pin-timeout", type=float, default=1200, help="seconds each side may take to pin the other's pqkeys (a first meeting's 20 minutes)"
+        )
+        sub.add_argument("--converge-timeout", type=float, default=900, help="seconds for the re-root, and the reinstall's DMs, to settle")
     commands.choices["ratchet-group"].add_argument("--second-device", required=True, help="a second approved phone's adb serial, the group's third member")
     commands.choices["check"].add_argument("--blank-name", action="store_true", help="run the peer with no name, so each side shows the alias")
     commands.choices["check"].add_argument("--expect-avatar", action="store_true", help="the phone has a photo: check the peer shows it")
@@ -11254,6 +12293,10 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         blind_reads,
         commands.choices["iphone-relay"],
         commands.choices["iphone-group"],
+        commands.choices["pq-iphone"],
+        commands.choices["pq-reinstall"],
+        commands.choices["pq-legacy"],
+        commands.choices["pq-lock"],
     ):
         sub.add_argument("--udid", help="the iPhone's UDID, when more than one is on USB")
         sub.add_argument(
@@ -11268,6 +12311,10 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--far phone needs --device")
     if arguments.command == "android-reads" and arguments.links > 1 and arguments.order != "peer-above":
         parser.error("--links needs --order peer-above, so that the peer is each link's central")
+    if arguments.command == "pq-iphone" and arguments.phase == "after" and arguments.launched_at is None:
+        parser.error("pq-iphone --phase after needs --launched-at, the launch its timings start from")
+    if arguments.command == "pq-lock" and not set(filter(None, arguments.forges.split(","))) <= set(PQ_FORGES):
+        parser.error(f"--forges takes {','.join(PQ_FORGES)}")
     if arguments.command == "iphone-group-photo" and arguments.relaunch and arguments.skip_phone_photo:
         parser.error("--relaunch needs the phone's half: it relaunches the iPhone as the phone's photo arrives")
     return arguments
@@ -11279,9 +12326,15 @@ def main() -> int:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     blind = arguments.command in BLINDING_RUNS
     describe = arguments.command == "pq" and arguments.order != "phone-dials"
-    guard = ClearAdverts(driven_phones(arguments), keep=arguments.keep_blind, blind=blind, describe=describe)
+    guard = ClearAdverts(driven_phones(arguments), keep=_adverts_kept(arguments), blind=blind, describe=describe)
     with guard, iphone_advert_guard(arguments):
         return dispatch(arguments)
+
+
+def _adverts_kept(arguments: argparse.Namespace) -> bool:
+    """Whether `ClearAdverts` leaves each phone's switch as it is: with `--keep-blind`, and for the runs that judge no link
+    by an advertised id (`PQ_PAIR_RUNS`)."""
+    return arguments.keep_blind or arguments.command in PQ_PAIR_RUNS
 
 
 def dispatch(arguments: argparse.Namespace) -> int:
@@ -11290,7 +12343,7 @@ def dispatch(arguments: argparse.Namespace) -> int:
         "iphone", "iphone-wake", "android-keeps-iphone", "iphone-reboot", "iphone-photos", "iphone-group-photo", "iphone-resume",
         "iphone-block", "iphone-contact", "iphone-delete",
         "iphone-react", "iphone-reply", "iphone-typing", "iphone-mention", "iphone-ratchet", "iphone-ratchet-floor", "iphone-blind-reads",
-        "bridge", "record-pull",
+        "bridge", "record-pull", "pq-iphone", "pq-reinstall",
     ):
         return {
             "iphone": iphone,
@@ -11312,6 +12365,8 @@ def dispatch(arguments: argparse.Namespace) -> int:
             "iphone-blind-reads": iphone_blind_reads,
             "bridge": bridge,
             "record-pull": record_pull,
+            "pq-iphone": pq_iphone,
+            "pq-reinstall": pq_reinstall,
         }[arguments.command](arguments)
     if not PEER.exists():
         sys.exit(f"build knit-peer first: swift build --product knit-peer ({PEER} is missing)")
@@ -11364,6 +12419,8 @@ def dispatch(arguments: argparse.Namespace) -> int:
         "ratchet-group": ratchet_group,
         "contact-request": contact_request,
         "pq": pq,
+        "pq-legacy": pq_legacy,
+        "pq-lock": pq_lock,
     }
     return scenarios[arguments.command](arguments)
 

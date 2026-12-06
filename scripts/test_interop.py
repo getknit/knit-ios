@@ -2164,6 +2164,420 @@ class PqPeerDialsTest(unittest.TestCase):
         self.assertEqual([result["step"] for result in run.results], ["peer-dials-sights-the-phone-psm", "peer-dials-link"])
         self.assertEqual(run.failed, 0)
 
+class PqTrialsTest(unittest.TestCase):
+    """The `pqxdh` device trials T4 to T7 (`pq-iphone`, `pq-legacy`, `pq-lock`, `pq-reinstall`): their command lines,
+    the judges they share, the Pixel's log lines they read, and each walk's steps in turn."""
+
+    PEER = "a7peer7knitpeer7knitpeer7a"
+
+    def test_the_phased_trials_need_a_phase_and_t4s_after_needs_its_launch(self) -> None:
+        arguments = interop.parse_arguments(["pq-iphone", "--device", "p7", "--phase", "before", "--host", "127.0.0.1"])
+        self.assertEqual((arguments.phase, arguments.host, arguments.pin_timeout, arguments.converge_timeout), ("before", "127.0.0.1", 1200, 900))
+        arguments = interop.parse_arguments(["pq-iphone", "--device", "p7", "--phase", "after", "--launched-at", "1733400000000"])
+        self.assertEqual(arguments.launched_at, 1733400000000)
+        self.assertIsNone(interop.parse_arguments(["pq-reinstall", "--device", "p7", "--phase", "after"]).launched_at)
+        for argv in (["pq-iphone", "--device", "p7"], ["pq-iphone", "--device", "p7", "--phase", "after"], ["pq-reinstall", "--device", "p7", "--phase", "now"]):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                interop.parse_arguments(argv)
+
+    def test_legacy_and_lock_take_the_iphone_and_their_own_knobs(self) -> None:
+        legacy = interop.parse_arguments(["pq-legacy", "--device", "p7", "--host", "127.0.0.1"])
+        self.assertEqual((legacy.relay_wait, legacy.host, legacy.radio_profile), (0, "127.0.0.1", "android"))
+        lock = interop.parse_arguments(["pq-lock", "--device", "p7"])
+        self.assertEqual((lock.forges, lock.pin_timeout, lock.settle), ("classical-init,drop-pq-bit,forge-pqkeys", 1200, 300))
+        self.assertEqual(interop.parse_arguments(["pq-lock", "--device", "p7", "--forges", "forge-pqkeys"]).forges, "forge-pqkeys")
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            interop.parse_arguments(["pq-lock", "--device", "p7", "--forges", "classical-init,lie"])
+
+    def test_the_usage_names_every_trial(self) -> None:
+        for name in ("pq-iphone", "pq-legacy", "pq-lock", "pq-reinstall"):
+            self.assertIn(f"scripts/interop.py {name} ", interop.__doc__ or "")
+
+    def test_only_the_pair_runs_leave_the_pixels_adverts_alone(self) -> None:
+        def kept(*argv: str) -> bool:
+            return interop._adverts_kept(interop.parse_arguments(list(argv)))
+
+        self.assertTrue(kept("pq-iphone", "--device", "p7", "--phase", "before"))
+        self.assertTrue(kept("pq-reinstall", "--device", "p7", "--phase", "before"))
+        self.assertFalse(kept("pq-lock", "--device", "p7"))
+        self.assertFalse(kept("pq-legacy", "--device", "p7"))
+        self.assertTrue(kept("--keep-blind", "pq-lock", "--device", "p7"))
+        # None of them is one the iPhone's advert guard holds, which would ask usbmuxd for the iPhone.
+        for name in ("pq-iphone", "pq-legacy", "pq-lock", "pq-reinstall"):
+            self.assertNotIn(name, interop.IPHONE_LEGACY_RUNS)
+
+    def test_the_pixels_pqkeys_lines_are_read_with_their_epoch(self) -> None:
+        log = "\n".join([
+            "--------- beginning of main",
+            f"1733400010.250  812  900 I MeshManager: pinned post-quantum keys of {IPHONE} at version 1733400001000",
+            f"1733400020.500  812  900 I MeshManager: post-quantum keys of {PHONE} now at version 5",
+            f"1733400030.750  812  900 I MeshManager: post-quantum keys of {IPHONE} now at version 1733400025000",
+            f"1733400031.000  812  900 W MeshManager: drop pqkeys abcdefgh from {IPHONE}: another identity key than the one pinned",
+            "not a line",
+        ])
+        messages = interop._epoch_messages(log)
+        self.assertEqual(messages[0][0], 1733400010.25)
+        taken = interop._pq_key_versions(messages, IPHONE)
+        self.assertEqual(
+            taken,
+            [{"at": 1733400010.25, "version": 1733400001000, "firstPin": True}, {"at": 1733400030.75, "version": 1733400025000, "firstPin": False}],
+        )
+        reroot = interop.PQ_REROOT_LINE.match(f"re-rooting the session with {IPHONE} post-quantum (its pqkeys pinned)")
+        self.assertEqual(reroot and (reroot["node"], reroot["why"]), (IPHONE, "its pqkeys pinned"))
+
+    def test_t7_wants_a_newer_version_under_the_pin(self) -> None:
+        def take(version: int, first: bool = False) -> dict:
+            return {"at": 1.0, "version": version, "firstPin": first}
+
+        self.assertIsNone(interop._pq_newer([], 100, 50))
+        self.assertEqual(interop._pq_newer([take(101)], 100, 50)["version"], 101)
+        self.assertEqual(interop._pq_newer([take(60)], None, 50)["above"], 50, "with no old version, the before phase's clock")
+        with self.assertRaisesRegex(RuntimeError, "not above 100"):
+            interop._pq_newer([take(100)], 100, 50)
+        with self.assertRaisesRegex(RuntimeError, "pin was gone"):
+            interop._pq_newer([take(200, first=True)], 100, 50)
+        self.assertIn("unchanged", interop._pq_same_pin({"pqRoots": 1, "pqPinRefused": 0, "pqKeysPinned": 0})["mlDsaKey"])
+        with self.assertRaisesRegex(RuntimeError, "pqPinRefused"):
+            interop._pq_same_pin({"pqPinRefused": 1})
+
+    def test_the_counters_move_as_named_and_nothing_else(self) -> None:
+        zero = interop._pq_counts({})
+        moved = {"phone": {**zero, "pqPinRefused": 1}, "iphone": {**zero, "pqPinRefused": 2}, "node": zero}
+        grew = {"phone": ("pqPinRefused",), "iphone": ("pqPinRefused",)}
+        self.assertEqual(interop._pq_moves(moved, grew), moved)
+        self.assertIsNone(interop._pq_moved({**moved, "iphone": zero}, grew), "a poll waits for the iPhone")
+        with self.assertRaisesRegex(RuntimeError, "iphone pqPinRefused did not move"):
+            interop._pq_moves({**moved, "iphone": zero}, grew)
+        with self.assertRaisesRegex(RuntimeError, r"node pqRoots \+1"):
+            interop._pq_moved({**moved, "node": {**zero, "pqRoots": 1}}, grew)
+        self.assertEqual(interop._pq_moves({"node": zero}, {}), {"node": zero})
+
+    def test_the_counters_poll_gives_the_final_verdict_when_time_runs_out(self) -> None:
+        zero = interop._pq_counts({})
+        with (
+            mock.patch.object(interop, "_pq_waking", side_effect=lambda _phone, check, _timeout: check() or (_ for _ in ()).throw(TimeoutError())),
+            self.assertRaisesRegex(RuntimeError, "phone pqDowngradeRefused did not move"),
+        ):
+            interop._pq_moves_within(lambda: {"phone": zero}, {"phone": ("pqDowngradeRefused",)}, 1, mock.MagicMock())
+
+    def test_a_classical_init_is_a_remnant_only_to_a_phone_that_initiated_and_resolved_no_init(self) -> None:
+        self.assertEqual(interop._pq_classical_expectation({"confirmed": True, "weAreInitiator": True, "hasPeerInitAnchor": False}), "remnant")
+        for entry in (
+            {"confirmed": True, "weAreInitiator": False, "hasPeerInitAnchor": False},
+            {"confirmed": True, "weAreInitiator": True, "hasPeerInitAnchor": True},
+            {"confirmed": False, "weAreInitiator": True},
+            {},
+        ):
+            with self.subTest(entry=entry):
+                self.assertEqual(interop._pq_classical_expectation(entry), "refused")
+
+    def test_no_v4_frame_to_or_from_a_legacy_node(self) -> None:
+        frames = [
+            {"id": "a", "type": "chat", "from": PHONE, "to": self.PEER, "v": 3},
+            {"id": "b", "type": "chat", "from": self.PEER, "to": IPHONE, "v": 2},
+            {"id": "c", "type": "chat", "from": PHONE, "to": IPHONE, "v": 4},
+            {"id": "p", "type": "profile", "from": PHONE},
+        ]
+        self.assertEqual(interop._no_v4_frames(frames, self.PEER), {"chats": 2})
+        with self.assertRaisesRegex(RuntimeError, "'d'"):
+            interop._no_v4_frames([*frames, {"id": "d", "type": "chat", "from": self.PEER, "to": PHONE, "v": 4}], self.PEER)
+
+    def test_the_pq_bit_is_read_from_each_pinned_profile(self) -> None:
+        node = mock.MagicMock()
+        node.command.return_value = {"peers": [{"peer": PHONE, "capabilities": "1103fff"}, {"peer": IPHONE, "capabilities": "1015f"}]}
+        self.assertEqual(interop._pq_bits(node, {PHONE: True, IPHONE: False}), {"capPq": {PHONE: True, IPHONE: False}})
+        with self.assertRaisesRegex(RuntimeError, "CAP_PQ"):
+            interop._pq_bits(node, {IPHONE: True})
+        with self.assertRaisesRegex(RuntimeError, "CAP_PQ"):
+            interop._pq_bits(node, {self.PEER: False})
+
+    def test_the_iphone_answers_the_android_reads_the_oracles_make(self) -> None:
+        ios = mock.MagicMock()
+        ios.node_id = IPHONE
+        ios.command.side_effect = lambda **fields: {
+            "ratchet": {"peers": [{"peer": PHONE}]},
+            "status": {"pqRoots": 2},
+            "messages": {"messages": [{"body": "hi"}]},
+            "dm": {"ok": True, "id": "m1"},
+        }[fields["cmd"]]
+        view = interop.IPhoneAsPhone(ios)
+        self.assertEqual(view.bridge("RATCHET"), {"peers": [{"peer": PHONE}]})
+        self.assertEqual(interop._pq_counts(interop._phone_metrics(view))["pqRoots"], 2)
+        self.assertTrue(interop._has(view.state(PHONE), "hi"))
+        self.assertEqual(view.send("hello", PHONE)["status"], "ok")
+        interop._phone_sends(view, "hello", PHONE)
+        with self.assertRaises(RuntimeError):
+            view.bridge("HEAL")
+
+    def test_the_build_is_told_by_its_counters(self) -> None:
+        self.assertEqual(interop._pq_build({"capabilities": "15f"}, post_quantum=False)["postQuantum"], False)
+        self.assertEqual(interop._pq_build({"pqRoots": 0}, post_quantum=True)["postQuantum"], True)
+        with self.assertRaisesRegex(RuntimeError, "carries pqRoots"):
+            interop._pq_build({"pqRoots": 0}, post_quantum=False)
+        with self.assertRaisesRegex(RuntimeError, "lacks pqRoots"):
+            interop._pq_build({}, post_quantum=True)
+
+    def test_a_before_phase_is_kept_and_only_its_own_run_reads_it(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sub" / "state.json"
+            interop._pq_phase_save(path, {"run": "pq-iphone", "phase": "before", "rootHash": "r"})
+            self.assertEqual(interop._pq_phase_load(path, "pq-iphone")["rootHash"], "r")
+            with self.assertRaises(SystemExit):
+                interop._pq_phase_load(path, "pq-reinstall")
+            with self.assertRaises(SystemExit):
+                interop._pq_phase_load(Path(folder) / "missing.json", "pq-iphone")
+
+    def test_the_relay_oracle_is_inconclusive_without_a_wait(self) -> None:
+        with self.assertRaises(interop.Inconclusive):
+            interop._pq_relay_wait(mock.MagicMock(), mock.MagicMock(), IPHONE, 0)
+
+    def test_the_relay_oracle_needs_a_checked_frame(self) -> None:
+        peer = mock.MagicMock()
+        peer.command.side_effect = lambda **fields: (
+            {"pqKeysChecked": 3, "router": {"relayed": 10}} if fields["cmd"] == "status" else {"links": [{"peer": PHONE}, {"peer": IPHONE}]}
+        )
+        with mock.patch.object(interop, "_phone_pq_key_versions", return_value=[{"at": 5.0, "version": 9, "firstPin": False}]):
+            self.assertIsNone(interop._pq_relay_seen(peer, mock.MagicMock(), IPHONE, 3, 10, 1.0))
+            seen = interop._pq_relay_seen(peer, mock.MagicMock(), IPHONE, 2, 7, 1.0)
+        self.assertEqual(seen, {"nodeChecked": 1, "routerRelayed": 3, "nodeLinks": sorted([PHONE, IPHONE]), "phoneTook": {"at": 5.0, "version": 9, "firstPin": False}})
+
+    def walk(self, function, patches: dict, *arguments: object) -> tuple[interop.Run, object]:
+        """Runs a trial's walk with every helper that touches a side answering as `patches` say, and the rest fine."""
+        fine = mock.MagicMock(return_value={"rootHash": "r2"})
+        names = (
+            "link_up", "_converges", "_pulls_settle", "_timed", "_arrival", "_delivered", "_pq_agreement", "_ratchet_agreement", "_pq_waking",
+            "_pq_init_seen", "_ratchet_form", "_phone_sends", "poll", "_pq_moves", "_pq_moves_within", "_pq_bits", "_no_v4_frames",
+            "_pq_sides_drops", "_pq_no_downgrade_drops", "_pq_build", "_same_node", "_pq_same_pin", "_ios_photo", "_stage_photo",
+        )
+        every = {name: fine for name in names}
+        every |= {
+            "_noise_jpeg": mock.MagicMock(return_value=b"jpeg"),
+            "_phone_metrics": mock.MagicMock(return_value={}),
+            "_ratchet_drops": mock.MagicMock(return_value={}),
+            "_phone_ratchet_drops": mock.MagicMock(return_value={}),
+            "_pq_phase_save": mock.MagicMock(return_value="/tmp/state.json"),
+            "_phone_pq_key_versions": mock.MagicMock(return_value=[{"at": 2.0, "version": 7, "firstPin": False}]),
+            "_pq_peer_capabilities": mock.MagicMock(return_value="1103fff"),
+            "_has": mock.MagicMock(return_value=False),
+        }
+        every |= patches
+        run = interop.Run()
+        with contextlib.ExitStack() as stack:
+            for name, value in every.items():
+                stack.enter_context(mock.patch.object(interop, name, value))
+            stack.enter_context(mock.patch.object(interop.time, "sleep"))
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            result = function(run, *arguments)
+        return run, result
+
+    def sides(self) -> tuple[mock.MagicMock, mock.MagicMock, mock.MagicMock]:
+        ios = mock.MagicMock()
+        ios.node_id = IPHONE
+        ios.command.return_value = {"ok": True, "id": "m1", "ids": ["f1"], "peers": []}
+        phone = mock.MagicMock()
+        phone.bridge.return_value = {"allIds": ["f1"]}
+        phone.state.return_value = {}
+        peer = mock.MagicMock()
+        peer.node_id = self.PEER
+        peer.command.return_value = {"ok": True, "id": "f1", "signedBytes": 9000, "written": 2, "frames": []}
+        return ios, phone, peer
+
+    def test_t4_before_checks_the_old_build_and_keeps_the_root(self) -> None:
+        ios, phone, _ = self.sides()
+        run, summary = self.walk(interop._pq_iphone_before, {}, ios, phone, PHONE, "n", Path("/tmp/state.json"))
+        self.assertEqual(
+            [result["step"] for result in run.results],
+            [
+                "before-iphone-runs-a-pre-pq-build", "before-pair-agrees", "before-dm-to-iphone", "before-dm-from-iphone-delivered",
+                "before-dm-from-iphone-shown", "before-root-holds", "before-state-kept",
+            ],
+        )
+        self.assertEqual((run.failed, summary["rootHash"], summary["state"]), (0, "r2", "/tmp/state.json"))
+        self.assertEqual(list(summary["counters"]), ["start", "end"])
+
+    def test_t4_after_pins_both_ways_then_re_roots_then_crosses(self) -> None:
+        ios, phone, _ = self.sides()
+        before = {"iphone": IPHONE, "at": 1000, "rootHash": "r1", "counters": {"phone": interop._pq_counts({})}}
+        run, summary = self.walk(interop._pq_iphone_after, {}, ios, phone, PHONE, "n", before, 1733400000000, 1, 1)
+        self.assertEqual(
+            [result["step"] for result in run.results],
+            [
+                "after-same-iphone", "after-iphone-runs-post-quantum", "after-phone-pins-iphone-pqkeys", "after-iphone-pins-pqkeys",
+                "after-pq-root-agreed", "after-reroot-init-is-v4", "after-dm-to-iphone", "after-dm-from-iphone-delivered",
+                "after-dm-from-iphone-shown", "after-photo-iphone-sent", "after-photo-iphone-to-phone", "after-photo-iphone-to-phone-bytes",
+                "after-photo-phone-sent", "after-photo-phone-to-iphone", "after-pq-root-holds", "after-pq-counters", "after-ratchet-drops",
+            ],
+        )
+        self.assertEqual(run.failed, 0)
+        self.assertEqual((summary["rootBefore"], summary["rootAfter"], summary["launchedAt"]), ("r1", "r2", 1733400000000))
+        self.assertIsNone(summary["bytes"]["pqkeys"])
+        self.assertIn("not observable", summary["bytes"]["note"])
+
+    def test_t4_after_judges_the_counters_on_both_phones(self) -> None:
+        ios, phone, _ = self.sides()
+        moves = mock.MagicMock(return_value={})
+        before = {"iphone": IPHONE, "at": 1000, "rootHash": "r1", "counters": {"phone": interop._pq_counts({"pqKeysPinned": 3})}}
+        self.walk(interop._pq_iphone_after, {"_pq_moves": moves}, ios, phone, PHONE, "n", before, 0, 1, 1)
+        deltas, grew = moves.call_args.args
+        self.assertEqual(deltas["phone"]["pqKeysPinned"], -3, "the phone's deltas count from the before phase")
+        self.assertEqual(grew, {"phone": ("pqKeysPinned", "pqRoots"), "iphone": ("pqKeysPinned", "pqRoots")})
+
+    def test_the_phone_pin_times_the_publish_from_the_iphones_version(self) -> None:
+        phone = mock.MagicMock()
+        taken = [{"at": 1733400100.0, "version": 1733400040000, "firstPin": True}]
+        with (
+            mock.patch.object(interop, "_phone_pq_key_versions", return_value=taken),
+            mock.patch.object(interop, "_phone_metrics", return_value={"pqKeysPinned": 1}),
+        ):
+            pinned = interop._phone_pinned_iphone(phone, IPHONE, {"pqKeysPinned": 0}, 0, 1733400000000)
+        self.assertEqual((pinned["pinnedSinceLaunchS"], pinned["publishedSinceLaunchS"]), (100.0, 40.0))
+        with (
+            mock.patch.object(interop, "_phone_pq_key_versions", return_value=[]),
+            mock.patch.object(interop, "_phone_metrics", return_value={"pqKeysPinned": 0}),
+        ):
+            self.assertIsNone(interop._phone_pinned_iphone(phone, IPHONE, {"pqKeysPinned": 0}, 0, None))
+
+    def test_t7_before_is_inconclusive_on_a_wrapped_log_and_still_keeps_its_state(self) -> None:
+        ios, phone, _ = self.sides()
+        run, summary = self.walk(interop._pq_reinstall_before, {"_phone_pq_key_versions": mock.MagicMock(return_value=[])}, ios, phone, PHONE, Path("/x"))
+        self.assertEqual(
+            [result["step"] for result in run.results],
+            ["before-iphone-runs-post-quantum", "before-pair-agrees", "before-phone-holds-iphone-pqkeys-version", "before-state-kept"],
+        )
+        self.assertEqual((run.failed, run.inconclusive, summary["pqkeysVersion"]), (0, 1, None))
+
+    def test_t7_after_accepts_the_phone_again_before_it_waits_for_any_key(self) -> None:
+        ios, phone, _ = self.sides()
+        before = {"iphone": IPHONE, "at": 1000, "rootHash": "r1", "pqkeysVersion": 5, "counters": {"phone": interop._pq_counts({})}}
+        run, summary = self.walk(interop._pq_reinstall_after, {}, ios, phone, PHONE, "n", before, None, 1, 1)
+        self.assertEqual(
+            [result["step"] for result in run.results],
+            [
+                "after-same-node-id", "after-iphone-runs-post-quantum", "after-iphone-accepts-the-phone-again",
+                "after-phone-takes-a-newer-pqkeys", "after-same-pin", "after-iphone-pins-pqkeys", "after-dms-phone-to-iphone",
+                "after-dm-iphone-to-phone", "after-pq-root-agreed", "after-converged-dm-to-iphone", "after-converged-dm-from-iphone-delivered",
+                "after-converged-dm-from-iphone-shown", "after-pq-root-holds", "after-pq-counters", "after-no-downgrade-drops",
+            ],
+        )
+        self.assertEqual((run.failed, summary["rootAfter"]), (0, "r2"))
+        self.assertIn(mock.call(cmd="accept", conv=PHONE), ios.command.call_args_list)
+
+    def test_t5_walks_both_phones_then_the_relay(self) -> None:
+        ios, phone, peer = self.sides()
+        run, summary = self.walk(interop._pq_legacy_walk, {}, peer, phone, PHONE, ios, "n", 0)
+        names = [result["step"] for result in run.results]
+        dms = [
+            f"{step}" for name in ("phone", "iphone")
+            for step in (
+                f"dm-{name}-to-node", f"dm-{name}-to-node-classical", f"dm-node-to-{name}-delivered", f"dm-node-to-{name}-shown",
+                f"dm-node-to-{name}-classical",
+            )
+        ]
+        self.assertEqual(
+            names,
+            [
+                "link-phone", "link-iphone", "custody-converges", "photo-pulls-settle", "prekeys-pinned-phone", "prekeys-pinned-iphone",
+                "node-sees-the-phones-pq-bit", "iphone-sees-no-pq-bit", *dms, "no-v4-to-or-from-node", "classical-root-phone",
+                "classical-root-iphone", "no-pq-counter-moves", "ratchet-drops", "node-relays-pqkeys",
+            ],
+        )
+        self.assertEqual((run.failed, run.inconclusive), (0, 1), "no --relay-wait leaves the relay inconclusive")
+        self.assertEqual(list(summary["counters"]), ["start", "after-dms", "end"])
+
+    def test_t5_and_t6_link_knit_peer_with_both_phones_and_refuse_neither(self) -> None:
+        for function, kwargs, extra in (
+            (interop.pq_legacy, {"pq": False}, {"relay_wait": 0}),
+            (interop.pq_lock, {"pq": True, "lying": True}, {"forges": "forge-pqkeys", "pin_timeout": 1, "settle": 1}),
+        ):
+            with self.subTest(function=function.__name__):
+                ios, phone, _ = self.sides()
+                phone.state.return_value = {"self": {"nodeId": PHONE}}
+                built: list[dict] = []
+                peer = mock.MagicMock()
+                peer.command.return_value = {"ok": True}
+
+                def make(*arguments: object, peer=peer, built=built, **options: object) -> mock.MagicMock:
+                    built.append({"refuse": arguments[2], **options})
+                    return peer
+
+                arguments = argparse.Namespace(
+                    device="d", udid=None, host="127.0.0.1", radio_profile="android", peer_log="info", rssi_floor=-100, **extra
+                )
+                with (
+                    mock.patch.object(interop, "Phone", return_value=phone),
+                    mock.patch.object(interop, "IPhone", return_value=ios),
+                    mock.patch.object(interop, "others_in_range", return_value={IPHONE, "zzother"}),
+                    mock.patch.object(interop, "keygen", return_value=self.PEER) as keygen,
+                    mock.patch.object(interop, "Peer", side_effect=make),
+                    mock.patch.object(interop, "_pq_legacy_walk", return_value={}),
+                    mock.patch.object(interop, "_pq_lock_walk", return_value={}),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    function(arguments)
+                self.assertEqual(built[0]["only_link"], {PHONE, IPHONE})
+                self.assertEqual(built[0]["refuse"], {"zzother"})
+                self.assertEqual({key: built[0][key] for key in kwargs}, kwargs)
+                self.assertEqual(keygen.call_args.args[1], "phone-dials")
+                ios.stop.assert_called_once()
+                peer.stop.assert_called_once()
+                if function is interop.pq_lock:
+                    self.assertIn(mock.call(cmd="pad-profile", clear=True, timeout=20), peer.command.call_args_list)
+
+    def test_t6_builds_the_lock_then_runs_each_forge_and_clears_it(self) -> None:
+        ios, phone, peer = self.sides()
+        run, summary = self.walk(interop._pq_lock_walk, {}, peer, phone, PHONE, ios, "n", list(interop.PQ_FORGES), 1, 1)
+        names = [result["step"] for result in run.results]
+        lock = [
+            "link-phone", "link-iphone", "custody-converges", "photo-pulls-settle", "prekeys-pinned-phone", "prekeys-pinned-iphone",
+            "node-pins-both-pqkeys", "opener-node-to-phone-shown", "answer-phone-to-node", "opener-node-to-iphone-shown",
+            "answer-iphone-to-node", "phone-pins-node-pqkeys", "iphone-pins-node-pqkeys", "pq-root-phone", "pq-root-iphone",
+        ]
+        self.assertEqual(names[: len(lock)], lock)
+
+        def trip(label: str) -> list[str]:
+            return [f"{label}-dm-to-node", f"{label}-dm-from-node-delivered", f"{label}-dm-from-node-shown"]
+
+        def holds(label: str) -> list[str]:
+            return [step for name in ("phone", "iphone") for step in (f"{label}-pq-root-{name}-holds", *trip(f"{label}-{name}"))]
+
+        forges = [
+            step for name in ("phone", "iphone") for step in (
+                f"classical-init-{name}-forged", f"classical-init-{name}-counters", f"classical-init-{name}-new-pq-root",
+                f"classical-init-{name}-dm-not-shown", *([f"classical-init-{name}-phone-names-the-refusal"] if name == "phone" else []),
+                f"classical-init-{name}-cleared", *trip(f"after-classical-init-{name}-{name}"),
+            )
+        ]
+        forges += ["drop-pq-bit-forged", "drop-pq-bit-reaches-phone", "drop-pq-bit-reaches-iphone", "drop-pq-bit-counters", "drop-pq-bit-cleared"]
+        forges += holds("after-drop-pq-bit")
+        forges += ["forge-pqkeys-forged", "forge-pqkeys-counters", "forge-pqkeys-phone-names-the-refusal", "forge-pqkeys-cleared"]
+        forges += holds("after-forge-pqkeys")
+        self.assertEqual(names[len(lock):], [*forges, "ratchet-drops"])
+        self.assertEqual(run.failed, 0)
+        self.assertEqual(list(summary["forged"]), ["classical-init-phone", "classical-init-iphone", "drop-pq-bit", "forge-pqkeys"])
+        self.assertEqual(summary["forged"]["forge-pqkeys"]["signedBytes"], 9000)
+        commands = [call.kwargs.get("cmd") for call in peer.command.call_args_list]
+        self.assertEqual(commands.count("pad-profile"), 4, "each forge cleared")
+        # Each forge is set only after the one before it was cleared.
+        sets = [index for index, cmd in enumerate(commands) if cmd in interop.PQ_FORGES]
+        clears = [index for index, cmd in enumerate(commands) if cmd == "pad-profile"]
+        self.assertTrue(all(cleared > forged for forged, cleared in zip(sets, clears, strict=True)))
+        self.assertTrue(all(forged > cleared for cleared, forged in zip(clears, sets[1:], strict=False)))
+
+    def test_t6_expects_what_the_phones_dump_says(self) -> None:
+        ios, phone, peer = self.sides()
+        moves = mock.MagicMock(return_value={})
+        initiated = {"peers": [{"peer": self.PEER, "confirmed": True, "weAreInitiator": True, "hasPeerInitAnchor": False}]}
+        phone.bridge.side_effect = lambda action, **_: initiated if action == "RATCHET" else {"allIds": []}
+        run, summary = self.walk(interop._pq_lock_walk, {"_pq_moves_within": moves}, peer, phone, PHONE, ios, "n", ["classical-init"], 1, 1)
+        self.assertEqual(summary["forged"]["classical-init-phone"]["expect"], "remnant")
+        self.assertEqual(summary["forged"]["classical-init-iphone"]["expect"], "refused")
+        grews = [call.args[1] for call in moves.call_args_list]
+        self.assertEqual(grews, [{"phone": ("pqRoots",), "node": ("pqRoots",)}, {"iphone": ("pqDowngradeRefused", "pqRoots"), "node": ("pqRoots",)}])
+        names = [result["step"] for result in run.results]
+        self.assertNotIn("classical-init-phone-dm-not-shown", names, "a remnant is read, so its DM may show")
+        self.assertIn("classical-init-iphone-dm-not-shown", names)
+
+
 class TopLevelNamesTest(unittest.TestCase):
     """A second `def` of a module-level name silently replaces the first for every caller, as the ratchet's `_counted`
     once replaced the link counter and crashed every `--links` run."""
