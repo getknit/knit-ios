@@ -77,7 +77,9 @@ restart of Knit, under our own reset, and a missed reset whose old root still op
 `ratchet-group` runs the group form among the peer and two phones, a departure's fresh mint included;
 `pq` is the `pqxdh` paired change's interop run: knit-peer restarted from `--no-pq` to `--pq` against a phone on Android's
 pqxdh branch with post-quantum on, in each dial order: `pqkeys` crosses both ways, the phone re-roots the pair's classical
-session at its next DM, a DM and a photo cross each way under the new root, and `pqRoots` moves on both sides;
+session at its next DM, a DM and a photo cross each way under the new root, and `pqRoots` moves on both sides; in the
+peer-dials order knit-peer runs `--blind` and dials the phone with its advert switched clear for the order, and the phone's
+log and `ADVERT` judge each link;
 `contact-request` runs a one-sided add each way between the peer and an Android emulator on knit-next's
 `emulator-hci-bridge.sh`, on fresh identities, and checks that the request waits and the answer holds until the other
 adds back (ADR 2026-11.a25p); it clears the emulator's app data, so it refuses any other serial;
@@ -344,16 +346,18 @@ class ClearAdverts:
     A switch the phone already holds off (`switch.stored` false, left there by an earlier harness) stays off, and a
     phone whose transport is down stores the switch for its next start (`why: transport not running`). `blind=True`
     holds each phone's switch on instead, for `iphone-blind-reads`, the run that judges two blinding phones (companion
-    change A11): a phone already airing a tag is left alone."""
+    change A11): a phone already airing a tag is left alone. `describe` prints what each phone's first read found, its
+    form, PSM and links, before anything is stored: `pq`'s peer-dials order reads before it writes."""
 
     # What a store answers when the air did not change and need not have: the switch waits for the next start or
     # bring-up, or this build or controller never blinds.
     SETTLED = frozenset({"transport not running", "radio down", "no extended advertising", "no mark store", "build"})
 
-    def __init__(self, phones: list[Phone], keep: bool = False, blind: bool = False) -> None:
+    def __init__(self, phones: list[Phone], keep: bool = False, blind: bool = False, describe: bool = False) -> None:
         self.phones = phones
         self.keep = keep
         self.blind = blind
+        self.describe = describe
         self.restore: list[tuple[Phone, bool | None]] = []
 
     def __enter__(self) -> Self:
@@ -362,6 +366,8 @@ class ClearAdverts:
                 reply = phone.advert()
                 if reply is None:
                     continue
+                if self.describe:
+                    print(json.dumps({"advertFound": phone.serial, **_advert_view(reply)}), flush=True)
                 stored = (reply.get("switch") or {}).get("stored")
                 if bool(reply.get("blinding")) is self.blind and (self.blind or stored is False):
                     continue
@@ -669,8 +675,12 @@ class Peer(Node):
         pq: bool | None = None,
         lying: bool = False,
         only_link: set[str] | None = None,
+        blind: bool = False,
     ) -> None:
         super().__init__()
+        # knit-peer's `--blind` (linux-peer.md): it airs a rotating tag in place of its node id, under FLAG_BLINDED, as a
+        # debug phone with its switch on does. Its HELLO offers CAP_BLIND_ADVERT and a link proof either way.
+        self.blind = blind
         # knit-peer's `--only-link` (knit-ios #58): it links with these nodes alone, both ways, never dials a blinded advert
         # it cannot resolve to one of them, and refuses every other dialer at its HELLO. None leaves it off.
         self.only_link = only_link
@@ -714,6 +724,8 @@ class Peer(Node):
             arguments.append("--pq" if self.pq else "--no-pq")
         if self.only_link:
             arguments += ["--only-link", ",".join(sorted(self.only_link))]
+        if self.blind:
+            arguments.append("--blind")
         if self.lying:
             arguments.append("--lying")
         if ON_MAC:
@@ -10396,35 +10408,69 @@ def pq(arguments: argparse.Namespace) -> int:
         reset, the phone's bounded drops it caused (`PQ_REFUSED_RESET_DROPS`).
 
     The four counters are printed on both sides at the start, before the restart, after it and at the end, and the
-    summary carries them by order."""
+    summary carries them by order.
+
+    The peer-dials order follows the Android owner's recipe for its third run, since two runs' L2CAP dials to a Pixel
+    timed out at 12 s: the phone's `ADVERT` is read first and printed (`form`, `psm`, `links[].dialedByMe`), then
+    switched clear (`blind false`, waiting for `applied: true`) and put back with `clear true` when the order ends, pass
+    or fail. knit-peer runs `--blind`, so the clear phone leaves it the dial (`AdvertOrder.kt:100-102`) and admits a
+    dialer that reads tags and proves itself (`BleAdmissionPolicy.kt:115`). Before each link wait, at the start and after
+    the restart, knit-peer must have sighted the PSM the phone's `ADVERT` names, and the phone is woken and HEALed. The
+    link passes only on the phone's `bt accepted client <peer> (Admit…` and its `ADVERT` listing knit-peer with
+    `dialedByMe=false`. What knit-peer dialed is printed either way; with no link, the phone's transport lines naming
+    knit-peer are printed, and `bt advert refused 13` (0x0d, the controller full) stops the run at once (`PqStop`)."""
     phone = Phone(arguments.device)
     run = Run()
     nonce = secrets.token_hex(3)
     phone_id = phone.state()["self"]["nodeId"]
     orders = PQ_ORDERS if arguments.order == "both" else (arguments.order,)
     counters: dict[str, dict] = {}
+    stopped = None
     for order in orders:
-        others = others_in_range(phone_id)
-        peer_id = keygen(phone_id, order, others)
-        print(json.dumps({"run": "pq", "order": order, "phone": phone_id, "peer": peer_id, "refused": sorted(others), "nonce": nonce}))
-        # knit-peer links with the phone alone (`--only-link`, knit-ios #58): a lab phone in range but not yet seen, a relay
-        # between them, would carry the pair's frames and serve knit-peer no one's `pqkeys` but its own.
-        peer = Peer(
-            arguments.radio_profile, f"knit-peer {nonce}", others, arguments.peer_log, arguments.rssi_floor, ratchet=True, pq=False,
-            only_link={phone_id},
-        )
-        peer.start()
+        peer_dials = order == "peer-dials"
+        # Where the phone's logcat starts for this order, on its own clock: an earlier run's lines must not judge this one.
+        order_start = _phone_clock(phone) if peer_dials else ""
+        if peer_dials:
+            _pq_advert_read(phone, "found")
         try:
-            counters[order] = _pq_order(run, peer, phone, phone_id, f"{nonce} {order}", order, arguments.pin_timeout)
+            if peer_dials:
+                _pq_advert_clear(phone)
+            others = others_in_range(phone_id)
+            peer_id = keygen(phone_id, order, others)
+            print(json.dumps({"run": "pq", "order": order, "phone": phone_id, "peer": peer_id, "refused": sorted(others), "nonce": nonce}))
+            # knit-peer links with the phone alone (`--only-link`, knit-ios #58): a lab phone in range but not yet seen, a
+            # relay between them, would carry the pair's frames and serve knit-peer no one's `pqkeys` but its own. It names
+            # the phone, whose advert is clear, so it still dials it: only a blinded advert waits for a key to resolve it.
+            peer = Peer(
+                arguments.radio_profile, f"knit-peer {nonce}", others, arguments.peer_log, arguments.rssi_floor, ratchet=True, pq=False,
+                only_link={phone_id}, blind=peer_dials,
+            )
+            peer.start()
+            try:
+                counters[order] = _pq_order(
+                    run, peer, phone, phone_id, f"{nonce} {order}", order, arguments.pin_timeout, order_start=order_start
+                )
+            finally:
+                peer.stop()
+        except PqStop as stop:
+            stopped = str(stop)
+            print(json.dumps({"stop": "pq", "order": order, "reason": stopped}), flush=True)
+            break
         finally:
-            peer.stop()
-    print(json.dumps({"summary": "pq", "steps": run.steps, "failed": run.failed, "covers": PQ_COVERS, "counters": counters}))
+            if peer_dials:
+                _pq_advert_restore(phone)
+    summary = {"summary": "pq", "steps": run.steps, "failed": run.failed, "covers": PQ_COVERS, "counters": counters}
+    print(json.dumps({**summary, "stopped": stopped} if stopped else summary))
     return run.failed
 
 
-def _pq_order(run: Run, peer: Peer, phone: Phone, phone_id: str, nonce: str, order: str, pin_timeout: float) -> dict:
+def _pq_order(
+    run: Run, peer: Peer, phone: Phone, phone_id: str, nonce: str, order: str, pin_timeout: float, order_start: str = ""
+) -> dict:
     """`pq`'s walk in one dial order, its steps named after it, on a classical `peer` already started. Returns the four
-    counters on both sides as each read found them."""
+    counters on both sides as each read found them. The peer-dials order brings each link up through `_pq_peer_link`,
+    which judges it by the phone's side and raises `PqStop` when the phone's advert was refused for a full controller;
+    `order_start` is the phone's clock when the order began."""
     peer_id = peer.node_id
     reads: dict[str, dict] = {}
 
@@ -10437,7 +10483,10 @@ def _pq_order(run: Run, peer: Peer, phone: Phone, phone_id: str, nonce: str, ord
     phone_drops = _phone_ratchet_drops(phone)
     mark = peer.log_mark()
     # 1
-    run.step(f"{order}-link", lambda: link_up(peer, phone, phone_id) and {})
+    if order == "peer-dials":
+        _pq_peer_link(run, peer, phone, phone_id, order, order_start)
+    else:
+        run.step(f"{order}-link", lambda: link_up(peer, phone, phone_id) and {})
     run.step(f"{order}-who-dialed", lambda: _who_dialed(phone, peer, peer_id, phone_id, mark, order == "phone-dials"))
     run.step(f"{order}-custody-converges", lambda: _converges(peer, phone, 600))
     run.step(f"{order}-photo-pulls-settle", lambda: _pulls_settle(peer, 600))
@@ -10471,12 +10520,15 @@ def _pq_order(run: Run, peer: Peer, phone: Phone, phone_id: str, nonce: str, ord
         restart.update(read("after-restart"))
         # A reinstalled user accepts the contact again: the keep set it puts the phone in is what wants its `pqkeys`.
         peer.command(cmd="accept", conv=phone_id)
-        return link_up(peer, phone, phone_id) and {}
+        # The peer-dials order's link comes up in its own steps, judged on the phone's side.
+        return {} if order == "peer-dials" else link_up(peer, phone, phone_id) and {}
 
     restart_mark = peer.log_mark()
     run.step(f"{order}-restart-with-pq", restarted)
     if not restart:
         restart.update(read("after-restart"))
+    if order == "peer-dials":
+        _pq_peer_link(run, peer, phone, phone_id, f"{order}-after-restart", order_start)
     node_drops = _ratchet_drops(peer)
     run.step(f"{order}-custody-converges-after-restart", lambda: _converges(peer, phone, 600))
     run.step(f"{order}-photo-pulls-settle-after-restart", lambda: _pulls_settle(peer, 600))
@@ -10534,6 +10586,183 @@ def _pq_order(run: Run, peer: Peer, phone: Phone, phone_id: str, nonce: str, ord
     run.step(f"{order}-ratchet-drops", lambda: _pq_drops_judged(
         _grown_drops(_ratchet_drops(peer), node_drops), _grown_drops(_phone_ratchet_drops(phone), phone_drops), refused_reset=refused_reset))
     return reads
+
+
+class PqStop(RuntimeError):
+    """What ends a `pq` run at once: the phone's advert was refused for a full controller, so no dial can land."""
+
+
+# The phone's transport lines a peer-dials `pq` order reads when it judges a link (the Android owner's filter).
+PQ_LINK_LINES = re.compile(r"bt state|bt advert|bt acl edge|bt refused client|bt accepted client")
+# The phone's presence advert refused with status 13 (0x0d), the controller full: `onPresenceEnabled`'s `bt advert
+# refused <status>, retry in <ms>ms` (knit-next `BluetoothMeshTransport.kt:2133`). A Coded advert's `bt coded advert
+# refused` is another set's and does not count.
+PQ_CONTROLLER_FULL = re.compile(r"\bbt advert refused 13\b")
+# How long knit-peer has to sight the PSM the phone's `ADVERT` names, and the phone to judge a link knit-peer has.
+PQ_SIGHT_TIMEOUT = 90
+PQ_ORACLE_TIMEOUT = 60
+
+
+def _advert_view(reply: dict | None) -> dict:
+    """What a run prints of an `ADVERT` reply: the form on the air, its PSM, the switch, a store's outcome, and each
+    link's node id and whether the phone dialed it."""
+    reply = reply or {}
+    view = {
+        "form": reply.get("form"), "psm": reply.get("psm"), "blinding": reply.get("blinding"),
+        "stored": (reply.get("switch") or {}).get("stored"),
+        "links": [{"nodeId": link.get("nodeId"), "dialedByMe": link.get("dialedByMe")} for link in reply.get("links") or []],
+    }
+    view |= {key: reply[key] for key in ("applied", "why") if key in reply}
+    return view
+
+
+def _pq_advert_read(phone: Phone, label: str) -> dict:
+    """Reads the phone's `ADVERT`, nothing stored, and prints it under `label`. A build without the action fails the run:
+    the peer-dials order judges its link by the reply."""
+    reply = phone.advert()
+    if reply is None:
+        raise RuntimeError(f"{phone.serial}'s build has no ADVERT action: the peer-dials order needs it")
+    print(json.dumps({"advert": label, "order": "peer-dials", **_advert_view(reply)}), flush=True)
+    return reply
+
+
+def _pq_advert_clear(phone: Phone) -> dict:
+    """Switches the phone's advert clear (`ADVERT --ez blind false`) and waits for `applied: true`, trying once more after
+    a rotation mid-install or the bridge's own wait running out. A reply that did not apply but says the air is clear
+    anyway (a build or controller that never blinds) passes too."""
+    reply: dict = {}
+    for attempt in range(2):
+        reply = phone.advert(blind=False) or {}
+        if reply.get("applied") or (reply.get("blinding") is False and reply.get("form") == "clear"):
+            print(json.dumps({"advert": "clear", "order": "peer-dials", **_advert_view(reply)}), flush=True)
+            return reply
+        if attempt == 0:
+            time.sleep(3)
+    raise RuntimeError(f"{phone.serial}'s advert did not go clear: {_advert_view(reply)}")
+
+
+def _pq_advert_restore(phone: Phone) -> None:
+    """Puts the phone's advert switch back to the build's default (`ADVERT --ez clear true`), whatever the order did. A
+    phone gone from adb is reported, not raised, so the run's own failure stays the one shown."""
+    try:
+        reply = phone.advert(clear=True)
+        print(json.dumps({"advert": "restored", "order": "peer-dials", **_advert_view(reply)}), flush=True)
+    except (RuntimeError, subprocess.TimeoutExpired, json.JSONDecodeError) as error:
+        print(json.dumps({"advert": "restored", "order": "peer-dials", "error": str(error)[:200]}), flush=True)
+
+
+def _phone_clock(phone: Phone) -> str:
+    """The phone's clock in logcat's threadtime form (`MM-DD HH:MM:SS.mmm`), whole seconds, for `_pq_link_lines`."""
+    return phone.shell("date '+%m-%d %H:%M:%S.000'").strip()
+
+
+def _pq_link_lines(phone: Phone, since: str = "") -> list[str]:
+    """The messages of the phone's transport lines that `PQ_LINK_LINES` matches, logged at `since` or later on the phone's
+    clock (every line when empty). Threadtime stamps sort as text within a year."""
+    log = phone.shell("logcat -d -v threadtime -s BluetoothMeshTransport:*", timeout=60)
+    messages = []
+    for line in log.splitlines():
+        if ": " not in line or (since and line[: len(since)] < since):
+            continue
+        message = line.split(": ", 1)[-1]
+        if PQ_LINK_LINES.search(message):
+            messages.append(message)
+    return messages
+
+
+def _pq_heal(phone: Phone) -> None:
+    """Wakes the phone and sends `HEAL` (a rescan and re-advertise), whatever the run's `wakes` says: the recipe wants it
+    just before each dial."""
+    phone.shell("input keyevent KEYCODE_WAKEUP")
+    phone.bridge("HEAL")
+
+
+def _pq_sighted_psm(peer: Peer, phone_id: str, psm: int | None, timeout: float = PQ_SIGHT_TIMEOUT) -> dict:
+    """knit-peer sighted the phone's advert carrying `psm`, the one its `ADVERT` names: its link manager dials the PSM of
+    the latest sighting under the phone's id (`LinkManager.dial`), so a clear advert sighted after the switch is the one
+    it dials. With no PSM in the reply (an older build), any sighting of the phone passes."""
+    seen: dict = {}
+
+    def sighted() -> dict | None:
+        sightings = peer.command(cmd="links").get("sightings") or []
+        entry = next((entry for entry in sightings if entry.get("peer") == phone_id), None)
+        seen.update(entry or {})
+        if entry and (psm is None or entry.get("psm") == psm):
+            return {"sightedPsm": entry.get("psm"), "phonePsm": psm, "flags": entry.get("flags")}
+        return None
+
+    try:
+        return poll(sighted, timeout)
+    except TimeoutError as error:
+        raise RuntimeError(f"knit-peer never sighted the phone on PSM {psm}: last sighting {seen or None}") from error
+
+
+def _pq_admitted(phone: Phone, peer_id: str, since: str) -> dict | None:
+    """The peer-dials link's oracle on the phone's side, or None: its logcat says `bt accepted client <peer> (Admit…`
+    since `since`, and its `ADVERT` lists the peer's link with `dialedByMe=false`. Either alone is not enough."""
+    admits = [line for line in _pq_link_lines(phone, since) if line.startswith(f"bt accepted client {peer_id} (Admit")]
+    links = [link for link in (phone.advert() or {}).get("links") or [] if link.get("nodeId") == peer_id]
+    if admits and links and all(link.get("dialedByMe") is False for link in links):
+        return {"admitted": admits[-1], "dialedByMe": [link.get("dialedByMe") for link in links]}
+    return None
+
+
+def _pq_link_oracle(phone: Phone, peer_id: str, since: str, timeout: float = PQ_ORACLE_TIMEOUT) -> dict:
+    """`_pq_admitted` polled for up to `timeout`, reporting what the phone showed when it gives up."""
+    try:
+        return poll(lambda: _pq_admitted(phone, peer_id, since), timeout)
+    except TimeoutError as error:
+        admits = [line for line in _pq_link_lines(phone, since) if line.startswith(f"bt accepted client {peer_id} ")]
+        links = _advert_view(phone.advert())["links"]
+        raise RuntimeError(f"the phone did not show knit-peer admitted as a dialer: accepted {admits[-1:]}, links {links}") from error
+
+
+def _pq_dials(peer: Peer, phone_id: str, mark: int) -> dict:
+    """What knit-peer dialed to the phone since `mark`, from its own log: each `link dialing <phone> on <channel>` line,
+    then every line about those channels (a failed dial, a timeout, a refusal). Its log names no address or PSM for a
+    dial; `_pq_sighted_psm` gives the PSM it read."""
+    messages = peer.log_since(mark)
+    dials = [message for message in messages if message.startswith(f"link dialing {phone_id} on ")]
+    channels = {dial.rsplit(" on ", 1)[1] for dial in dials}
+    about = [
+        message for message in messages
+        if message not in dials and any(re.search(rf"(?<!\S){re.escape(channel)}(?![\w])", message) for channel in channels)
+    ]
+    return {"dials": dials, "about": about[-20:]}
+
+
+def _pq_no_link(run: Run, phone: Phone, peer_id: str, since: str, prefix: str) -> None:
+    """With no link: prints the phone's transport lines since `since` that name knit-peer, and stops the run when the
+    phone's advert was refused with status 13, the controller full, failing a step that names it."""
+    lines = _pq_link_lines(phone, since)
+    full = [line for line in lines if PQ_CONTROLLER_FULL.search(line)]
+    named = [line for line in lines if peer_id in line]
+    print(json.dumps({"phoneLines": prefix, "peer": peer_id, "lines": named[-40:], "controllerFull": full[-5:]}), flush=True)
+    if not full:
+        return
+    reason = f"the phone's advert was refused with status 13 (0x0d, controller full), so no dial can land: {full[-1]}"
+
+    def refused() -> dict:
+        raise RuntimeError(reason)
+
+    run.step(f"{prefix}-advert-not-refused-13", refused)
+    raise PqStop(reason)
+
+
+def _pq_peer_link(run: Run, peer: Peer, phone: Phone, phone_id: str, prefix: str, order_start: str) -> object:
+    """A peer-dials link: the phone's `ADVERT` read, knit-peer's sighting of the PSM it names, the phone woken and HEALed,
+    then the link, judged on knit-peer's side and the phone's (`_pq_link_oracle`). What knit-peer dialed is printed
+    either way, and with no link `_pq_no_link` reads the phone's log."""
+    psm = _pq_advert_read(phone, prefix).get("psm")
+    run.step(f"{prefix}-sights-the-phone-psm", lambda: _pq_sighted_psm(peer, phone_id, psm))
+    since = _phone_clock(phone)
+    mark = peer.log_mark()
+    _pq_heal(phone)
+    up = run.step(f"{prefix}-link", lambda: link_up(peer, phone, phone_id) and _pq_link_oracle(phone, peer.node_id, since))
+    print(json.dumps({"peerDials": prefix, "phonePsm": psm, **_pq_dials(peer, phone_id, mark)}), flush=True)
+    if up is None:
+        _pq_no_link(run, phone, peer.node_id, order_start, prefix)
+    return up
 
 
 def _pq_counts(source: dict) -> dict[str, int]:
@@ -11047,7 +11276,9 @@ def main() -> int:
     # A SIGTERM ends the run through its `finally`s, as Ctrl-C does, so every phone's advert switch is put back.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     blind = arguments.command in BLINDING_RUNS
-    with ClearAdverts(driven_phones(arguments), keep=arguments.keep_blind, blind=blind), iphone_advert_guard(arguments):
+    describe = arguments.command == "pq" and arguments.order != "phone-dials"
+    guard = ClearAdverts(driven_phones(arguments), keep=arguments.keep_blind, blind=blind, describe=describe)
+    with guard, iphone_advert_guard(arguments):
         return dispatch(arguments)
 
 

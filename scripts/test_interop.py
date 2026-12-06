@@ -1971,6 +1971,199 @@ class PqTest(unittest.TestCase):
         self.assertEqual([kwargs.get("only_link") for kwargs in built], [{PHONE}])
 
 
+
+class LinkLinesPhone(FakePhone):
+    """A phone whose logcat holds `messages` and whose `ADVERT` read answers `advert_reply`, for the peer-dials oracle."""
+
+    def __init__(self, messages: list[str], advert_reply: dict | None) -> None:
+        super().__init__(messages)
+        self.advert_reply = advert_reply
+
+    def advert(self, **_: bool) -> dict | None:
+        return self.advert_reply
+
+    def shell(self, command: str, timeout: float = 30) -> str:
+        if command.startswith("date "):
+            return "10-25 14:03:07.000\n"
+        return super().shell(command, timeout) if "logcat" in command else ""
+
+
+class PqPeerDialsTest(unittest.TestCase):
+    """`pq`'s peer-dials order, as the Android owner's recipe for the third run has it: knit-peer `--blind`, the phone's
+    advert clear for the order and put back after, the link judged on the phone's side, and a full controller's stop."""
+
+    def arguments(self, order: str) -> argparse.Namespace:
+        return argparse.Namespace(device="d", order=order, radio_profile="android", peer_log="info", rssi_floor=-100, pin_timeout=1)
+
+    def run_pq(self, order: str, phone: mock.MagicMock, walk=None) -> tuple[int, list[dict], str]:
+        built: list[dict] = []
+
+        def peer(*_: object, **kwargs: object) -> mock.MagicMock:
+            built.append(kwargs)
+            return mock.MagicMock()
+
+        out = io.StringIO()
+        with (
+            mock.patch.object(interop, "Phone", return_value=phone),
+            mock.patch.object(interop, "others_in_range", return_value=set()),
+            mock.patch.object(interop, "keygen", return_value=IPHONE),
+            mock.patch.object(interop, "Peer", side_effect=peer),
+            mock.patch.object(interop, "_pq_order", side_effect=walk or (lambda *_, **__: {})),
+            mock.patch.object(interop.time, "sleep"),
+            contextlib.redirect_stdout(out),
+        ):
+            failed = interop.pq(self.arguments(order))
+        return failed, built, out.getvalue()
+
+    def phone(self) -> mock.MagicMock:
+        phone = mock.MagicMock()
+        phone.serial = "d"
+        phone.state.return_value = {"self": {"nodeId": PHONE}}
+        phone.shell.return_value = "10-25 14:03:07.000\n"
+        phone.advert.side_effect = lambda **extras: (
+            {"applied": True, "blinding": False, "form": "clear", "psm": 197}
+            if extras
+            else {**advert(None, True), "psm": 211, "links": [{"nodeId": "x", "dialedByMe": True}]}
+        )
+        return phone
+
+    def test_peer_dials_starts_knit_peer_blind_and_phone_dials_does_not(self) -> None:
+        _, built, _ = self.run_pq("peer-dials", self.phone())
+        self.assertEqual([(kwargs["blind"], kwargs["only_link"]) for kwargs in built], [(True, {PHONE})])
+        _, built, _ = self.run_pq("phone-dials", self.phone())
+        self.assertEqual([kwargs["blind"] for kwargs in built], [False])
+
+    def test_the_peer_passes_blind_to_knit_peer(self) -> None:
+        started: list[list[str]] = []
+
+        class Process:
+            stdin = io.StringIO()
+            stdout = io.StringIO("")
+
+            def poll(self) -> int:
+                return 0
+
+        def popen(command: list[str], **_: object) -> Process:
+            started.append(command)
+            return Process()
+
+        with (
+            mock.patch.object(interop.subprocess, "Popen", popen),
+            mock.patch.object(interop.Peer, "wait", return_value={"nodeId": IPHONE}),
+            mock.patch("builtins.open", mock.mock_open()),
+        ):
+            for blind in (True, False):
+                interop.Peer("android", "p", set(), "info", None, instance="t", pq=True, blind=blind, only_link={PHONE}).start()
+        seen = [("--blind" in command, "--pq" in command, PHONE in command) for command in started]
+        self.assertEqual(seen, [(True, True, True), (False, True, True)])
+
+    def test_the_advert_is_read_then_cleared_then_restored(self) -> None:
+        phone = self.phone()
+        failed, _, out = self.run_pq("peer-dials", phone)
+        self.assertEqual(failed, 0)
+        self.assertEqual([call.kwargs for call in phone.advert.call_args_list], [{}, {"blind": False}, {"clear": True}])
+        found = next(json.loads(line) for line in out.splitlines() if '"advert": "found"' in line)
+        self.assertEqual((found["form"], found["psm"], found["links"]), ("tag", 211, [{"nodeId": "x", "dialedByMe": True}]))
+        # phone-dials leaves the switch to the run's guard, as it did when it passed.
+        phone = self.phone()
+        self.run_pq("phone-dials", phone)
+        phone.advert.assert_not_called()
+
+    def test_the_advert_is_restored_when_the_order_fails(self) -> None:
+        phone = self.phone()
+
+        def blows_up(*_: object, **__: object) -> dict:
+            raise RuntimeError("a step blew up")
+
+        with self.assertRaises(RuntimeError):
+            self.run_pq("peer-dials", phone, blows_up)
+        self.assertEqual([call.kwargs for call in phone.advert.call_args_list][-1], {"clear": True})
+
+    def test_an_advert_that_never_goes_clear_is_still_restored(self) -> None:
+        phone = self.phone()
+        stuck = {"applied": False, "why": "timeout", "blinding": True, "form": "tag"}
+        phone.advert.side_effect = lambda **extras: stuck if extras else advert(None, True)
+        with self.assertRaises(RuntimeError):
+            self.run_pq("peer-dials", phone)
+        self.assertEqual([call.kwargs for call in phone.advert.call_args_list], [{}, {"blind": False}, {"blind": False}, {"clear": True}])
+
+    def test_a_refused_13_stops_the_run_and_names_it(self) -> None:
+        run = interop.Run()
+        phone = LinkLinesPhone(
+            [f"bt refused client {IPHONE} (proof=no-nonce)", "bt advert refused 13, retry in 2000ms", "bt state links=[] psm=197"], None
+        )
+        with contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(interop.PqStop) as stop:
+            interop._pq_no_link(run, phone, IPHONE, "", "peer-dials")
+        self.assertIn("controller full", str(stop.exception))
+        self.assertEqual((run.failed, run.results[-1]["step"]), (1, "peer-dials-advert-not-refused-13"))
+        printed = json.loads(out.getvalue().splitlines()[0])
+        self.assertEqual(printed["lines"], [f"bt refused client {IPHONE} (proof=no-nonce)"])
+        # A Coded set's refusal, another status, or a line before the order began does not stop it.
+        others = ["bt coded advert refused 13, retry in 2000ms", "bt advert refused 12, retry in 2000ms"]
+        for lines, since in ((others, ""), (["bt advert refused 13, retry in 1000ms"], "10-25 15:00:00.000")):
+            with contextlib.redirect_stdout(io.StringIO()):
+                interop._pq_no_link(interop.Run(), LinkLinesPhone(lines, None), IPHONE, since, "peer-dials")
+
+    def test_the_stop_ends_the_run_and_restores_the_advert(self) -> None:
+        phone = self.phone()
+
+        def full(*arguments: object, **_: object) -> dict:
+            if arguments[5] == "peer-dials":
+                raise interop.PqStop("the phone's advert was refused with status 13")
+            return {}
+
+        _, built, out = self.run_pq("both", phone, full)
+        self.assertEqual([kwargs["blind"] for kwargs in built], [False, True], "phone-dials ran; peer-dials stopped")
+        self.assertEqual([call.kwargs for call in phone.advert.call_args_list][-1], {"clear": True})
+        self.assertIn("status 13", json.loads(out.splitlines()[-1])["stopped"])
+
+    def test_the_oracle_needs_the_admit_line_and_the_phone_not_the_dialer(self) -> None:
+        admit = f"bt accepted client {IPHONE} (Admit, proven=true)"
+        listed = {"links": [{"nodeId": IPHONE, "dialedByMe": False}]}
+        self.assertIsNotNone(interop._pq_admitted(LinkLinesPhone([admit], listed), IPHONE, ""))
+        self.assertIsNone(interop._pq_admitted(LinkLinesPhone([admit], {"links": []}), IPHONE, ""))
+        self.assertIsNone(interop._pq_admitted(LinkLinesPhone([], listed), IPHONE, ""))
+        self.assertIsNone(interop._pq_admitted(LinkLinesPhone([admit], {"links": [{"nodeId": IPHONE, "dialedByMe": True}]}), IPHONE, ""))
+        self.assertIsNone(interop._pq_admitted(LinkLinesPhone([f"bt accepted client {IPHONE} (Replace, x)"], listed), IPHONE, ""))
+        # An admit logged before the link's wait began is an earlier link's.
+        self.assertIsNone(interop._pq_admitted(LinkLinesPhone([admit], listed), IPHONE, "10-25 14:03:08.000"))
+
+    def test_knit_peer_must_sight_the_psm_the_phone_names(self) -> None:
+        peer = mock.MagicMock()
+        peer.command.return_value = {"sightings": [{"peer": PHONE, "psm": 211, "flags": 0}]}
+        with mock.patch.object(interop.time, "sleep"), self.assertRaises(RuntimeError) as error:
+            interop._pq_sighted_psm(peer, PHONE, 197, timeout=0)
+        self.assertIn("211", str(error.exception))
+        peer.command.return_value = {"sightings": [{"peer": PHONE, "psm": 197, "flags": 0}]}
+        self.assertEqual(interop._pq_sighted_psm(peer, PHONE, 197, timeout=0)["sightedPsm"], 197)
+
+    def test_the_dials_knit_peer_made_are_printed_with_their_channels(self) -> None:
+        peer = mock.MagicMock()
+        peer.log_since.return_value = [
+            f"link dialing {PHONE} on ch3", "link ch3 timed out", "link ch31 timed out", f"link dialing {IPHONE} on ch4", "bluez dial ch3 failed: x"
+        ]
+        dials = interop._pq_dials(peer, PHONE, 0)
+        self.assertEqual(dials, {"dials": [f"link dialing {PHONE} on ch3"], "about": ["link ch3 timed out", "bluez dial ch3 failed: x"]})
+
+    def test_a_peer_dials_link_heals_the_phone_before_it_waits(self) -> None:
+        peer = mock.MagicMock()
+        peer.node_id = IPHONE
+        peer.log_since.return_value = []
+        phone = LinkLinesPhone([], {"psm": 197, "form": "clear", "links": []})
+        events: list[str] = []
+        phone.bridge = lambda action, **_: events.append(action) or {}
+        run = interop.Run()
+        with (
+            mock.patch.object(interop, "_pq_sighted_psm", return_value={}),
+            mock.patch.object(interop, "link_up", side_effect=lambda *_: events.append("link_up") or {"up": True}),
+            mock.patch.object(interop, "_pq_link_oracle", return_value={"admitted": "x"}),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            interop._pq_peer_link(run, peer, phone, PHONE, "peer-dials", "")
+        self.assertEqual(events, ["HEAL", "link_up"])
+        self.assertEqual([result["step"] for result in run.results], ["peer-dials-sights-the-phone-psm", "peer-dials-link"])
+        self.assertEqual(run.failed, 0)
+
 class TopLevelNamesTest(unittest.TestCase):
     """A second `def` of a module-level name silently replaces the first for every caller, as the ratchet's `_counted`
     once replaced the link counter and crashed every `--links` run."""
