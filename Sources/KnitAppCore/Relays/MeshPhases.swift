@@ -7,8 +7,15 @@ public protocol PhaseTarget: AnyObject, Sendable {
     func setInBackground(_ background: Bool) async
     /// Ends every relay's session and dials none until ``resumeSpool()``.
     func pauseSpool() async
-    /// Dials every relay again.
+    /// Dials every relay again; a drain or a window becomes a full run.
     func resumeSpool() async
+    /// Keeps the open sessions until the plane is quiet or `milliseconds` pass, then pauses, dialling nothing new (ADR
+    /// 2026-11.adrq, G3a).
+    func pauseSpoolWhenQuiet(within milliseconds: Int64) async
+    /// From a paused or draining plane: dials each relay once and pauses when quiet or once `milliseconds` pass (G3a).
+    func resumeSpoolWindow(for milliseconds: Int64) async
+    /// Returns once the plane is paused, or once a full run has replaced its drain or window; at once if neither is armed.
+    func spoolSettled() async
     /// Carries the relay at `url` under `handle`; answers whether it took it.
     @discardableResult
     func addSpoolRelay(_ handle: SpoolRelayHandle, url: AcceptedSpoolURL) async -> Bool
@@ -56,35 +63,56 @@ extension Mesh: PhaseTarget {
     }
 }
 
-/// The one serial stream into a mesh from the app (ADR 2026-11.adrq, P6): the scene's phases, the gate, and the relays the
-/// settings add and drop, applied in the order they were sent by one task, so a quick toggle never overtakes the one before
-/// it and nothing reaches the mesh from a fresh task per change. ``SpoolLifecycle`` decides when the spool pauses and
-/// resumes; the links hear every phase.
+/// The one serial stream into a mesh from the app (ADR 2026-11.adrq, P6 and G3a): the scene's phases, the gate, a background
+/// refresh's start and end, and the relays the settings add and drop, applied in the order they were sent by one task, so a
+/// quick toggle never overtakes the one before it and nothing reaches the mesh from a fresh task per change.
+/// ``SpoolLifecycle`` decides when the spool runs, drains, opens a window and pauses; the links hear every phase.
 public final class MeshPhases: Sendable {
     private typealias Sent = (input: SpoolLifecycle.Input, done: (@Sendable () -> Void)?)
+
+    /// How long a drain may keep the sessions as Knit leaves the front: under the roughly 30 s iOS grants a background task.
+    public static let drainMilliseconds: Int64 = 20_000
+    /// How long a background refresh's window may run: under the roughly 30 s iOS grants one, with room to notify after it.
+    public static let windowMilliseconds: Int64 = 25_000
 
     /// The mesh it tells.
     public let target: any PhaseTarget
     private let continuation: AsyncStream<Sent>.Continuation
 
-    /// A stream into `target`, its task running from now on.
-    public init(target: any PhaseTarget) {
+    /// A stream into `target`, its task running from now on; a test may shorten the drain and the window.
+    public init(
+        target: any PhaseTarget,
+        drainMilliseconds: Int64 = MeshPhases.drainMilliseconds,
+        windowMilliseconds: Int64 = MeshPhases.windowMilliseconds
+    ) {
         self.target = target
         let (stream, sink) = AsyncStream<Sent>.makeStream()
         continuation = sink
         Task {
             var lifecycle = SpoolLifecycle()
             for await sent in stream {
+                var bounded = false
                 for step in lifecycle.apply(sent.input) {
-                    await Self.perform(step, on: target)
+                    bounded = bounded || step == .drain || step == .resumeWindow
+                    await Self.perform(step, on: target, drain: drainMilliseconds, window: windowMilliseconds)
                 }
-                sent.done?()
+                guard bounded, let done = sent.done else {
+                    sent.done?()
+                    continue
+                }
+                // A drain or a window ends on the plane's own time: its `done` waits beside the stream, never in it, so a return
+                // to the front behind it is applied at once and ends the wait.
+                Task {
+                    await target.spoolSettled()
+                    done()
+                }
             }
         }
     }
 
-    /// Sends `input`; `done` runs once the mesh has done all it asked, a pause's closes issued among them, or at once when the
-    /// stream has ended and nothing will reach the mesh, so a background task waiting on it is never held to its expiry.
+    /// Sends `input`; `done` runs once the mesh has done all it asked, a pause's closes issued among them, and for an input that
+    /// began a drain or a window once the plane has settled, paused or running in full again. It runs at once when the stream has
+    /// ended and nothing will reach the mesh, so a background task waiting on it is never held to its expiry.
     @preconcurrency
     public func send(_ input: SpoolLifecycle.Input, done: (@Sendable () -> Void)? = nil) {
         if case .terminated = continuation.yield((input, done)) {
@@ -103,7 +131,7 @@ public final class MeshPhases: Sendable {
         continuation.finish()
     }
 
-    private static func perform(_ step: SpoolLifecycle.Step, on target: any PhaseTarget) async {
+    private static func perform(_ step: SpoolLifecycle.Step, on target: any PhaseTarget, drain: Int64, window: Int64) async {
         switch step {
         case .background(let background):
             await target.setInBackground(background)
@@ -111,6 +139,10 @@ public final class MeshPhases: Sendable {
             await target.pauseSpool()
         case .resume:
             await target.resumeSpool()
+        case .drain:
+            await target.pauseSpoolWhenQuiet(within: drain)
+        case .resumeWindow:
+            await target.resumeSpoolWindow(for: window)
         case .add(let handle, let url):
             await target.addSpoolRelay(handle, url: url)
         case .remove(let handle):

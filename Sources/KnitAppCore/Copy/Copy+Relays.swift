@@ -24,17 +24,22 @@ extension Copy {
             )
         }
 
-        /// What relays do, and the one boundary: text messages with contacts, only while Knit is open.
+        /// What relays do, and the boundary: text messages with contacts, while Knit is open and now and then while it's closed,
+        /// when iOS allows (ADR 2026-11.adrq, G3a). No promise of how often.
         public static var footer: String {
             NSLocalizedString(
                 "relays.footer",
                 bundle: .main,
                 value: """
                     Send direct messages over the Internet when the person you're writing to is out of Bluetooth range. Relays \
-                    carry text messages with your contacts, and they run only while Knit is open, so a message that comes \
-                    through one while Knit is closed arrives the next time you open it.
+                    carry text messages with your contacts. They connect while Knit is open, and now and then while it's \
+                    closed, so a message can reach you before you open Knit. iOS decides when, so some messages still wait \
+                    until you next open it.
                     """,
-                comment: "Settings: below the Internet relays switch; names what relays carry and that they run only while Knit is open"
+                comment: """
+                    Settings: below the Internet relays switch; names what relays carry, and that they connect while Knit is open \
+                    and sometimes while it's closed, when iOS decides
+                    """
             )
         }
 

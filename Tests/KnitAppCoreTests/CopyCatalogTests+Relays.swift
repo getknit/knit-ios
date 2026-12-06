@@ -32,7 +32,7 @@ extension CopyCatalogTests {
             Copy.RelayConsent.turnOnNone,
             Copy.RelayConsent.learns,
             Copy.RelayConsent.textOnly,
-            Copy.RelayConsent.openOnly,
+            Copy.RelayConsent.whenTheyRun,
             Copy.RelayConsent.turnOn,
             Copy.RelayConsent.notNow,
             Copy.RelayConsent.addTitle,
@@ -68,16 +68,25 @@ extension CopyCatalogTests {
     /// The consent says what a relay learns, in the words the security review asked for.
     @Test func theConsentSaysWhatARelayLearns() {
         let learns = Copy.RelayConsent.learns
-        for part in ["a code for each conversation", "your contacts", "when messages move", "when Knit is open", "IP address"] {
+        let parts = [
+            "a code for each conversation", "your contacts", "when messages move", "when Knit is open", "IP address",
+            "even while it's closed",
+        ]
+        for part in parts {
             #expect(learns.contains(part), "\(part)")
         }
         #expect(learns.contains("can't read your messages"))
     }
 
-    /// The boundary is named plainly: text messages alone, and only while Knit is open.
+    /// The boundary is named plainly: text messages alone, while Knit is open and now and then while it's closed, when iOS
+    /// decides, with no promise of how often (ADR 2026-11.adrq, G3a).
     @Test func theRelaysNameWhatTheyCarryAndWhenTheyRun() {
-        #expect(Copy.Relays.footer.contains("only while Knit is open"))
-        #expect(Copy.RelayConsent.openOnly.contains("only while Knit is open"))
+        for boundary in [Copy.Relays.footer, Copy.RelayConsent.whenTheyRun] {
+            #expect(boundary.contains("while Knit is open"))
+            #expect(boundary.contains("now and then while it's closed"))
+            #expect(boundary.contains("iOS decides when"))
+            #expect(!boundary.contains("minute") && !boundary.contains("hour"), "no promise of how often")
+        }
         #expect(Copy.RelayConsent.textOnly.contains("text messages"))
         for kind in ["Photos", "voice messages", "groups", "Nearby room"] {
             #expect(Copy.RelayConsent.textOnly.contains(kind))

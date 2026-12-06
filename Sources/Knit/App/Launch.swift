@@ -18,12 +18,14 @@
         }
 
         /// What started the app: the launch itself, protected data arriving at the first unlock, Knit coming to the
-        /// front, or the waiting screen's Retry.
+        /// front, the waiting screen's Retry, or, in a debug build, a background refresh iOS granted the relays (ADR
+        /// 2026-11.adrq, G3a).
         enum Trigger: String {
             case launch = "launch"
             case protectedData = "protected data"
             case foreground = "foreground"
             case retry = "retry"
+            case refresh = "refresh"
         }
 
         /// How this launch went, which a debug build's bridge reports for MVP item 1's reboot check.
@@ -134,6 +136,22 @@
                 stage = .waiting("\(error)")
             }
         }
+
+        #if DEBUG
+            /// A background refresh iOS granted the relays (ADR 2026-11.adrq, G3a): builds the environment if none runs yet, as
+            /// protected data arriving does, and runs the refresh on the live environment, never the sample's, which judges the
+            /// relays' gate only now that it runs. A launch still waiting for the first unlock does nothing else: it ends the
+            /// refresh as failed and asks for the next, since no list read before the unlock may decide the chain.
+            func refresh(_ task: any RefreshTask, scheduler: any RefreshScheduler) {
+                begin(.refresh)
+                guard case .ready(let environment) = stage else {
+                    scheduler.schedule()
+                    task.complete(success: false)
+                    return
+                }
+                environment.refreshRelays(task, scheduler: scheduler)
+            }
+        #endif
 
         /// Opens the sample chats over the running app, from the first-run card or Settings, neither of which sits over a
         /// thread. Everyone agrees to the terms first, here as everywhere (ADR 2026-10.cgm3): App Review checks it, so a new way

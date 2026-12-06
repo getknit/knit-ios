@@ -124,6 +124,11 @@ public final class DemoMesh: MeshService, DemoDirector.Stage {
     }
 
     /// Whether the mesh runs.
+    /// The demo hands its session nothing a refresh waits on: no relay window ever runs over it.
+    public var eventsPublished: Int {
+        0
+    }
+
     public var isRunning: Bool {
         get async { await mesh.isRunning }
     }

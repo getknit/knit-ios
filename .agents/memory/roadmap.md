@@ -735,7 +735,10 @@ explicit direction.** Update this file in the change that ships an item.
     scope and whether store builds send `gr`;
   - applying a received ctl 7, which matters once knit-next turns its `SPOOL_DIRECTORY` on and homes move off
     `public-1`;
-  - background refresh, without which a relay DM waits until Knit is next open;
+  - background refresh, without which a relay DM waits until Knit is next open: G3a (2026-12-05, adrq amended) drains the
+    plane for up to 20 s as Knit leaves the front and opens a window of up to 25 s when iOS grants a background refresh, in
+    debug builds; iOS decides when. Push wakes through APNs, the only way to near real time, are left out: they need a push
+    service the Knit project runs and would tie a device token to a phone's conversations;
   - the "via Internet" mark on a delivered message (knit-next ADR 2026-10.e42d);
   - pair scopes, for a contact known only from a card;
   - the release flip: the privacy manifest, the store's answers and the changelog, and before it the miner's window

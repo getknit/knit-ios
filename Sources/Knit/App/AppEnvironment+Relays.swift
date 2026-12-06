@@ -45,7 +45,25 @@
                 }
                 environment.startRelays(preferences: preferences, secrets: secrets, log: parts.log)
                 consent.relays = environment.relays
+                environment.refreshScheduler = PlatformRefreshScheduler()
                 return environment
+            }
+
+            /// A background refresh iOS granted (ADR 2026-11.adrq, G3a): ``RelayRefresh`` over this environment's stream, with the
+            /// gate as the relay settings read it now, the window opened once the mesh runs, and the session's hand-on of what
+            /// the window brought, notifications among it, before the refresh ends.
+            func refreshRelays(_ task: any RefreshTask, scheduler: any RefreshScheduler) {
+                let session = session
+                RelayRefresh.run(
+                    task,
+                    gateOpen: relays?.spoolEnabled == true,
+                    phases: phases,
+                    scheduler: scheduler,
+                    waits: RelayRefresh.Waits(
+                        started: { [weak self] in await self?.meshStarted() ?? false },
+                        handedOn: { await session.handedOn(within: RelayRefresh.handOnMilliseconds) }
+                    )
+                )
             }
 
             /// The demo from `parts`, with relay settings in memory over ``DemoRelays``, which opens no socket, when `relays`

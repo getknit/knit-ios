@@ -12,6 +12,9 @@ public protocol MeshService: AnyObject, Sendable {
     var events: AsyncStream<MeshEvent> { get }
     /// Whether the mesh runs.
     var isRunning: Bool { get async }
+    /// How many events ``events`` has carried so far: what ``AppSession/handedOn(within:)`` waits for the session to reach
+    /// (ADR 2026-11.adrq, G3a).
+    var eventsPublished: Int { get async }
     /// What the radio last said of its state.
     var radioState: RadioState? { get async }
     /// The peers linked now.

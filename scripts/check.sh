@@ -299,6 +299,17 @@ PY
 	# A Debug build keeps the app's code in Knit.debug.dylib, and Knit is a launcher for it.
 	if [ -f "$app/Knit.debug.dylib" ]; then
 		check_delegates "$app/Knit.debug.dylib"
+		# A debug build carries the relays' background refresh (ADR 2026-11.adrq, G3a): App/project.yml's Debug-only script
+		# adds the `fetch` mode and the identifier RelayBackgroundRefresh registers, which BGTaskScheduler traps without.
+		python3 - "$app/Info.plist" Sources/Knit/App/RelayBackgroundRefresh.swift <<'PY'
+import plistlib, re, sys
+info = plistlib.load(open(sys.argv[1], "rb"))
+identifier = re.search(r'static let identifier = "([^"]+)"', open(sys.argv[2]).read()).group(1)
+if "fetch" not in info.get("UIBackgroundModes", []):
+	sys.exit(f"{sys.argv[1]} lacks the fetch background mode: App/project.yml's Debug-only script did not run (ADR 2026-11.adrq, G3a)")
+if info.get("BGTaskSchedulerPermittedIdentifiers") != [identifier]:
+	sys.exit(f"{sys.argv[1]} lists {info.get('BGTaskSchedulerPermittedIdentifiers')!r}, not [{identifier!r}]: BGTaskScheduler would trap (ADR 2026-11.adrq, G3a)")
+PY
 		# A debug build carries the demo's faces and voice notes, every one App/DemoMedia holds (ADR 2026-10.2acj).
 		if [ "$(find "$app/DemoMedia" \( -name '*.jpg' -o -name '*.aac' \) 2>/dev/null | wc -l)" -ne \
 			"$(find App/DemoMedia \( -name '*.jpg' -o -name '*.aac' \) | wc -l)" ]; then
@@ -354,12 +365,15 @@ check_release_app() {
 	# since a store build has no spool plane until it is approved, with the relay settings' own: the line their
 	# composition logs (AppEnvironment.startRelays), the line a relay invite logs as it opens (Launch.open(url:)), the
 	# defaults key of the relay list (DefaultsPreferences) and the Keychain service of relay addresses
-	# (KeychainRelayStore). Any one here means a debug path ships.
+	# (KeychainRelayStore), and the relays' background refresh (RelayBackgroundRefresh, ADR 2026-11.adrq, G3a): the line
+	# it logs as it registers, its identifier, and BackgroundTasks' own classes, whatever identifier a later use takes.
+	# Any one here means a debug path ships.
 	for marker in app.getknit.knit.bridge "running the demo on seeded stores in memory" debug.launch.ratchet \
 		debug.launch.postQuantum debug.launch.blind "the blinded advert writer is on in this debug build" \
 		"ble will skip the next unpublish" \
 		"spool sockets are on in this debug build" "internet relays are on in this debug build" \
-		"a relay invite opened in this debug build" debug.spool.relays app.getknit.knit.spool-relay; do
+		"a relay invite opened in this debug build" debug.spool.relays app.getknit.knit.spool-relay \
+		"relay refresh is on in this debug build" app.getknit.knit.relays.refresh BGTaskScheduler BGAppRefreshTaskRequest; do
 		if grep -q -a -F "$marker" "$app/Knit"; then
 			echo "$app/Knit holds debug-only code: it contains \"$marker\"" >&2
 			return 1
@@ -410,6 +424,13 @@ for key in ("NSLocationAlwaysAndWhenInUseUsageDescription", "NSLocationAlwaysUsa
 		sys.exit(f"{app}/Info.plist holds {key}: Knit never reads the location in the background (ADR 2026-11.j45a)")
 if "location" in info.get("UIBackgroundModes", []):
 	sys.exit(f"{app}/Info.plist declares the location background mode: Knit never reads the location in the background (ADR 2026-11.j45a)")
+# The store build's background modes are Bluetooth's two alone (ADR 2026-10.8cy5): the relays' background refresh, its
+# `fetch` mode and its identifier are the Debug build's until the plane ships (ADR 2026-11.adrq, G3a), and App Review
+# refuses a mode an app declares and doesn't use.
+if sorted(info.get("UIBackgroundModes", [])) != ["bluetooth-central", "bluetooth-peripheral"]:
+	sys.exit(f"{app}/Info.plist declares background modes {info.get('UIBackgroundModes')!r}, not Bluetooth's two alone (ADR 2026-11.adrq, G3a)")
+if "BGTaskSchedulerPermittedIdentifiers" in info:
+	sys.exit(f"{app}/Info.plist lists background task identifiers: the relays' refresh is a debug build's alone (ADR 2026-11.adrq, G3a)")
 # Link previews fetch over HTTPS alone (ADR 2026-11.hcvg); an exception to App Transport Security would let a looser
 # connection through.
 if "NSAppTransportSecurity" in info:

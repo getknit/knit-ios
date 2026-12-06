@@ -178,6 +178,7 @@ The Kotlin suites to port, each with a doc naming the cases left to groups or Kn
 | G1.1–G1.2 | group scopes' root on the wire, the scope's crypto, the root's store (v29) and policy, unwired (ADR 2026-11.73y4) | done 2026-11-28; G1.3 onward waits for the maintainer |
 | G4 | the "via Internet" mark: `messages.receivedVia` (v30), the plane threaded from the route, the globe and its words (knit-next ADR 2026-10.e42d; adrq amended) | done 2026-11-28 |
 | G6a | the stamp miner's spend, found stamps and progress persisted (v31): reserved before a run, the clamp a write, a load that retries and drops bad rows (adrq amended) | done 2026-11-28 |
+| G3a | the background: a drain of at most 20 s before the pause, and a background refresh window of at most 25 s, both ending when the plane is quiet, with no mining and no redial; consent v2; Debug-only plist keys (adrq amended) | built 2026-12-05; trials owed ("What G3a owes") |
 
 ### The connection as P3a left it (2026-11-16)
 
@@ -693,6 +694,63 @@ The rules are ADR 2026-11.adrq's P6 amendment; this is where each lives.
   sheet names exactly the hosts the factory later opens; a second invite while a sheet is up applies the shown one.
 - Replace identity with the switch on and the consent item's delete refused: after the relaunch `status` shows the spool
   off, no relay socket opens, and the switch reads off and asks for consent again.
+
+### The background as G3a left it (2026-12-05)
+
+The rules are ADR 2026-11.adrq's G3a amendment; this is where each lives.
+
+- **The plane's runs** (`SpoolPlane+Runs.swift`): `BoundedRun` is a drain or a window with its end on the monotonic clock.
+  `drain(within:)` keeps open sessions, holds every dial (`dialHeld`) and pauses the miner; `openWindow(for:)` resumes a
+  paused plane with the miner held and one dial per relay (`windowDone`), resetting failure counts as `resume` does and
+  loading the miner's stamps without hashing. `isQuiet(now:)` reads the heal's own owed work (`ScopeHeal.isQuiet`), never
+  the cached fold, and adds a parked reader (`link.readerParked`); `listOwed` counts only on a subscribed scope.
+  `endRunIfDue` is checked first in `Mesh.settle`, `tick`, `add`, `opened`, `dialFailed`, `receive`, `socketClosed`, `sent`,
+  `searchEnded` and `Mesh.spoolTaskEnded` (before a dial that waited for an old task starts); `nextDeadline` carries the run's end and leaves held dials out. One run into another: a window during a
+  drain or window takes the later end; a drain during a window or drain takes the earlier one.
+- **The upgrade** (`upgrade(engine:)`, from `resumeSpool()`): from a window, every relay the window dialled or found
+  floored is due now, floored by `askedFloors` and `earlyFloorAt` (`SpoolPlane+Floors.swift`); from a drain, only idle
+  relays with no redial; neither resets a failure count; then the miner resumes.
+- **The mesh** (`Mesh+Spool.swift`): `pauseSpoolWhenQuiet(within:)`, `resumeSpoolWindow(for:)`, `spoolSettled()`, whose
+  waiters `settle()` releases once the plane pauses or a full run replaces the run, and `stop()` too; `spoolWanted` stays
+  false through both. `eventsPublished` counts every event the mesh hands its session.
+- **Counts** in `status`'s `spool` key: `drains`, `drainsQuiet`, `drainsTimedOut`, `windows`, `windowsQuiet`,
+  `windowsTimedOut`, `runsUpgraded`, `runsCut` (a pause or a stop); a run that changes kind counts once as each, its ending
+  under the second. The log's `spool runs:` line carries the counts alone.
+- **The app**: `SpoolLifecycle` keeps the mode it last told the plane (paused, full, draining, window) and steps on its
+  edges; `MeshPhases` runs `pauseSpoolWhenQuiet(within: 20_000)` and `resumeSpoolWindow(for: 25_000)` and holds an input's
+  `done` beside the stream until `spoolSettled()` when it began a drain or a window. `PauseTask.begin(expired:)` sends
+  `.backgroundExpired`. `RelayRefresh` (KnitAppCore) runs one refresh over `RefreshTask` and `RefreshScheduler`, opening its window only once
+  `started` says the mesh runs (`AppEnvironment.meshStarted`, which awaits the first start), with the window and the expiry
+  ordered under one lock; a refresh's end pauses only a window, never a drain;
+  `RelayBackgroundRefresh` (`Sources/Knit/App`, `#if DEBUG`) registers it in `didFinishLaunching` after `begin(.launch)`
+  and adapts `BGTask` and `BGTaskScheduler`; `Launch.refresh` builds the environment if none runs and ends a refresh still
+  waiting for the first unlock as failed; `AppEnvironment.refreshRelays` judges the gate then; `scene(.background)` asks
+  for the next refresh while the gate is open and withdraws it while closed, in the live launch alone
+  (`refreshScheduler`). `AppSession.handedOn(within:)` waits for the session's handled count to reach the mesh's
+  `eventsPublished`, at most 3 s.
+- **The build**: `App/project.yml`'s Debug-only post-build script adds `fetch` and the identifier; `check.sh xcode` and
+  `check.sh release` hold both sides (ADR 2026-11.adrq's G3a amendment). Consent words are version 2.
+
+### What G3a owes (2026-12-05)
+
+Device trials with the iPhone and the Pixel 7, the Pixel's Bluetooth and Wi-Fi Aware off, relays on `public-1`. The lab
+phones' switches ask for consent again, since the words moved to version 2.
+
+- **Drain:** send from the iPhone and lock it at once. Pass: the Pixel shows the DM without the iPhone reopening, and
+  `drainsQuiet` rose, not `drainsTimedOut`. Once linked to the Pixel and once lonely: runningboardd's "spool pause"
+  assertion ends by 20 s, and seeking goes on within its eight wakes.
+- **Refresh:** with the iPhone in the background, the Pixel sends; a refresh from lldb (`e -l objc -- (void)[[BGTaskScheduler
+  sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"app.getknit.knit.relays.refresh"]`) or a natural one overnight.
+  Pass: the lock-screen notification, ✓✓ on the Pixel, `windowsQuiet` rose, and no relay connection past 25 s.
+- **Bluetooth wakes:** a doorbell or a disconnect during and after a window opens no relay connection; the expiry path with
+  a debug drain cap above iOS's grace, then `interop.py android-rings` after the deadline: no dial, `sub` or LIST.
+- **Restoration and cold launches:** `interop.py iphone` after a relaunch on a Debug build carrying the keys; a cold refresh
+  launch after a `devicectl` terminate serves one set of `0xFE30` services.
+- **Before the first unlock:** a reboot, then a refresh: the task ends failed, an ask is pending again, `readyBy` is not
+  `refresh`.
+- **The build:** `plutil -p` on the Debug and Release products: `fetch` and the identifier in Debug alone.
+- **The log:** an `idevicesyslog` capture across a drain and a window names no relay host, handle or scope.
+- **No hashing in the background:** the miner's search count is unchanged across a background spell.
 
 ### What later phases owe from P3a's reviews (2026-11-16)
 

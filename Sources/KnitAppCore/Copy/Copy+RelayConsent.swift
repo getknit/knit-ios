@@ -54,14 +54,15 @@ extension Copy {
             )
         }
 
-        /// What a relay learns (ADR 2026-11.adrq, P6).
+        /// What a relay learns (ADR 2026-11.adrq, P6), and since G3a that it learns it while Knit is closed too.
         public static var learns: String {
             NSLocalizedString(
                 "relays.consent.learns",
                 bundle: .main,
                 value: """
                     Whoever runs a relay sees a code for each conversation you have with your contacts, when messages move, when \
-                    Knit is open, and your phone's IP address. It can't read your messages.
+                    Knit is open, and your phone's IP address each time Knit connects, even while it's closed. It can't read your \
+                    messages.
                     """,
                 comment: "Consent sheet: what a relay learns, and that it can't read messages"
             )
@@ -80,16 +81,16 @@ extension Copy {
             )
         }
 
-        /// The boundary: only while Knit is open.
-        public static var openOnly: String {
+        /// The boundary: while Knit is open, and now and then while it's closed, when iOS allows (ADR 2026-11.adrq, G3a).
+        public static var whenTheyRun: String {
             NSLocalizedString(
                 "relays.consent.open",
                 bundle: .main,
                 value: """
-                    Relays run only while Knit is open. A message that comes through a relay while Knit is closed arrives the \
-                    next time you open it.
+                    Relays connect while Knit is open, and now and then while it's closed, so a message can reach you before \
+                    you open Knit. iOS decides when, so some messages still wait until you next open it.
                     """,
-                comment: "Consent sheet: relays run only while Knit is open"
+                comment: "Consent sheet: relays connect while Knit is open, and sometimes while it's closed, when iOS decides"
             )
         }
 

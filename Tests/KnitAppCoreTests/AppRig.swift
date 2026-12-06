@@ -66,6 +66,7 @@ final class FakeMesh: MeshService {
         var running = false
         var radio: RadioState?
         var next = 0
+        var published = 0
     }
 
     let state: Lock<State>
@@ -90,6 +91,7 @@ final class FakeMesh: MeshService {
 
     /// Reports `event`, as the mesh would.
     func emit(_ event: MeshEvent) {
+        state.withLock { $0.published += 1 }
         continuation.yield(event)
     }
 
@@ -99,6 +101,7 @@ final class FakeMesh: MeshService {
     }
 
     var isRunning: Bool { state.withLock { $0.running } }
+    var eventsPublished: Int { state.withLock { $0.published } }
     var radioState: RadioState? { state.withLock { $0.radio } }
     var neighbors: [Neighbor] { [] }
     var diagnostics: MeshDiagnostics { MeshDiagnostics() }

@@ -31,6 +31,21 @@ public final class DemoRelays: PhaseTarget {
         state.withLock { $0.paused = false }
     }
 
+    /// The stand-in has no session to finish, so a drain pauses at once.
+    public func pauseSpoolWhenQuiet(within _: Int64) {
+        pauseSpool()
+    }
+
+    /// The stand-in has nothing to fetch, so a window ends as it opens: the demo stays paused.
+    public func resumeSpoolWindow(for _: Int64) {
+        pauseSpool()
+    }
+
+    /// Nothing the stand-in does takes time.
+    public func spoolSettled() {
+        // A drain or a window here settles as it is asked for.
+    }
+
     @discardableResult
     public func addSpoolRelay(_ handle: SpoolRelayHandle, url _: AcceptedSpoolURL) -> Bool {
         state.withLock { $0.relays.insert(handle.number).inserted }

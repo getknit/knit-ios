@@ -25,7 +25,7 @@ public struct SpoolStatus: Sendable, Equatable {
 
 extension SpoolPlane {
     /// The plane as `status` shows it, beside `inbound`, the engine door's counts, at `now` on the monotonic clock: the
-    /// miner's counts and the counters it spent in the window, engine-wide (P4b2).
+    /// miner's counts and the counters it spent in the window, engine-wide (P4b2), and the drains' and windows' (G3a).
     func status(inbound: SpoolInbound.Counts, now: Int64) -> SpoolStatus {
         var counts = SpoolLogBook.counts(inbound)
         counts["unreadableTables"] = unreadableTables
@@ -33,6 +33,9 @@ extension SpoolPlane {
             counts[word] = count
         }
         counts["minerSpent"] = Int(miner.budget.spent(now: now))
+        for (word, count) in runCountWords {
+            counts[word] = count
+        }
         let lines = relays.sorted { $0.key < $1.key }.map { handle, relay -> SpoolStatus.Relay in
             var line = SpoolLogBook.counts(relay.link.counts)
             for (word, count) in SpoolLogBook.counts(relay.heal.counts) {
@@ -58,6 +61,8 @@ extension SpoolPlane {
         door["unreadableTables"] = unreadableTables
         lines += logBook.line("spool", kind: "door", door, now: now)
         lines += logBook.line("spool", kind: "miner", SpoolLogBook.counts(miner.counts), now: now)
+        // The drains' and windows' outcomes (G3a), engine-wide: no relay, host or scope.
+        lines += logBook.line("spool", kind: "runs", runCountWords, now: now)
         for (handle, relay) in relays.sorted(by: { $0.key < $1.key }) {
             let name = "spool \(handle)"
             lines += logBook.line(name, kind: "link", SpoolLogBook.counts(relay.link.counts), now: now)

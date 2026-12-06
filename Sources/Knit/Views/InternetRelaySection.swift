@@ -163,7 +163,7 @@
                     }
                     Text(Copy.RelayConsent.learns)
                     Text(Copy.RelayConsent.textOnly)
-                    Text(Copy.RelayConsent.openOnly)
+                    Text(Copy.RelayConsent.whenTheyRun)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)

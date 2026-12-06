@@ -255,4 +255,19 @@ import Testing
         demo.removeSpoolRelay(SpoolRelayHandle(number: 1))
         #expect(demo.relayStatus().relays.isEmpty)
     }
+
+    /// The demo's stand-in has no session to finish and nothing to fetch, so a drain pauses it at once, a window leaves it
+    /// paused, and both settle as they are asked for (ADR 2026-11.adrq, G3a); its mesh hands a refresh nothing to wait on.
+    @MainActor
+    @Test func theDemosDrainAndWindowSettleAtOnceAndLeaveItPaused() {
+        let demo = DemoRelays(over: RecordingTarget())
+        demo.resumeSpool()
+        demo.pauseSpoolWhenQuiet(within: MeshPhases.drainMilliseconds)
+        #expect(demo.relayStatus().paused)
+        demo.resumeSpoolWindow(for: MeshPhases.windowMilliseconds)
+        #expect(demo.relayStatus().paused)
+        demo.spoolSettled()
+        let rig = AppRig()
+        #expect(DemoMesh(rig.mesh, linked: []).eventsPublished == 0)
+    }
 }

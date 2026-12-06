@@ -9,6 +9,8 @@ extension SpoolPlane {
     /// handle's last refused dial named has passed (``askedFloors``). Refused past ``maxRelays``, and for a handle already
     /// carried.
     mutating func add(_ relay: SpoolRelayHandle, url: AcceptedSpoolURL, engine: MeshEngine) -> Bool {
+        // A drain or a window past its end pauses first, so the new relay is never dialled after it (G3a).
+        _ = endRunIfDue(engine: engine)
         guard relays[relay] == nil, relays.count < Self.maxRelays else {
             return false
         }
@@ -29,6 +31,7 @@ extension SpoolPlane {
     /// added again under the same handle starts a fresh heal, and no old token matches it.
     mutating func remove(_ relay: SpoolRelayHandle, engine: MeshEngine) {
         end(relay, .removed, keepToken: false, engine: engine)
+        windowDone.remove(relay)
         guard let gone = relays.removeValue(forKey: relay) else {
             return
         }
@@ -38,8 +41,12 @@ extension SpoolPlane {
     }
 
     /// Ends every session and dial, and dials nothing until ``resume(engine:)``. Every heal stays as it is: a pause is no
-    /// failure, and only a process start or a removal makes a fresh heal (this port's rule).
+    /// failure, and only a process start or a removal makes a fresh heal (this port's rule). A drain or window it cuts short
+    /// counts as cut (G3a).
     mutating func pause(engine: MeshEngine) {
+        if bounded != nil {
+            closeRun(.cut)
+        }
         paused = true
         // The running search stops at its next check; its requests stay, and the resume carries it on (P4b2).
         miner.pause()
@@ -52,10 +59,14 @@ extension SpoolPlane {
     /// Out of a pause, dials every relay at once, its failure count reset, unless the relay asked for later: the
     /// `Retry-After` of its last refused dial (``askedFloors``) or the rest of 30 s after a session that ended early
     /// (``SpoolLink/earlyFloorAt``). Then loads the miner from the store if no load has committed yet, and lets it run again
-    /// in this turn. A resume of a plane that is not paused does
-    /// nothing (P6): a second `resumeSpool()` must not zero a backoff and dial a relay deep in it at once, and the miner,
-    /// paused and resumed only with the plane, is already running.
+    /// in this turn. A resume during a drain or window upgrades it to a full run instead (``upgrade(engine:)``, G3a). A resume
+    /// of a plane that runs in full does nothing (P6): a second `resumeSpool()` must not zero a backoff and dial a relay deep
+    /// in it at once, and the miner, paused and resumed only with the plane, is already running.
     mutating func resume(engine: MeshEngine) {
+        if bounded != nil {
+            upgrade(engine: engine)
+            return
+        }
         guard paused else {
             return
         }
@@ -63,14 +74,8 @@ extension SpoolPlane {
         let now = engine.clock.monotonicMilliseconds()
         pruneAskedFloors(now: now)
         for relay in relays.keys {
-            var due = now
-            if let asked = askedFloors[relay] {
-                due = max(due, asked)
-            }
-            if let early = relays[relay]?.link.earlyFloorAt {
-                due = max(due, early)
-            }
             relays[relay]?.link.failures = 0
+            let due = dialFloor(relay, now)
             relays[relay]?.link.nextDialAt = due
         }
         dialDue(engine: engine)
@@ -85,6 +90,8 @@ extension SpoolPlane {
     /// The dial under `token` opened. Answers `false` when the token is over, and the caller closes the socket. A session
     /// already in place for the relay ends first, so two never overlap.
     mutating func opened(_ relay: SpoolRelayHandle, token: SpoolConnectionToken, engine: MeshEngine) -> Bool {
+        // Past a run's end the pause ends the dial first, so the socket closes with nothing written (G3a).
+        endRunIfDue(engine: engine)
         guard let link = relays[relay]?.link, link.token == token else {
             return false
         }
@@ -115,6 +122,7 @@ extension SpoolPlane {
     /// a 503 and its post would otherwise lose it. A later dial, or a relay removed and added again, makes the token stale,
     /// and a stale post is dropped.
     mutating func dialFailed(_ relay: SpoolRelayHandle, token: SpoolConnectionToken, _ failure: SpoolDialFailure, engine: MeshEngine) {
+        endRunIfDue(engine: engine)
         guard var link = relays[relay]?.link else {
             return
         }
@@ -144,6 +152,8 @@ extension SpoolPlane {
     mutating func receive(
         _ message: SpoolSocketMessage, from relay: SpoolRelayHandle, token: SpoolConnectionToken, engine: MeshEngine
     ) -> ReaderNext {
+        // Past a run's end the pause closes the session first, and the record is read by nothing (G3a).
+        endRunIfDue(engine: engine)
         guard let link = relays[relay]?.link, case .open(token) = link.phase else {
             return .stop
         }
@@ -189,6 +199,7 @@ extension SpoolPlane {
 
     /// The socket under `token` closed, whoever closed it.
     mutating func socketClosed(_ relay: SpoolRelayHandle, token: SpoolConnectionToken, _ end: SpoolSocketEnd, engine: MeshEngine) {
+        endRunIfDue(engine: engine)
         guard relays[relay]?.link.token == token else {
             return
         }
@@ -198,6 +209,8 @@ extension SpoolPlane {
     /// The send under `token` finished: the next goes, and pushes held for the queue go on once it is under its cap. A send
     /// that failed is the socket's end.
     mutating func sent(_ relay: SpoolRelayHandle, token: SpoolConnectionToken, ok: Bool, engine: MeshEngine) {
+        // Past a run's end nothing more goes: the pause closes the session before the next send is taken (G3a).
+        endRunIfDue(engine: engine)
         // The table first, as every input reads it: a scope that left takes its held pushes with it before they go on.
         refreshTable(engine: engine)
         guard var link = relays[relay]?.link, case .open(token) = link.phase, let size = link.sending else {
@@ -239,15 +252,21 @@ extension SpoolPlane {
 
     // MARK: Timers
 
-    /// Dials every idle relay whose wait is over, unless paused.
+    /// Dials every idle relay whose wait is over, unless paused or its dial is held by a drain or window (G3a). A window's
+    /// dial is its one for the relay.
     mutating func dialDue(engine: MeshEngine) {
         guard !paused else {
             return
         }
         let now = engine.clock.monotonicMilliseconds()
         for relay in relays.keys.sorted() {
-            guard var state = relays[relay], state.link.phase == .idle, let due = state.link.nextDialAt, now >= due else {
+            guard var state = relays[relay], state.link.phase == .idle, let due = state.link.nextDialAt, now >= due,
+                !dialHeld(relay)
+            else {
                 continue
+            }
+            if bounded != nil {
+                windowDone.insert(relay)
             }
             let token = SpoolConnectionToken(value: nextToken)
             nextToken += 1
@@ -346,28 +365,6 @@ extension SpoolPlane {
         if let token {
             actions.append(.close(state.heal.relay, token, code: code))
         }
-    }
-
-    // MARK: Asked-for floors
-
-    /// Keeps `relay`'s `Retry-After` of `floor` milliseconds from `now` in ``askedFloors``, or forgets its last one when this
-    /// refusal named none: the floor is the last refusal's word, never the longest of them. Answers the floor kept. Entries
-    /// whose time has passed go first; past ``maxRelays`` entries, those of relays no longer carried go too, so the map
-    /// stays bounded however often relays are removed and added.
-    @discardableResult
-    mutating func noteAskedFloor(_ relay: SpoolRelayHandle, _ floor: Int64?, now: Int64) -> Int64? {
-        pruneAskedFloors(now: now)
-        let asked = floor.map { SpoolSession.later(now, by: $0) }
-        askedFloors[relay] = asked
-        if askedFloors.count > Self.maxRelays {
-            askedFloors = askedFloors.filter { relays[$0.key] != nil }
-        }
-        return asked
-    }
-
-    /// Drops every asked-for floor whose time has passed at `now`.
-    mutating func pruneAskedFloors(now: Int64) {
-        askedFloors = askedFloors.filter { $0.value > now }
     }
 
     /// When the next dial goes after `failures` unreached sessions in a row, floored by a `Retry-After`.

@@ -55,6 +55,11 @@
         /// Internet relays' settings, in a debug build's live launch, or a demo's under `-demoRelays`; `nil` everywhere else,
         /// a store build's always (ADR 2026-11.adrq, P6).
         var relays: InternetRelays?
+        #if DEBUG
+            /// The ask for iOS's next background refresh of the relays, in a debug build's live launch alone: never the demo's or
+            /// the sample chats' (ADR 2026-11.adrq, G3a).
+            var refreshScheduler: (any RefreshScheduler)?
+        #endif
         private var listening: Task<Void, Never>?
         /// The mesh's first start, which ``close()`` waits for: a stop that overtook it would leave the mesh running.
         private var starting: Task<Void, Never>?
@@ -99,6 +104,14 @@
                 version: info["CFBundleShortVersionString"] as? String ?? "",
                 build: info["CFBundleVersion"] as? String ?? ""
             )
+        }
+
+        /// Waits for the mesh's first start, when one is under way, and answers whether the mesh runs: a background refresh opens
+        /// its window only on a running mesh, since on a cold launch iOS made for it the start comes after the refresh's handler,
+        /// and a window on a stopped mesh does nothing (ADR 2026-11.adrq, G3a).
+        func meshStarted() async -> Bool {
+            await starting?.value
+            return session.isRunning
         }
 
         /// Starts listening to the mesh, and starts the mesh itself once onboarding is behind us. A first run starts

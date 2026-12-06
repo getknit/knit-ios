@@ -76,8 +76,9 @@ public struct RelayBook: Codable, Sendable, Equatable {
     /// The most relays the list holds: the mesh's own cap (`SpoolPlane.maxRelays`), so the mesh can carry every one.
     public static let maxRelays = 8
     /// The version of the consent sheet's words. Raising it voids every consent given under an older one, and the switch
-    /// asks again.
-    public static let consentVersion = 1
+    /// asks again. Version 2 (ADR 2026-11.adrq, G3a): relays also connect now and then while Knit is closed, so a relay sees
+    /// the phone's address at those times too, which version 1's words said it saw only while Knit was open.
+    public static let consentVersion = 2
 
     /// The relays, in the order they were added.
     public var entries: [RelayEntry] = []

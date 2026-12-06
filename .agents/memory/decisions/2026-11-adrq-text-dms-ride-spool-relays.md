@@ -621,3 +621,53 @@ memory, so a relaunch ends it too. One limit stays: a parked scope takes no room
 `maxScopes`, a later scope can take the room during the park, and a reset's new scope then waits for the connection to
 end. Kotlin does the same, filtering `refusedUntil` before `take(room)`. `ScopeHealUnmetDemandTests` and
 `SpoolUnmetDemandLabTests` hold it.
+
+**Amended 2026-12-05 (G3a, the background: a drain before the pause and a background refresh window):** "Foreground
+only" and P6's "Relays run only at the front" no longer hold as written. The maintainer chose two of four ways to carry
+relay DMs while Knit is closed: hold the background task iOS grants as Knit leaves the front until the plane has nothing
+left to do, and open a short window whenever iOS grants a background refresh. Push wakes through APNs, which would need a
+push service the Knit project runs and would link a device token to a phone's conversations, are left out, and so is a
+relay sync on Bluetooth's wakes. Relays, and this, stay in debug builds.
+
+- **The drain.** When a full run leaves the front, the plane keeps its open sessions until it is quiet or 20 s have passed
+  on its monotonic clock, then pauses. It starts no dial, and the miner pauses at once, so no stamp is searched in the
+  background. `PauseTask` is held until the plane settles; if iOS runs it out first, its expiry pauses the plane. A DM
+  sent just before the phone is locked goes up before Knit is suspended.
+- **The window.** A `BGAppRefreshTask` iOS grants opens a window of at most 25 s once the mesh runs: on a cold launch iOS
+  makes for the refresh the mesh starts after the refresh's handler, and a window on a stopped mesh does nothing, so the
+  run waits for the start and ends as failed if the mesh never starts. The plane dials each relay once, holds the miner,
+  retries no failed dial, and pauses when it is quiet or its time is up. A refresh's end pauses only the window it
+  opened, never a drain the user began by leaving the front. The session then hands on what
+  arrived, notifications among it, within 3 s, and the refresh ends. Each run asks for the next no sooner than 15 minutes
+  on; iOS decides when, often hours apart, and never runs one after a force-quit, with Background App Refresh off or in
+  Low Power Mode. A run judges the gate only once the environment runs: one that finds it closed withdraws the ask, and a
+  launch still waiting for the first unlock ends the refresh as failed and asks again.
+- **Quiet** is the heal's own owed work, not the cached fold: every relay has no dial in flight, or a ready session with
+  every subscription answered, no round or step running, nothing owed a listing, no dirty scope unless parked or waiting
+  on a stamp, no request pending and nothing queued or being sent. Steady states that never converge on a connection
+  read quiet, since the frame stays in custody; Bluetooth churn near busy Pixels re-dirties scopes, so such drains often
+  run to their cap.
+- **The deadline decides at every spool entry**, not only at the timer: a tick, a socket open, a dial's completion, an
+  inbound frame, a relay added, or the end of an old socket's task that a dial waits for, past it, pauses the plane first,
+  and a dial that completes past it is closed with nothing sent. An expiry
+  ends iOS's task as soon as it has sent the pause, so Knit can be suspended mid-drain; a Bluetooth wake after it still
+  opens no relay connection.
+- **A return to the front takes a drain or window over** without redialling an open session: idle relays dial at once,
+  floored by their `Retry-After` and early-end floors, relays in backoff keep it, and the miner resumes.
+- **Only the scene and iOS's refresh move the spool.** A Bluetooth wake, a restoration relaunch and a cold launch iOS
+  makes for a refresh start it paused. A refresh never tells the links Knit's place, so it restarts no seeking spell (ADR
+  2026-10.mueg). A cold refresh launch is a new background start of the Bluetooth plane, with a fresh spell of its own,
+  and a drain's sightings can spend up to two of a lonely phone's eight seek wakes.
+- **What a spool sees** now includes when Knit connects while closed, with the phone's IP address each time: over a night
+  that can trace the networks a phone moved through. The consent sheet says so, and its words moved to version 2
+  (`RelayBook.consentVersion`), so every earlier consent is void and the switch asks again.
+- **The build.** The `fetch` mode and the refresh's identifier go into the Debug product's Info.plist alone, from a
+  Debug-only script in `App/project.yml`; `App/Info.plist` stays the store build's. `RelayBackgroundRefresh`, which
+  registers the refresh, is `#if DEBUG`. `check.sh xcode` fails a Debug build without the keys, and `check.sh release` a
+  store build whose background modes are anything but Bluetooth's two, or that lists a task identifier, or whose binary
+  holds the registration line, the identifier, `BGTaskScheduler` or `BGAppRefreshTaskRequest`.
+- **Counts.** `status`'s `spool` key counts each drain and window and how it ended: quiet, timed out, taken over by the
+  front (`runsUpgraded`) or cut by a pause or a stop (`runsCut`). The log's `spool runs:` line carries counts alone.
+- **What keeps it true:** `SpoolRunPlaneTests`, `SpoolRunMeshTests` and `SpoolWindowMeshTests` for the plane;
+  `SpoolLifecycleTests`, `MeshPhasesTests`, `RelayRefreshTests`, `SessionHandOnTests` and `RelayConsentVersionTests` for
+  the app half; and the trials in `.agents/context/spool.md`'s "What G3a owes".

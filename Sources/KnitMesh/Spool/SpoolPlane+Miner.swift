@@ -71,6 +71,7 @@ extension SpoolPlane {
 
     /// The runner's result for `run` (``Mesh/spoolStampMined(_:_:)``).
     mutating func searchEnded(_ run: Int64, _ search: SpoolPow.Search, engine: MeshEngine) {
+        endRunIfDue(engine: engine)
         deliver(miner.ended(run: run, search, now: engine.spoolNow), engine: engine)
     }
 

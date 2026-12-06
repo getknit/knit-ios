@@ -87,6 +87,8 @@ final class RecordingTarget: PhaseTarget {
         case background(Bool)
         case pause
         case resume
+        case drain(Int64)
+        case window(Int64)
         case add(Int, String)
         case remove(Int)
     }
@@ -127,6 +129,18 @@ final class RecordingTarget: PhaseTarget {
 
     func resumeSpool() {
         state.withLock { $0.calls.append(.resume) }
+    }
+
+    func pauseSpoolWhenQuiet(within milliseconds: Int64) {
+        state.withLock { $0.calls.append(.drain(milliseconds)) }
+    }
+
+    func resumeSpoolWindow(for milliseconds: Int64) {
+        state.withLock { $0.calls.append(.window(milliseconds)) }
+    }
+
+    func spoolSettled() {
+        // The recording settles at once: what it was told is all a test reads.
     }
 
     func addSpoolRelay(_ handle: SpoolRelayHandle, url: AcceptedSpoolURL) -> Bool {

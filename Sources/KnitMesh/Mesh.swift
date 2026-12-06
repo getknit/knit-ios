@@ -49,6 +49,11 @@ public actor Mesh {
     /// with `spoolStartsPaused` starts with it clear. The plane's wanted state lives here alone, so a ``stop()`` and
     /// ``start()`` (Settings' Stop and Start, the debug bridge's) keep whatever the app last asked.
     var spoolWanted: Bool
+    /// Whoever waits in ``spoolSettled()`` for a drain or window to end (G3a).
+    var spoolSettleWaiters: [CheckedContinuation<Void, Never>] = []
+    /// How many events ``events`` has carried so far, every one this actor yielded: what the app's session counts against
+    /// the events it handled before a background refresh ends (ADR 2026-11.adrq, G3a).
+    public private(set) var eventsPublished = 0
     /// How many times the timer fired, for the tests that bound it.
     private(set) var timerFirings = 0
 
@@ -159,6 +164,8 @@ public actor Mesh {
         // Every relay's session ends, and its heal stays for the next start.
         spool.pause(engine: engine)
         serviceSpool()
+        // A drain or window the stop cut short ends here (G3a): no timer runs while stopped.
+        releaseSpoolWaiters()
         apply(links.stop())
         partials.purge()
         // Before the publish, so the bank's event goes out in it.
@@ -180,7 +187,7 @@ public actor Mesh {
         }
         if case .state(let state) = event, state != radioState {
             radioState = state
-            continuation.yield(.radioChanged(state))
+            yield(.radioChanged(state))
         }
         guard isRunning else {
             return
@@ -308,6 +315,9 @@ public actor Mesh {
             engine.fileFeedsChanged()
         }
         publish()
+        // A drain or window whose end passed pauses before the plane hears anything more (G3a): a Bluetooth wake after iOS
+        // suspended Knit mid-drain sends no `sub`, LIST or push.
+        spool.endRunIfDue(engine: engine)
         if engine.custodyRevision != advertisedRevision {
             advertisedRevision = engine.custodyRevision
             links.updateDigestCue(engine.digestCue)
@@ -318,15 +328,30 @@ public actor Mesh {
         spool.refreshTable(engine: engine)
         // The plane's dials, sends, closes and stamp searches go out, drained after every input.
         serviceSpool()
+        // A drain or window is judged once the custody mark, the table and the sends above have moved (G3a): quiet or past its
+        // end, the plane pauses, and its closes go out in this turn.
+        if spool.settleRun(engine: engine) {
+            serviceSpool()
+        }
+        releaseSpoolWaiters()
         // Before the timer is aimed: a listing's limiter release and first slot edge are deadlines too (ADR 2026-11.sv5t).
         engine.feedPresenceKeys()
         schedule()
     }
+}
 
+// The plumbing behind ``Mesh/settle()``: the events handed on, and the one timer.
+extension Mesh {
     private func publish() {
         for event in engine.drainEvents() {
-            continuation.yield(event)
+            yield(event)
         }
+    }
+
+    /// Hands `event` to ``events``, counted in ``eventsPublished``.
+    private func yield(_ event: MeshEvent) {
+        eventsPublished += 1
+        continuation.yield(event)
     }
 
     private func schedule() {

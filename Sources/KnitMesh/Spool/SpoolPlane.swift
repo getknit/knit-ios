@@ -123,6 +123,11 @@ internal struct SpoolPlane: CustomStringConvertible, CustomReflectable {
     var actions: [SocketAction] = []
     /// Whether the plane is paused: no dial, and no session.
     var paused = true
+    /// The drain or window running now, or `nil` while paused or running in full (G3a, ``SpoolPlane+Runs``).
+    var bounded: BoundedRun?
+    /// The relays a window has spent its one dial on, or whose floor lies past its end: dialled no more until it ends.
+    var windowDone: Set<SpoolRelayHandle> = []
+    var runCounts = RunCounts()
     var nextToken: Int64 = 1
     var logBook = SpoolLogBook()
     /// Table reads that kept the table because an input could not be read.
@@ -176,13 +181,15 @@ internal struct SpoolPlane: CustomStringConvertible, CustomReflectable {
 
     /// When ``tick(engine:)`` next has something to do, on the monotonic clock. A relay with no session reports its dial
     /// alone, and the table's reconcile and drain end only matter while a session is open: the next open reads the table.
+    /// A drain or window reports its end, and a dial it holds reports nothing (G3a): the redial a session's end or a failed
+    /// dial set stays in ``SpoolLink/nextDialAt`` for the upgrade, and a past one must not wake the timer in a loop.
     var nextDeadline: Int64? {
-        var deadlines: [Int64?] = []
+        var deadlines: [Int64?] = [bounded?.until]
         var anyOpen = false
-        for relay in relays.values {
+        for (handle, relay) in relays {
             switch relay.link.phase {
             case .idle:
-                deadlines.append(paused ? nil : relay.link.nextDialAt)
+                deadlines.append(paused || dialHeld(handle) ? nil : relay.link.nextDialAt)
             case .dialing(_, let openBy):
                 deadlines.append(openBy)
             case .open:
@@ -205,6 +212,10 @@ internal struct SpoolPlane: CustomStringConvertible, CustomReflectable {
     /// Runs what is due at the engine's clock: the table, each relay's dial, its connection's bounds, its session and heal
     /// timers, and a round where one is due.
     mutating func tick(engine: MeshEngine) {
+        // A run's end decides first (G3a): a wake past it sends nothing before the pause.
+        if endRunIfDue(engine: engine) {
+            return
+        }
         refreshTable(engine: engine)
         for relay in relays.keys.sorted() {
             if let link = relays[relay]?.link {

@@ -87,6 +87,8 @@ public final class AppSession {
     /// What Knit's icon shows, or `nil` before the session first set it; internal only for `AppSession+Reading`.
     @ObservationIgnored var badge: Int?
     @ObservationIgnored private var listening = false
+    /// How many of the mesh's events ``listen()`` has handled, notifications posted among them.
+    @ObservationIgnored private var eventsHandled = 0
     @ObservationIgnored private var cachedDirectory = Cached<Int, Directory>()
 
     /// A session over `mesh` and the stores it writes, posting notifications through `notifier`, screening words with
@@ -156,6 +158,7 @@ public final class AppSession {
         defer { fading.cancel() }
         for await event in mesh.events {
             await handle(event)
+            eventsHandled += 1
             eventTap?(event)
         }
         await read
@@ -366,6 +369,23 @@ public final class AppSession {
         let notification = NotificationPolicy.notification(for: message, isRequest: isRequest, in: context)
         if let notification {
             await notifier.post(notification)
+        }
+    }
+}
+
+// A background refresh's wait (ADR 2026-11.adrq, G3a), apart from the class only to keep its body inside the lint's length.
+extension AppSession {
+    /// How often ``handedOn(within:)`` looks again, in milliseconds.
+    private static let handOnPollMilliseconds: Int64 = 20
+
+    /// Waits until the session has handled every event the mesh published before this call, a screened message's
+    /// notification among them, or until `milliseconds` pass: what a background refresh waits on before it ends, since
+    /// iOS may suspend Knit as soon as it does (ADR 2026-11.adrq, G3a).
+    public func handedOn(within milliseconds: Int64) async {
+        let published = await mesh.eventsPublished
+        let deadline = ContinuousClock.now + .milliseconds(milliseconds)
+        while eventsHandled < published, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(Self.handOnPollMilliseconds))
         }
     }
 }

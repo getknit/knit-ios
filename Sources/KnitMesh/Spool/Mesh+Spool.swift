@@ -63,14 +63,64 @@ extension Mesh {
     }
 
     /// Out of a pause, dials every relay at once, failure counts reset, while the mesh runs: a relay whose last refused dial
-    /// named a `Retry-After`, or whose last session ended before 30 s, is dialled no sooner than that asked. A resume while
-    /// the spool already runs changes nothing.
+    /// named a `Retry-After`, or whose last session ended before 30 s, is dialled no sooner than that asked. During a drain or
+    /// a window (G3a) it makes the run a full one: the run's end goes, an open session is kept and never redialled, an idle
+    /// relay is dialled at once unless the front left it in a backoff, and the miner runs again. A resume while the spool
+    /// already runs in full changes nothing.
     public func resumeSpool() {
         spoolWanted = true
         if isRunning {
             spool.resume(engine: engine)
         }
         settle()
+    }
+
+    /// Keeps the open sessions until the plane is quiet or `milliseconds` pass on the mesh's monotonic clock, then pauses: what
+    /// the app does when its scene leaves the front, under its background task (ADR 2026-11.adrq, G3a). No relay is dialled
+    /// meanwhile, though a dial already in flight may open, and the miner pauses at once, so a stamp demand waits for the front.
+    /// The spool is not wanted from now on, so a ``stop()`` and ``start()`` never resume it in full. On a stopped mesh or a
+    /// paused plane it settles at once. A drain during a window keeps the earlier end and holds the window's dials.
+    public func pauseSpoolWhenQuiet(within milliseconds: Int64) {
+        spoolWanted = false
+        if isRunning {
+            spool.drain(within: milliseconds, engine: engine)
+        }
+        settle()
+    }
+
+    /// From a paused plane: dials every relay once, no sooner than its floors, keeps the miner paused, and pauses again when
+    /// the plane is quiet or after `milliseconds` on the mesh's monotonic clock: what the app does when iOS grants a background
+    /// refresh (G3a). A dial that fails is not tried again inside the window. During a drain it makes the drain a window that
+    /// ends at the later of the two; during a window, the window ends at the later of the two. The spool stays unwanted, so a
+    /// stop and a start never resume it in full. On a stopped mesh, or a plane that runs in full, it does nothing.
+    public func resumeSpoolWindow(for milliseconds: Int64) {
+        if isRunning {
+            spool.openWindow(for: milliseconds, engine: engine)
+        }
+        settle()
+    }
+
+    /// Returns once the plane is paused, or once a full resume has cancelled the drain or window, and at once when neither is
+    /// armed. ``stop()`` pauses the plane, so it releases every waiter too.
+    public func spoolSettled() async {
+        guard spool.bounded != nil else {
+            return
+        }
+        await withCheckedContinuation { continuation in
+            spoolSettleWaiters.append(continuation)
+        }
+    }
+
+    /// Resumes every ``spoolSettled()`` waiter once no drain or window is armed.
+    func releaseSpoolWaiters() {
+        guard spool.bounded == nil, !spoolSettleWaiters.isEmpty else {
+            return
+        }
+        let waiters = spoolSettleWaiters
+        spoolSettleWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume()
+        }
     }
 
     /// The spool plane as `status` shows it: relays by handle and counts.
@@ -91,13 +141,14 @@ extension Mesh {
     }
 
     /// The dial under `token` opened `socket`. Answers `false` when the token is over; the task then closes it.
+    /// A refused open still settles: past a run's end the plane paused in it, and its closes go out now (G3a).
     func spoolOpened(_ relay: SpoolRelayHandle, _ token: SpoolConnectionToken, _ socket: any SpoolSocket) -> Bool {
-        guard spoolTasks.running[relay]?.token == token, spool.opened(relay, token: token, engine: engine) else {
-            return false
+        let open = spoolTasks.running[relay]?.token == token && spool.opened(relay, token: token, engine: engine)
+        if open {
+            spoolTasks.running[relay]?.socket = socket
         }
-        spoolTasks.running[relay]?.socket = socket
         settle()
-        return true
+        return open
     }
 
     func spoolReceived(_ message: SpoolSocketMessage, _ relay: SpoolRelayHandle, _ token: SpoolConnectionToken) -> SpoolPlane.ReaderNext {
@@ -125,11 +176,14 @@ extension Mesh {
         settle()
     }
 
-    /// The task under `token` is over: a dial that waited for it goes now.
+    /// The task under `token` is over: a dial that waited for it goes now, unless a drain or a window has passed its end, whose
+    /// pause closes that dial first, so none starts after it (ADR 2026-11.adrq, G3a).
     func spoolTaskEnded(_ relay: SpoolRelayHandle, _ token: SpoolConnectionToken) {
         if spoolTasks.running[relay]?.token == token {
             spoolTasks.running[relay] = nil
         }
+        _ = spool.endRunIfDue(engine: engine)
+        serviceSpool()
         if spoolTasks.running[relay] == nil, let waiting = spoolTasks.waitingDials.removeValue(forKey: relay) {
             dialSpool(relay, waiting.token, waiting.url)
         }
