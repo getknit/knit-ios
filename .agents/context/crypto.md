@@ -950,8 +950,10 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
 - **Who initiates v4.** `RatchetSessions` takes a `peerKem` reader, built in `MeshEngine.init` over
   `PostQuantumReadiness.kem`: the peer's pinned KEM prekey while post-quantum is on and the `pqkeys` frame it came in is
   no older than 28 days. A session or a re-root started toward a ready peer is v4; a session already held is sealed on
-  as it is. A plain pending classical init of ours toward a ready peer is re-rooted, never marked, whatever the cause,
-  after-wipe included, checked before after-wipe as Android's `initLeft` is (`.classicalInitTowardReady`).
+  as it is. Our own pending init is judged in §7's order before after-wipe (revision 37, `RatchetResetPolicy.plan`'s
+  `readyKpkid`): a superseded prekey re-roots it, its `pkid` or, while ready, a v4 init's `kpkid`
+  (`.initOnARetiredPrekey`); inside our own pending classical reset's floor any cause toward a ready peer is declined
+  (`.resetInFlight`); then a classical init toward a ready peer is re-rooted, never marked (`.classicalInitTowardReady`).
 - **The row.** `initiate` stores `kpkid` and `kct`, never the secret; the confirm, a race loss, a replacement and a
   reclaim clear them. `postQuantum` and `previousPostQuantum` are set outright at every era change (establish, replace,
   race either way, reclaim's swap, our own re-root, `retirePrevRoot`).
@@ -978,15 +980,18 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
 - **The lock's refusal.** `OpenContext.peerLocked` (`RatchetSessions.pqLocked`, unreadable counts as locked) refuses a
   classical init with no session, in the race branch and in the replacement, past the anchor, the held roots and the
   staleness check; an init deriving the draining `prevRoot` is exempt. `MeshEngine.downgradeRefused` counts
-  `pqDowngradeRefused` for every signed refusal from a locked peer (re-serves and spool copies included) and, for a
-  first verdict that may be evidence, through `RatchetSessions.downgradeEvidence` (era, our own pq init, the race
-  branch's pin rule, the 6 h floor on `lastUnreadableResetAt`), sends the v4 reset or raises a `refusedClassicalInit`
-  want. A direct contact is reset at once; roster-only peers share `PqRosterResetBudget` (4 an hour), past which the
+  `pqDowngradeRefused` once per sender and frame id (`PqCountedRefusals`, revision 37; re-serves and spool copies of a
+  new id included) and, for a first verdict that may be evidence, through `RatchetSessions.downgradeEvidence` (era, our
+  own pq init, the 6 h floor on `lastUnreadableResetAt`; the pin-time rule is a v1 DM's alone), sends the v4 reset
+  through the owed-downgrade path (`oweResetAfterRefusal`), which raises a `refusedClassicalInit` want while not ready
+  (asked only while the peer is in the keep set) and keeps the reset owed in `RemnantResets` when it doesn't go. A direct contact is reset at once; roster-only peers share `PqRosterResetBudget` (4 an hour), past which the
   3-frame heuristic decides (`pqRosterResetsDeclined`). A lock that cannot be read leaves the frame for the replay.
   `refusesV1Direct` refuses a locked peer's v1 DM, leaving it for the replay when the lock cannot be read.
 - **The re-seals.** `OpenDelta.abandonedOwnInitAt` and `abandonedOwnReset` (the race) drive `resealAbandoned`: the whole
-  unacked day after a kind loss or a race over our own pending re-root or reset, coalesced with a reset ctl in the same
-  frame, and our reset's ask again under the adopted root. A re-root over our own pending classical init re-seals the
+  unacked day after a kind loss or a race over our own pending re-root or reset (won: only while no peer init is
+  anchored; lost: over our own re-root or a pending classical reset as §9 defines it, `RatchetEngine.isPendingClassicalReset`,
+  whatever the slot holds, revisions 37 and 40), coalesced with a reset ctl in the same frame, and our reset's
+  ask again under the adopted root, toward a kept peer alone. A re-root over our own pending classical init re-seals the
   day too (ADR 2026-09.2ved, amended).
 - **The re-root.** `RatchetResetPolicy.Cause.pqRoot` with `CTL_PQ_ROOT` (`pqRootPlaintext`), or `CTL_SESSION_RESET` over
   our own pending classical reset, `ResetStamp.pqRoot` stamping `lastResetSentAt` alone; its send epochs number past
@@ -1011,7 +1016,19 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
   our v4 init is unconfirmed (revision 30). The reinstalled node's reset toward a `CAP_PQ` peer is held
   (`reinstallResetWaits`) and fires at the pin, an accept, a verify or an unblock toward a kept peer or a group co-member
   (`releaseOwedReset`), never dropped, and always after the remnant's owed v4 reset is retried at the same trigger
-  (revision 34). A DM written to the peer is no such trigger (`onAuthoredDm(_:)`, Android's `onAuthoredDm`).
+  (revision 34). A DM written to the peer is no such trigger (`onAuthoredDm(_:)`, Android's `onAuthoredDm`). A release
+  declined for a reason that will clear (`heldResetClears`: our own reset in its floor, no usable prekey, a failed send)
+  keeps the hold, retried at the next trigger and at each heal past a back-off from 60 s to 6 h (`retryHeldResets`,
+  revision 38); a decline once a v4 reset of ours went since the restore (`restoreDone`) ends it. A counted refusal's
+  reset that doesn't go is owed in the same table as a remnant's (`OwedRemnantReset.remnant` false), retried at the pin,
+  the heal and before a held restore reset, its era gate run again, and expires a day after its newest refusal.
+- **Revision 37's tables.** The KEM prekey rotates on its own 7-day age, in the X25519 rotation's write when both are due
+  and never younger (`PrekeyRing.rotateIfDue`; a reinstall's forced rotation mints both). `PqKeysPool` keeps three tiers
+  (revision 39): a direct contact's frame (`Acquaintances.knows`) is never evicted; a frame kept only through an accepted
+  group's roster (`.roster`) has its own 2 MiB tier, oldest first, and stays under the churn limit; the rest is the
+  256 KiB pool. A full `RemnantResets` gives a roster-only debt up to a direct contact's (`OwedRemnantReset.direct`). A stranger asking for `pqkeys` is charged its own bucket and the
+  strangers' shared one (`PqKeyAnswerBudget`). A re-root carries `CTL_SESSION_RESET` over any pending classical reset of
+  ours (`RatchetResetPolicy.isPendingClassicalReset`), whatever the previous-root slot holds.
 
 ### The group form
 

@@ -217,14 +217,17 @@ extension PostQuantumEraLabTests {
     }
 
     /// The trigger sent the owed v4 reset first: one reset went, the remnant's debt is settled, and the restore reset, run
-    /// after it, sealed nothing over our own reset just out ("our reset is still on its way") and is no longer held. In the
-    /// old order the restore reset was the one sealed, and the remnant's debt then settled unsent over its unconfirmed root.
+    /// after it, sealed nothing over our own reset just out (a reset already went since the restore, read before any seal,
+    /// revision 38) and is no longer held. In the old order the restore reset was the one sealed, and the remnant's debt then
+    /// settled unsent over its unconfirmed root.
     private func owedWentFirst(_ lab: EngineLab, resets: Int, sourceLocation: SourceLocation = #_sourceLocation) {
         #expect(resetLines(lab, 0) == resets + 1, "one reset", sourceLocation: sourceLocation)
         #expect(lab[0].engine.postQuantumState.remnantResets.owedPeers.isEmpty, "the owed v4 reset went", sourceLocation: sourceLocation)
         #expect(lab[0].engine.postQuantumState.owedResets.isEmpty, "the restore reset ran", sourceLocation: sourceLocation)
-        let declined = "mesh the reset owed \(bob.nodeId) since its pqkeys pinned did not go: our reset is still on its way"
-        #expect(lab[0].log.all.contains { $0.contains(declined) }, "and sealed nothing on top", sourceLocation: sourceLocation)
+        // Our own v4 reset just out did the restore's job: the hold ends before anything is sealed (revision 38).
+        #expect(lab[0].engine.postQuantumState.owedResetRetries.isEmpty, "and no retry is kept", sourceLocation: sourceLocation)
+        let ended = "mesh the reset owed \(bob.nodeId) since its pqkeys pinned did not go: a reset already went since the restore"
+        #expect(lab[0].log.all.contains { $0.contains(ended) }, "and sealed nothing on top", sourceLocation: sourceLocation)
         // In the old order the restore reset went and the debt then settled unsent: neither line may show here.
         let settled = "mesh the reset owed \(bob.nodeId) is settled: nothing calls for it any more"
         #expect(!lab[0].log.all.contains { $0.contains(settled) }, "the debt went, it did not settle", sourceLocation: sourceLocation)

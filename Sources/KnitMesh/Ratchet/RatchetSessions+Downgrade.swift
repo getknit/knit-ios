@@ -20,9 +20,9 @@ extension RatchetSessions {
         return unreadableFloorOpen(record, peer: peer, now: now)
     }
 
-    /// What a counted downgrade refusal from `peer` may set in motion (the `pqxdh` contract, §8, revisions 1, 11 and 13),
-    /// judged on the session held, read in a unit of its own: a frame signed at `sentAt`, the sender's clock, its lock pinned
-    /// at `pinnedAt`, our clock.
+    /// What a counted downgrade refusal from `peer` may set in motion (the `pqxdh` contract, §8, revisions 1, 11, 13 and 37),
+    /// judged on the session held, read in a unit of its own: a frame signed at `sentAt`, the sender's clock. The pin-time
+    /// rule is a v1 DM's alone (revision 37), its caller's; a classical init is judged by `isLiveEvidence` alone.
     public enum DowngradeEvidence: Sendable, Equatable {
         /// It may send our threshold-one reset now.
         case resets
@@ -31,17 +31,14 @@ extension RatchetSessions {
         /// We hold our own post-quantum init with the peer, still unconfirmed: the peer adopts it, and a reset on top would only
         /// re-root past it (Android's `meetsOwnInit`, revision 11). Once confirmed the gate no longer holds (revision 30).
         case meetsOwnInit
-        /// Our own classical init is pending, the race branch, and the frame was signed before the pin less the skew bound:
-        /// the peer's past, re-served (the security design pass).
-        case beforePin
         /// Our 6 h undecryptable floor is shut.
         case floored
         /// The store could not be read: nothing moves.
         case unreadable
     }
 
-    /// ``DowngradeEvidence`` for a refusal from `peer` signed at `sentAt`, the lock pinned at `pinnedAt`, at `now`.
-    public func downgradeEvidence(from peer: NodeId, sentAt: Int64, pinnedAt: Int64, now: Int64) -> DowngradeEvidence {
+    /// ``DowngradeEvidence`` for a refusal from `peer` signed at `sentAt`, at `now`.
+    public func downgradeEvidence(from peer: NodeId, sentAt: Int64, now: Int64) -> DowngradeEvidence {
         let read = transactor.atomically { () -> RatchetSessionRecord?? in .some(store.session(peer)) }
         guard case .committed(let record) = read else {
             return .unreadable
@@ -56,9 +53,6 @@ extension RatchetSessions {
             // classical reset, would be refused with no reset, and our direction stay dark.
             if held.weAreInitiator, held.pq.postQuantum, !held.confirmed {
                 return .meetsOwnInit
-            }
-            if held.weAreInitiator, !held.confirmed, sentAt < pinnedAt &- WireProtocol.maxFutureSkewMilliseconds {
-                return .beforePin
             }
         }
         return unreadableFloorOpen(record, peer: peer, now: now) ? .resets : .floored

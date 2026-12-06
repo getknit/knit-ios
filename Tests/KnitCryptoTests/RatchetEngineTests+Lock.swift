@@ -91,4 +91,48 @@ extension RatchetEngineTests {
         #expect(alice.session?.weAreInitiator == true)
         #expect(opened.delta.abandonedOwnInitAt == 0 && !opened.delta.abandonedOwnReset)
     }
+
+    /// Won a second time over the same pending reset, the race re-seals nothing more (§8, revision 37): the first win anchored
+    /// a peer init and re-sealed already, and the slot now holds that peer's root.
+    @Test func aSecondRaceWonOverOurOwnPendingResetReSealsNothing() throws {
+        let (alice, bob) = try pqPair()
+        try bob.initiate(now: Self.now)
+        #expect(try text(alice.open(bob.seal("hello", now: Self.now), now: Self.now)) == "hello")
+        _ = try alice.reset(now: Self.now + 120_000)
+        try bob.initiate(now: Self.now + 120_001)
+        let first = try #require(try alice.open(bob.seal("crossing", now: Self.now + 120_001), now: Self.now + 120_002).opened)
+        #expect(first.delta.abandonedOwnInitAt == 0, "the first win re-seals")
+        try bob.initiate(now: Self.now + 120_003)
+        let second = try #require(try alice.open(bob.seal("again", now: Self.now + 120_003), now: Self.now + 120_004).opened)
+        #expect(alice.session?.weAreInitiator == true)
+        #expect(second.delta.abandonedOwnInitAt == nil, "a second win re-seals nothing")
+    }
+
+    /// Lost over our own pending reset from no session, no previous root in the slot, the race still re-seals the day (§8,
+    /// revision 37): whatever the slot holds, the abandoned init was our own reset.
+    @Test func aRaceLostOverOurOwnResetFromNoSessionReSealsTheDay() throws {
+        let (alice, bob) = try pqPair()
+        _ = try alice.reset(now: Self.now)
+        #expect(alice.session?.prevRoot == nil && alice.session?.weAreInitiator == true)
+        try bob.initiate(now: Self.now + 1, pq: true)
+        let opened = try #require(try alice.open(bob.seal("pq", now: Self.now + 1), now: Self.now + 2).opened)
+        #expect(alice.session?.weAreInitiator == false, "lost by kind")
+        #expect(opened.delta.abandonedOwnInitAt == 0 && opened.delta.abandonedOwnReset)
+    }
+
+    /// Lost over a restore's after-wipe mark on a pending first contact, the race re-seals the day (§8, revision 40): the mark
+    /// is a pending classical reset as §9 defines it, with no previous root and its stamp past its init's.
+    @Test func aRaceLostOverAnAfterWipeMarkOnAFirstContactReSealsTheDay() throws {
+        let (alice, bob) = try pqPair()
+        try alice.initiate(now: Self.now)
+        var marked = try #require(alice.session)
+        marked.lastResetSentAt = Self.now + 1
+        alice.session = marked
+        #expect(alice.session?.prevRoot == nil && alice.session?.lastResetSentAt != alice.session?.establishedAt)
+        try bob.initiate(now: Self.now + 2, pq: true)
+        let opened = try #require(try alice.open(bob.seal("pq", now: Self.now + 2), now: Self.now + 3).opened)
+        #expect(alice.session?.weAreInitiator == false, "lost by kind")
+        #expect(opened.delta.abandonedOwnInitAt == 0, "the whole window, not from the init's stamp")
+        #expect(opened.delta.abandonedOwnReset)
+    }
 }

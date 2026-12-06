@@ -112,25 +112,31 @@ public enum RatchetResetPolicy {
         cause: Cause,
         answeredAt: Int64?,
         replacedAt: Int64?,
-        towardReadyPeer: Bool = false
+        readyKpkid: Int? = nil
     ) -> Plan {
         guard let session else {
             return Plan(action: .reRoot, decidedBy: .noSession)
         }
         let pendingInit = session.weAreInitiator && !session.confirmed
-        // An init against a prekey the peer has since replaced may never be adoptable: only a fresh one heals it.
-        if pendingInit, session.initPkid != prekeyId {
+        // Our own pending init, judged in the `pqxdh` contract's §7 order (revisions 1 and 37), before after-wipe, as
+        // Android's `initLeft` is (`RatchetSessions.kt:1315-1316` at `138c15403`):
+        // 1. an init naming a prekey the peer has since replaced may never be adoptable, and only a fresh one heals it: its
+        //    X25519 `pkid`, or, while we are ready toward the peer (`readyKpkid`), the `kpkid` of a v4 init, under which a
+        //    marker could become a v4 frame the peer can no longer decapsulate;
+        if pendingInit, session.initPkid != prekeyId || (readyKpkid != nil && session.pq.postQuantum && session.pq.kpkid != readyKpkid) {
             return Plan(action: .reRoot, decidedBy: .initOnARetiredPrekey)
+        }
+        // 2. inside our own pending classical reset's floor, a reset toward a ready peer waits: a v4 re-root inside it would
+        //    meet the peer's floor and be held there only in memory; the owed retry for counted refusals carries the debt;
+        if readyKpkid != nil, Self.isPendingClassicalReset(session), now &- session.lastResetSentAt < resetReplacementMilliseconds {
+            return Plan(action: .decline("our reset is still on its way"), decidedBy: .resetInFlight)
+        }
+        // 3. a mark would seal under our classical init, which the peer's lock refuses: toward a ready peer, a reset is v4.
+        if pendingInit, readyKpkid != nil, !session.pq.postQuantum {
+            return Plan(action: .reRoot, decidedBy: .classicalInitTowardReady)
         }
         // `initiate` stamps `establishedAt` with the `now` a reset stamps; a plain first seal leaves the stamp at 0.
         let plainInit = pendingInit && session.lastResetSentAt < session.establishedAt
-        // A mark would seal under our classical init, which the peer's lock refuses; toward a peer we are ready toward, a
-        // reset is v4 whatever asks for it (`towardReadyPeer`, the `pqxdh` contract, §7, revision 1). Checked before
-        // after-wipe, as Android's `initLeft` is (`RatchetSessions.kt:1315-1316` at `138c15403`), so an after-wipe reset over
-        // that init re-roots rather than marks.
-        if plainInit, towardReadyPeer, !session.pq.postQuantum {
-            return Plan(action: .reRoot, decidedBy: .classicalInitTowardReady)
-        }
         if cause == .afterWipe {
             let action: Plan.Action = session.lastResetSentAt > 0 ? .decline("a reset already went since the restore") : .mark
             return Plan(action: action, decidedBy: .afterWipe)
@@ -145,7 +151,14 @@ public enum RatchetResetPolicy {
         return answeredPlan(for: session, now: now, cause: cause, answeredAt: answeredAt, replacedAt: replacedAt)
     }
 
-    /// ``plan(for:prekeyId:now:cause:answeredAt:replacedAt:towardReadyPeer:)`` past our own pending init: the floors our init's answer
+    /// Whether `session` is our own pending classical reset (the `pqxdh` contract, §9, revision 37): a classical init of ours
+    /// nobody answered, whose `lastResetSentAt` is above 0 and at or after its `establishedAt`, whatever the previous-root
+    /// slot holds, so a restore's after-wipe mark on a pending first contact is one.
+    public static func isPendingClassicalReset(_ session: RatchetEngine.SessionState) -> Bool {
+        RatchetEngine.isPendingClassicalReset(session)
+    }
+
+    /// ``plan(for:prekeyId:now:cause:answeredAt:replacedAt:readyKpkid:)`` past our own pending init: the floors our init's answer
     /// started at the peer (`answeredPlan`, knit-next `RatchetSessions.kt:698-723` at `f018bc8ce`).
     ///
     /// - **The heuristic's reset after the peer answered our init** (`answeredAt`): the frames that failed prove the peer
@@ -221,8 +234,9 @@ extension RatchetResetPolicy {
             case replacedInit
             /// No pending init, and no answered-init floor applies.
             case noPendingInit
-            /// Our own init is pending, plain and classical, toward a peer this phone is ready toward: re-rooted with a
-            /// post-quantum init, never marked, whatever the cause, after-wipe included (the `pqxdh` contract, §7, revision 1).
+            /// Our own init is pending and classical, toward a peer this phone is ready toward, past our own reset's floor:
+            /// re-rooted with a post-quantum init, never marked, whatever the cause, after-wipe included (the `pqxdh` contract,
+            /// §7, revisions 1 and 37).
             case classicalInitTowardReady
         }
 

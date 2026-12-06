@@ -154,7 +154,9 @@ import Testing
         #expect(Set(store.pqKeysFrameEntries().map(\.nodeId)) == held)
     }
 
-    @Test func thePoolRanksNothingUnderItsCapAndOnlyBreaksTheKeepSetUnderTheBackstop() {
+    /// The keep set's frames are never evicted (the `pqxdh` contract, §5, revision 37), however many: the pool evicts its
+    /// strangers, then the known, oldest first in each, until it fits its cap, and stops there.
+    @Test func thePoolRanksNothingUnderItsCapAndNeverEvictsTheKeepSet() {
         let peers = (0..<250).map { fixtureNodeId($0) }
         var asked = 0
         let small = peers.prefix(20).enumerated().map { PqKeysFrameEntry(nodeId: $1, byteCount: 9064, storedAt: Int64($0)) }
@@ -163,15 +165,33 @@ import Testing
             return .stranger
         }
         #expect(none.isEmpty && asked == 0, "under the cap, nothing is ranked")
-        // 250 frames over the 2 MiB backstop, 240 of them in the keep set: every stranger goes before any keep-set frame.
+        // 250 frames, 210 of them in the keep set, well past the old 2 MiB backstop: only the pool's own are evicted, its
+        // 30 strangers' oldest first, until the pool's 40 frames fit its cap; never a known or keep-set frame.
         let all = peers.enumerated().map { PqKeysFrameEntry(nodeId: $1, byteCount: 9064, storedAt: Int64($0)) }
-        let strangers = Set(peers.suffix(10))
-        let evicted = PqKeysPool.evictions(all) { strangers.contains($0) ? .stranger : .keep }
-        #expect(Set(evicted.prefix(10)) == strangers, "the strangers first")
-        let left = all.count - evicted.count
-        #expect(
-            left * 9064 <= PqKeysPool.totalCapBytes && (left + 1) * 9064 > PqKeysPool.totalCapBytes, "the keep set only down to the cap")
-        #expect(evicted.dropFirst(10).first == peers[0], "then the oldest kept keep-set frame")
+        let strangers = Array(peers.suffix(30))
+        let known = Set(peers.dropLast(30).suffix(10))
+        let evicted = PqKeysPool.evictions(all) { strangers.contains($0) ? .stranger : known.contains($0) ? .known : .keep }
+        let over = 40 - PqKeysPool.poolCapBytes / 9064
+        #expect(evicted == Array(strangers.prefix(over)), "the oldest strangers alone, down to the cap")
+        // Thirty known frames over the cap: the oldest go until the rest fit, and still no keep-set frame.
+        let crowd = Set(peers.prefix(40).suffix(30))
+        let trimmed = PqKeysPool.evictions(all) { crowd.contains($0) ? .known : .keep }
+        let fit = PqKeysPool.poolCapBytes / 9064
+        #expect(trimmed == Array(peers.prefix(40).suffix(30).prefix(30 - fit)), "the oldest known, down to the cap")
+    }
+
+    /// Frames kept only through a group roster have a tier of their own, capped at 2 MiB, evicted oldest first (revision 39);
+    /// a direct contact's never goes, and the pool's own strangers go by the pool's cap.
+    @Test func theRosterTierIsCappedOldestFirstAndADirectContactsFrameStays() {
+        let peers = (0..<300).map { wideNodeId($0) }
+        let all = peers.enumerated().map { PqKeysFrameEntry(nodeId: $1, byteCount: 9064, storedAt: Int64($0)) }
+        let contacts = Set(peers.prefix(10))
+        let strangers = Set(peers.suffix(5))
+        let evicted = PqKeysPool.evictions(all) { contacts.contains($0) ? .keep : strangers.contains($0) ? .stranger : .roster }
+        let rosterCount = 300 - 10 - 5
+        let over = rosterCount - PqKeysPool.rosterCapBytes / 9064
+        #expect(evicted == Array(peers.dropFirst(10).prefix(over)), "the oldest roster-only frames, down to 2 MiB")
+        #expect(contacts.isDisjoint(with: evicted) && strangers.isDisjoint(with: evicted), "no contact's, and the pool fits")
     }
 
     @Test(arguments: kinds)
@@ -217,4 +237,14 @@ import Testing
         #expect(store.keepPqKeys(frame(9000, seed: 20), version: 43))
         #expect(store.keptPqKeysWrapper() == .absent, "a new frame drops the old frame's wrapper")
     }
+}
+
+/// A node id distinct for every `n` up to 65,535: `fixtureNodeId` repeats every 256 seeds.
+private func wideNodeId(_ n: Int) -> NodeId {
+    var bytes = fixtureBytes(NodeId.byteCount, seed: n % 256)
+    bytes[0] ^= UInt8(n / 256 + 1)
+    guard let id = NodeId(bytes: bytes) else {
+        fatalError("any 16 bytes are a node id")
+    }
+    return id
 }

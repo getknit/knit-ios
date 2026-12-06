@@ -54,8 +54,11 @@ extension RatchetEngine {
             )
             lost.adoptsPqInit = theirs
             // Our DMs under the classical init we abandon went to a peer that refused them (contract §8, revision 1), and a
-            // race over our own pending re-root or reset drops its drained root from the slot (revision 11): sealed again.
-            lost.abandonedOwnInitAt = Self.crossesOwnReRoot(session, now: now) ? 0 : (theirs && !ours ? session.establishedAt : nil)
+            // race lost over our own pending re-root, or a pending classical reset as §9 defines it, re-seals whatever the
+            // previous-root slot holds (revisions 11, 37 and 40): an earlier race may have kept that init and re-sealed into
+            // the very root we now leave, and a restore's after-wipe mark on a first contact counts.
+            let ownReset = Self.ownPendingReRoot(session) || Self.isPendingClassicalReset(session)
+            lost.abandonedOwnInitAt = ownReset ? 0 : (theirs && !ours ? session.establishedAt : nil)
             lost.abandonedOwnReset = theirs && !ours && session.lastResetSentAt > 0 && session.lastResetSentAt >= session.establishedAt
             // The ✓✓ we sealed under our own classical init rode it to a peer that may have refused them unread, and nothing
             // of the peer's re-sends them (revision 22, F2): named by that root, never by a stamp, whenever the DMs are re-sealed
@@ -76,8 +79,10 @@ extension RatchetEngine {
             ],
             purge: false
         )
-        // Won, a race over our own pending re-root or reset still drops its drained root from the slot (revision 11).
-        won.abandonedOwnInitAt = Self.crossesOwnReRoot(session, now: now) ? 0 : nil
+        // Won, a race over our own pending re-root or reset still drops its drained root from the slot (revision 11), and
+        // re-seals only while no peer init is anchored (revision 37): once one resolved, the slot holds that peer's root and
+        // the re-seal already went, so a second win's would be pure cost (Android's `keepReSeals`).
+        won.abandonedOwnInitAt = Self.crossesOwnReRoot(session, now: now) && session.peerInitEphPub == nil ? 0 : nil
         return won
     }
 
@@ -86,8 +91,22 @@ extension RatchetEngine {
     /// puts another root in the slot, so that root's frames still in flight open nowhere, and our last 24 h of unacked DMs
     /// are sealed again.
     static func crossesOwnReRoot(_ session: SessionState, now: Int64) -> Bool {
-        session.lastResetSentAt > 0 && session.lastResetSentAt == session.establishedAt && session.prevRoot != nil
-            && session.prevRootExpiresAt > now
+        ownPendingReRoot(session) && session.prevRoot != nil && session.prevRootExpiresAt > now
+    }
+
+    /// Whether `session` is our own pending classical reset (the `pqxdh` contract, §9, revisions 37 and 40): a classical init
+    /// of ours nobody answered, whose `lastResetSentAt` is above 0 and at or after its `establishedAt`, whatever the
+    /// previous-root slot holds, so a restore's after-wipe mark on a pending first contact is one. §8's race and §9's
+    /// `CTL_SESSION_RESET` substitution read this one predicate.
+    public static func isPendingClassicalReset(_ session: SessionState) -> Bool {
+        session.weAreInitiator && !session.confirmed && !session.pq.postQuantum && session.lastResetSentAt > 0
+            && session.lastResetSentAt >= session.establishedAt
+    }
+
+    /// Whether `session` is our own pending re-root or reset: its reset stamp is its init's (`lastResetSentAt ==
+    /// establishedAt`; Android's `ownPendingReRoot`).
+    static func ownPendingReRoot(_ session: SessionState) -> Bool {
+        session.lastResetSentAt > 0 && session.lastResetSentAt == session.establishedAt
     }
 
     /// The stamp of our own init, lost to a race, when a frame that opens under `session`'s draining `prevRoot` moves us

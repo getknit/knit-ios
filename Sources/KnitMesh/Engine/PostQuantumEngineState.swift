@@ -26,8 +26,14 @@ internal struct PostQuantumEngineState {
     /// pin, an accept or an unblock fires it toward a kept peer or a group co-member, and nothing drops it. In memory: the
     /// next stale init the peer sends asks again.
     var owedResets: Set<NodeId> = []
-    /// The owed resets a locked peer's classical remnants raised (§8, revisions 22, 25 and 28, F4).
+    /// The held resets of ``owedResets`` whose release was declined for a reason that will clear (§8, revision 38), each with
+    /// its declines and when the heal may retry it, on the monotonic clock. Only these does the heal retry.
+    var owedResetRetries: [NodeId: (declines: Int, retryAt: Int64)] = [:]
+    /// The owed downgrade resets, per sender: a locked peer's classical remnants raised them (§8, revisions 22, 25 and 28,
+    /// F4), and so does a counted refusal whose reset did not go (revision 37).
     var remnantResets = RemnantResets()
+    /// The refused frames `pqDowngradeRefused` counted, once per sender and id (§10, revision 37).
+    var countedRefusals = PqCountedRefusals()
 
     /// The state of an engine whose mode is `mode`, nothing counted or derived yet.
     init(mode: PostQuantumMode) {
@@ -84,8 +90,8 @@ public struct PostQuantumCounts: Sendable, Equatable {
 /// - **per sender,** one new version per 10 minutes, so an identity that floods versions buys one Ed25519 check, one
 ///   modulus check, one ML-DSA verify and one pool write per interval;
 /// - **for all of them together,** a bucket of 32 admissions refilled one per 10 seconds, so a swarm of identities buys at
-///   most 32 verifies at once and 360 an hour, about 2 s of ML-DSA a day at its worst. A keep-set sender is admitted past
-///   either limit.
+///   most 32 verifies at once and 360 an hour, about 2 s of ML-DSA a day at its worst. A direct contact is admitted past
+///   either limit; a peer kept only through a group roster is not (revision 39).
 internal struct PqKeysChurn {
     /// How long a sender waits between two admitted versions.
     static let limitMilliseconds: Int64 = 600_000

@@ -72,17 +72,17 @@ extension RatchetSessionsPqTests {
     @Test func aDowngradeRefusalsEvidenceFollowsTheEraOurInitAndThePin() throws {
         let (alice, bob) = (try Side(), try Side())
         let peer = bob.identity.nodeId
-        #expect(alice.sessions.downgradeEvidence(from: peer, sentAt: Self.now, pinnedAt: Self.now, now: Self.now) == .resets)
+        #expect(alice.sessions.downgradeEvidence(from: peer, sentAt: Self.now, now: Self.now) == .resets)
         _ = try alice.seal("hello", to: bob)
         let skew = WireProtocol.maxFutureSkewMilliseconds
-        // Our own classical init pending, the race branch: a frame signed before the pin less the skew is the peer's past.
-        #expect(alice.sessions.downgradeEvidence(from: peer, sentAt: Self.now - skew - 1, pinnedAt: Self.now, now: Self.now) != .resets)
-        #expect(alice.sessions.downgradeEvidence(from: peer, sentAt: Self.now - skew, pinnedAt: Self.now, now: Self.now) == .resets)
+        // Our own classical init pending, the race branch: a frame signed before its era less the skew is the peer's past.
+        #expect(alice.sessions.downgradeEvidence(from: peer, sentAt: Self.now - skew - 1, now: Self.now) != .resets)
+        #expect(alice.sessions.downgradeEvidence(from: peer, sentAt: Self.now - skew, now: Self.now) == .resets)
         // Our own post-quantum init: the peer adopts it, and no reset goes on top.
         alice.ready(toward: bob)
         _ = try sealedReset(try alice.reset(to: bob, now: Self.now + 120_000))
         #expect(
-            alice.sessions.downgradeEvidence(from: peer, sentAt: Self.now + 120_000, pinnedAt: Self.now, now: Self.now + 120_000)
+            alice.sessions.downgradeEvidence(from: peer, sentAt: Self.now + 120_000, now: Self.now + 120_000)
                 == .meetsOwnInit)
         // Once bob confirms it, the gate no longer holds (revision 30): past our floor, a refusal resets.
         let onNewRoot = try alice.seal("on the new root", to: bob, now: Self.now + 120_001)
@@ -90,7 +90,7 @@ extension RatchetSessionsPqTests {
         #expect(try alice.open(try bob.seal("confirmed", to: alice, now: Self.now + 120_002), from: bob, now: Self.now + 120_002) != nil)
         #expect(alice.session(with: bob)?.confirmed == true)
         let later = Self.now + 120_000 + RatchetResetPolicy.resetMilliseconds
-        #expect(alice.sessions.downgradeEvidence(from: peer, sentAt: later, pinnedAt: Self.now, now: later) == .resets)
+        #expect(alice.sessions.downgradeEvidence(from: peer, sentAt: later, now: later) == .resets)
     }
 
     /// A frame the peer sealed on the old root before our re-root lands still opens (the `pqxdh` contract, §9, revision 15;

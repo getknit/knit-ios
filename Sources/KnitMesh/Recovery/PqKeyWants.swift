@@ -13,7 +13,7 @@ import KnitWire
 /// un-accept, a group left), never when it is asked or answered: a `keyreq` has no negative answer, and an answer can be
 /// swallowed by the receiver's seen set for its ten minutes (ADR 2026-12.w2fp, 2a's amendment).
 ///
-/// **When** (``plan(me:linked:kept:others:now:)``): the first ask ``graceMilliseconds`` after the want was first raised,
+/// **When** (``plan(me:linked:kept:others:keepSet:now:)``): the first ask ``graceMilliseconds`` after the want was first raised,
 /// so the `pqkeys` flood that came with the `pqv` has its time; then after a cooldown that starts at
 /// ``cooldownMilliseconds`` and doubles at each ask to ``maxCooldownMilliseconds``, as Android's `PqAskPlanner` does, so a
 /// want nobody can answer costs one small `keyreq` per 15 minutes, and one lands 10 to 30 minutes after a swallowed answer.
@@ -167,10 +167,14 @@ internal struct PqKeyWants: Sendable {
     /// holder (our linked neighbours whose pinned profile carries `CAP_PQ`) once the author is unlinked or has had its
     /// ``authorAloneAsks``: those of `kept`, in our keep set, first, and those of `others` only once every one of `kept`
     /// was asked in the cycle. `me` spreads the holders' order. Records each ask and doubles the want's cooldown. A want
-    /// with nobody to ask is not asked, and is due again at the next pass.
-    mutating func plan(me: NodeId, linked: Set<NodeId>, kept: [NodeId], others: [NodeId], now: Int64) -> [NodeId: [PqWant]] {
+    /// with nobody to ask is not asked, and is due again at the next pass. A want whose peer is outside `keepSet`, our keep
+    /// set, is held but not asked (the `pqxdh` contract, §5, revision 37): asking names the peer to neighbours, and a peer
+    /// outside the keep set is not locked, so no reset is owed to it. Asking resumes once it is back.
+    mutating func plan( // swiftlint:disable:this function_parameter_count - the four sets an ask reads, and now
+        me: NodeId, linked: Set<NodeId>, kept: [NodeId], others: [NodeId], keepSet: Set<NodeId>, now: Int64
+    ) -> [NodeId: [PqWant]] {
         var asks: [NodeId: [PqWant]] = [:]
-        for index in wants.indices {
+        for index in wants.indices where keepSet.contains(wants[index].peer) {
             var want = wants[index]
             guard now - want.firstWantedAt >= Self.graceMilliseconds, want.askedAt.map({ now - $0 >= want.cooldown }) ?? true else {
                 continue

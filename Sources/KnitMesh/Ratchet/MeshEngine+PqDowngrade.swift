@@ -84,35 +84,33 @@ extension MeshEngine {
         return true
     }
 
-    /// One refusal from a locked peer, counted (`pqDowngradeRefused`) and logged at info, naming its sender (knit-ios #56).
+    /// One refusal from a locked peer, counted (`pqDowngradeRefused`) and logged at info, naming its sender (knit-ios #56),
+    /// once per sender and frame id (§10, revision 37): a further copy of an id already counted counts nothing.
     private func countDowngrade(_ envelope: RelayEnvelope, from sender: NodeId, what: String) {
+        guard postQuantumState.countedRefusals.first(sender, id: envelope.id) else {
+            return
+        }
         postQuantumState.counts.pqDowngradeRefused += 1
         log.log(.info, "mesh refused a \(what) from \(sender) (\(envelope.id)): its post-quantum key is pinned")
     }
 
-    /// A counted refusal's answer, past its route's gates: the session layer's era and init gates, then one want for the
-    /// peer's `pqkeys` when this phone is not ready toward it, else the v4 reset when our floor is open.
+    /// A counted refusal's answer, past its route's gates: the session layer's era and init gates, then our v4 reset through
+    /// the owed-downgrade path (``oweResetAfterRefusal(from:envelope:now:)``), which asks for the peer's `pqkeys` when this
+    /// phone is not ready toward it and keeps the reset owed whenever it does not go (the `pqxdh` contract, §8, revision 37).
     private func answerDowngrade(from sender: NodeId, envelope: RelayEnvelope, now: Int64) {
-        guard let pinnedAt = pinnedAt(of: sender) else {
+        // A pin row read again: one that is gone, or a read that fails, answers nothing.
+        guard pinnedAt(of: sender) != nil else {
             return
         }
-        let evidence = ratchet.downgradeEvidence(from: sender, sentAt: envelope.sentAt, pinnedAt: pinnedAt, now: now)
+        let evidence = ratchet.downgradeEvidence(from: sender, sentAt: envelope.sentAt, now: now)
         guard evidence == .resets || evidence == .floored else {
             log.log(.debug, "mesh downgrade gate: \(envelope.id) from \(sender): \(evidence)")
             return
         }
-        guard readPostQuantumTarget(of: sender).kem != nil else {
-            log.log(.debug, "mesh downgrade gate: not ready toward \(sender), asking for its pqkeys")
-            wantPqKeys(of: sender, reason: .refusedClassicalInit)
-            return
-        }
-        guard evidence == .resets else {
-            return
-        }
-        _ = sendDowngradeReset(to: sender, frame: (id: envelope.id, sentAt: envelope.sentAt), remnant: false, now: now)
+        oweResetAfterRefusal(from: sender, envelope: envelope, now: now)
     }
 
-    /// What one attempt at a remnant's owed reset came to (``sendOwedDowngradeReset(to:frame:now:)``).
+    /// What one attempt at an owed reset came to (``sendOwedDowngradeReset(to:frame:remnant:counts:now:)``).
     enum OwedResetAttempt: Equatable {
         /// Sent: nothing is owed any more.
         case sent
@@ -122,12 +120,17 @@ extension MeshEngine {
         case declined
     }
 
-    /// The reset a classical remnant made owed (``oweResetAfterRemnant(_:_:)``), uncounted, through a counted refusal's own
-    /// path past its evidence gate, which our own post-quantum root would shut (the `pqxdh` contract, §8, revision 28): one
-    /// want for the peer's `pqkeys` when we are not ready, which its pin answers; our 6 h undecryptable floor; the roster's
-    /// budget; and qerd's declines in ``sendSessionReset(to:now:cause:)``. `frame` is the remnant's id and signed time.
-    func sendOwedDowngradeReset(to sender: NodeId, frame: (id: String, sentAt: Int64), now: Int64) -> OwedResetAttempt {
+    /// The owed downgrade reset toward `sender` (the `pqxdh` contract, §8, revisions 28 and 37): a counted refusal's, or the
+    /// one a classical `remnant` made owed (``oweResetAfterRemnant(_:_:)``), past its evidence gate. One want for the peer's
+    /// `pqkeys` when we are not ready, which its pin answers; our 6 h undecryptable floor; the roster's budget; and qerd's
+    /// declines in ``sendSessionReset(to:now:cause:)``. `frame` is the frame's id and signed time; `counts` only on a
+    /// refusal's first sight, which alone counts a roster decline. A refusal's id is reopened at the router before the
+    /// reset, so the peer's re-seal of it under the same id is not deduped.
+    func sendOwedDowngradeReset(
+        to sender: NodeId, frame: (id: String, sentAt: Int64), remnant: Bool, counts: Bool, now: Int64
+    ) -> OwedResetAttempt {
         guard readPostQuantumTarget(of: sender).kem != nil else {
+            log.log(.debug, "mesh downgrade gate: not ready toward \(sender), asking for its pqkeys")
             wantPqKeys(of: sender, reason: .refusedClassicalInit)
             return .waiting
         }
@@ -135,7 +138,10 @@ extension MeshEngine {
             log.log(.info, "mesh the reset owed \(sender) waits for our undecryptable floor")
             return .waiting
         }
-        return sendDowngradeReset(to: sender, frame: frame, remnant: true, now: now)
+        if !remnant {
+            _ = router.reopen(frame.id, sender: sender.string, now: clock.monotonicMilliseconds())
+        }
+        return sendDowngradeReset(to: sender, frame: frame, remnant: remnant, counts: counts, now: now)
     }
 
     /// Our v4 reset toward `sender` for the refusal or `remnant` of the frame `frame` names, within the roster's budget. Past
@@ -143,7 +149,7 @@ extension MeshEngine {
     /// the heuristic, so it is declined, uncounted, and stays owed (Android's `downgradeGates`, `InboundPipeline.kt:4485-4497`
     /// at knit-next's uncommitted stage 3).
     private func sendDowngradeReset(
-        to sender: NodeId, frame: (id: String, sentAt: Int64), remnant: Bool, now: Int64
+        to sender: NodeId, frame: (id: String, sentAt: Int64), remnant: Bool, counts: Bool, now: Int64
     ) -> OwedResetAttempt {
         // A direct contact is reset at once; a peer in the keep set only through a group roster draws on one budget of 4 an
         // hour, past which it falls back to the 3-frame heuristic, counted (the `pqxdh` contract, §8, revision 16).
@@ -154,7 +160,9 @@ extension MeshEngine {
                 log.log(.info, "mesh the reset owed \(sender) waits on the roster's hour")
                 return .declined
             }
-            postQuantumState.counts.pqRosterResetsDeclined += 1
+            if counts {
+                postQuantumState.counts.pqRosterResetsDeclined += 1
+            }
             log.log(.info, "mesh downgrade gate: the roster's reset budget is spent; \(sender) falls back to the heuristic")
             guard ratchet.noteUndecryptable(from: sender, frameId: frame.id, sentAt: frame.sentAt, now: now) else {
                 return .sent
@@ -178,7 +186,7 @@ extension MeshEngine {
 
     /// Whether `peer` is a direct contact (the `pqxdh` contract, §8, revision 16): its thread accepted, verified, or written
     /// in (``Acquaintances/knows(_:)``), read in a unit of its own; a read that fails says no.
-    private func isDirectContact(_ peer: NodeId) -> Bool {
+    func isDirectContact(_ peer: NodeId) -> Bool {
         // swiftlint:disable:next discouraged_optional_boolean - a unit's body answers nil to abandon; this one never does
         let read = stores.transactor.atomically { () -> Bool? in Acquaintances(reading: self).knows(peer) }
         guard case .committed(let direct) = read else {
@@ -261,14 +269,36 @@ extension MeshEngine {
     /// an accept or an unblock (the `pqxdh` contract, §8, revision 25). Anyone else's stays held, never dropped, a block
     /// included, and never sent at once: sending would widen #329, and dropping would lose the peer's re-seal of the window
     /// since the backup.
+    ///
+    /// A release declined for a reason that will clear keeps the hold (§8, revision 38, ``heldResetClears``): our own
+    /// classical reset inside its floor, no usable prekey, a failed send, or qerd's minute. It is retried at the next trigger
+    /// and at each heal, backing off from 60 s, doubling to 6 h (``retryHeldResets()``). Before anything is sealed, a reset
+    /// of ours that already went since the restore ends the hold, since it did the restore's job (``restoreDone(by:)``; after
+    /// revision 34 the usual outcome, the owed v4 reset going first), as Android's `AFTER_WIPE` answers "already went"
+    /// before it seals (`RatchetSessions.kt:1324-1327` at `138c15403`). So does our reset's ask sent again under a root we
+    /// adopted (``askResetAgain(of:)``). Any other decline ends the hold too, as the reset going does, and a restart.
     func releaseOwedReset(to peer: NodeId) {
         guard postQuantumState.owedResets.contains(peer), readPostQuantumTarget(of: peer).kem != nil, owedResetMayGo(to: peer) else {
             return
         }
-        postQuantumState.owedResets.remove(peer)
-        if case .declined(let reason) = sendSessionReset(to: peer, now: clock.wallMilliseconds(), cause: .unreadable) {
-            log.log(.info, "mesh the reset owed \(peer) since its pqkeys pinned did not go: \(reason)")
+        if let held = ratchet.session(of: peer), Self.restoreDone(by: held) {
+            endHeldReset(of: peer)
+            log.log(.info, "mesh the reset owed \(peer) since its pqkeys pinned did not go: a reset already went since the restore")
+            return
         }
+        guard case .declined(let reason) = sendSessionReset(to: peer, now: clock.wallMilliseconds(), cause: .unreadable) else {
+            endHeldReset(of: peer)
+            return
+        }
+        guard Self.heldResetClears.contains(reason) else {
+            endHeldReset(of: peer)
+            log.log(.info, "mesh the reset owed \(peer) since its pqkeys pinned did not go: \(reason)")
+            return
+        }
+        let monotonic = clock.monotonicMilliseconds()
+        let declines = (postQuantumState.owedResetRetries[peer]?.declines ?? 0) + 1
+        postQuantumState.owedResetRetries[peer] = (declines, RemnantResets.declineRetryAt(monotonic, declines: declines))
+        log.log(.info, "mesh the reset owed \(peer) since its pqkeys pinned did not go: \(reason); held for a retry")
     }
 
     /// Whether a held reset may go to `peer`: in the keep set, or on the roster of a group we hold and have not left, read in
@@ -321,14 +351,25 @@ extension MeshEngine {
         }
     }
 
-    /// Our abandoned reset's ask, sealed again under the session now held, as responder, and originated.
+    /// Our abandoned reset's ask, sealed again under the session now held, as responder, and originated, toward a peer in
+    /// the keep set alone (the `pqxdh` contract, §8, revision 37), read in a unit of its own: a peer outside it is not
+    /// locked, so it never refused our reset unread, and sealing on a never-sealed responder row would confirm it with no act
+    /// of the user (ADR 2026-12.a4f2, #377). A read that fails asks nothing.
     private func askResetAgain(of peer: NodeId) {
+        // swiftlint:disable:next discouraged_optional_boolean - a unit's body answers nil to abandon; this one never does
+        let kept = stores.transactor.atomically { () -> Bool? in inPqKeepSet(peer, blocked: stores.blocks.blockedNodeIds()) }
+        guard case .committed(true) = kept else {
+            log.log(.debug, "mesh asked \(peer) nothing again: not in the keep set")
+            return
+        }
         let ask = MessageContent(body: "", ctl: MessageContent.Control.sessionReset)
         let sealing = sealControl(ask, to: peer, in: ControlFrame(relay: true, sentAt: nil, attachmentHash: nil)) {
             RatchetOutbound.receiptPlan(to: stores.peers.peer(peer), ratchet: true)
         }
         if case .sealed(let sealed) = sealing {
             originateSealed(sealed)
+            // The peer's re-seal of its window is the restore's job: a held restore reset is done with (revision 38).
+            endHeldReset(of: peer)
             log.log(.info, "mesh asked \(peer) again for its re-seal, under the root we adopted over our own reset")
         }
     }

@@ -62,9 +62,9 @@ import Testing
         let result10 = wants.want(author, atLeast: 7, reason: .refusedClassicalInit, now: 10)
         #expect(result10 == .refreshed, "one want, never two")
         #expect(wants.peers == [author])
-        let result11 = wants.plan(me: me, linked: [author], kept: [], others: [], now: grace)
+        let result11 = wants.plan(me: me, linked: [author], kept: [], others: [], keepSet: [author], now: grace)
         #expect(result11[author] == [PqWant(nodeId: author.string, version: 7)])
-        let result12 = wants.plan(me: me, linked: [author], kept: [], others: [], now: grace + cooldown - 1)
+        let result12 = wants.plan(me: me, linked: [author], kept: [], others: [], keepSet: [author], now: grace + cooldown - 1)
         #expect(result12.isEmpty, "the same cooldown")
         wants.sweep(now: PqKeyWants.expiryMilliseconds + 11)
         #expect(wants.peers.isEmpty, "the same expiry")
@@ -73,15 +73,15 @@ import Testing
     @Test func theFirstAskWaitsOutTheGraceAndEachNextTheCooldown() {
         var wants = PqKeyWants()
         wants.want(author, atLeast: 3, reason: .keepSet, now: 0)
-        let result13 = wants.plan(me: me, linked: [author], kept: [], others: [], now: grace - 1)
+        let result13 = wants.plan(me: me, linked: [author], kept: [], others: [], keepSet: [author], now: grace - 1)
         #expect(result13.isEmpty, "the flood's time")
-        let result14 = wants.plan(me: me, linked: [author], kept: [], others: [], now: grace)
+        let result14 = wants.plan(me: me, linked: [author], kept: [], others: [], keepSet: [author], now: grace)
         #expect(result14.keys.sorted() == [author])
         // A raise renews the life but not the cooldown, and an ask renews neither.
         wants.want(author, atLeast: 3, reason: .keepSet, now: grace + 1)
-        let result15 = wants.plan(me: me, linked: [author], kept: [], others: [], now: grace + cooldown - 1)
+        let result15 = wants.plan(me: me, linked: [author], kept: [], others: [], keepSet: [author], now: grace + cooldown - 1)
         #expect(result15.isEmpty)
-        let result16 = wants.plan(me: me, linked: [author], kept: [], others: [], now: grace + cooldown)
+        let result16 = wants.plan(me: me, linked: [author], kept: [], others: [], keepSet: [author], now: grace + cooldown)
         #expect(result16.keys.sorted() == [author])
     }
 
@@ -93,9 +93,8 @@ import Testing
         let linked = Set([author] + holders)
         var asked: [[NodeId]] = []
         for round in 0..<6 {
-            let plan = wants.plan(
-                me: me, linked: linked, kept: holders + [author], others: [], now: grace + Int64(round) * PqKeyWants.maxCooldownMilliseconds
-            )
+            let now = grace + Int64(round) * PqKeyWants.maxCooldownMilliseconds
+            let plan = wants.plan(me: me, linked: linked, kept: holders + [author], others: [], keepSet: [author], now: now)
             asked.append(plan.keys.sorted())
         }
         #expect(asked[0] == [author] && asked[1] == [author], "the author alone for its first two")
@@ -112,8 +111,8 @@ import Testing
         wants.want(author, atLeast: 3, reason: .keepSet, now: 0)
         var asked: [NodeId] = []
         for round in 0..<(holders.count * 2) {
-            let plan = wants.plan(
-                me: me, linked: Set(holders), kept: holders, others: [], now: grace + Int64(round) * PqKeyWants.maxCooldownMilliseconds)
+            let now = grace + Int64(round) * PqKeyWants.maxCooldownMilliseconds
+            let plan = wants.plan(me: me, linked: Set(holders), kept: holders, others: [], keepSet: [author], now: now)
             #expect(plan.count == 1, "one neighbour an ask")
             asked += plan.keys
         }
@@ -126,7 +125,8 @@ import Testing
             (20..<28).map { n -> NodeId? in
                 var wants = PqKeyWants()
                 wants.want(author, atLeast: 3, reason: .keepSet, now: 0)
-                return wants.plan(me: fixtureNodeId(n), linked: Set(holders), kept: holders, others: [], now: grace).keys.first
+                return wants.plan(me: fixtureNodeId(n), linked: Set(holders), kept: holders, others: [], keepSet: [author], now: grace).keys
+                    .first
             })
         #expect(firsts.count > 1, "eight askers pick more than one first holder: \(firsts)")
     }
@@ -134,9 +134,9 @@ import Testing
     @Test func aWantWithNobodyToAskIsNotAskedAndKeepsItsTurn() {
         var wants = PqKeyWants()
         wants.want(author, atLeast: 3, reason: .keepSet, now: 0)
-        let result17 = wants.plan(me: me, linked: [], kept: [], others: [], now: grace)
+        let result17 = wants.plan(me: me, linked: [], kept: [], others: [], keepSet: [author], now: grace)
         #expect(result17.isEmpty)
-        let result18 = wants.plan(me: me, linked: [author], kept: [], others: [], now: grace + 1)
+        let result18 = wants.plan(me: me, linked: [author], kept: [], others: [], keepSet: [author], now: grace + 1)
         #expect(result18.keys.sorted() == [author], "asked once someone is")
     }
 
@@ -154,7 +154,7 @@ import Testing
         wants.want(author, atLeast: 3, reason: .keepSet, now: 0)
         var now = grace
         while now < PqKeyWants.expiryMilliseconds {
-            _ = wants.plan(me: me, linked: [author], kept: holders, others: [], now: now)
+            _ = wants.plan(me: me, linked: [author], kept: holders, others: [], keepSet: [author], now: now)
             now += cooldown
         }
         #expect(wants.peers == [author], "asked all along, and still wanted")
@@ -169,7 +169,7 @@ import Testing
         let other = fixtureNodeId(3)
         wants.want(author, atLeast: 3, reason: .keepSet, now: 0)
         wants.want(other, atLeast: 4, reason: .keepSet, now: 0)
-        let plan = wants.plan(me: me, linked: [], kept: [holders[0]], others: [], now: grace)
+        let plan = wants.plan(me: me, linked: [], kept: [holders[0]], others: [], keepSet: [author, other], now: grace)
         #expect(plan[holders[0]] == [PqWant(nodeId: author.string, version: 3), PqWant(nodeId: other.string, version: 4)])
     }
 
@@ -181,7 +181,7 @@ import Testing
         var asked: [Int64] = []
         var now: Int64 = 0
         while now <= 3_600_000 {
-            if !wants.plan(me: me, linked: [author], kept: [], others: [], now: now).isEmpty {
+            if !wants.plan(me: me, linked: [author], kept: [], others: [], keepSet: [author], now: now).isEmpty {
                 asked.append(now)
             }
             // The heal's re-raise every 15 minutes renews the life and never the cooldown.
@@ -201,15 +201,15 @@ import Testing
         var wants = PqKeyWants()
         wants.want(author, atLeast: 3, reason: .keepSet, now: 0)
         for step in [grace, grace + cooldown, grace + 3 * cooldown] {
-            let asked = wants.plan(me: me, linked: [author], kept: [], others: [], now: step)
+            let asked = wants.plan(me: me, linked: [author], kept: [], others: [], keepSet: [author], now: step)
             #expect(!asked.isEmpty, "asked at \(step)")
         }
         // The next is due 4 cooldowns on; an equal raise leaves it there.
         wants.want(author, atLeast: 3, reason: .keepSet, now: grace + 3 * cooldown + 1)
-        let early = wants.plan(me: me, linked: [author], kept: [], others: [], now: grace + 4 * cooldown)
+        let early = wants.plan(me: me, linked: [author], kept: [], others: [], keepSet: [author], now: grace + 4 * cooldown)
         #expect(early.isEmpty)
         wants.want(author, atLeast: 4, reason: .keepSet, now: grace + 4 * cooldown)
-        let reset = wants.plan(me: me, linked: [author], kept: [], others: [], now: grace + 4 * cooldown)
+        let reset = wants.plan(me: me, linked: [author], kept: [], others: [], keepSet: [author], now: grace + 4 * cooldown)
         #expect(reset[author] == [PqWant(nodeId: author.string, version: 4)], "a higher version is asked one cooldown on")
     }
 
@@ -221,7 +221,7 @@ import Testing
         var asked: [NodeId] = []
         for round in 0..<4 {
             let now = grace + Int64(round) * PqKeyWants.maxCooldownMilliseconds
-            asked += wants.plan(me: me, linked: Set(holders), kept: kept, others: strangers, now: now).keys
+            asked += wants.plan(me: me, linked: Set(holders), kept: kept, others: strangers, keepSet: [author], now: now).keys
         }
         #expect(Set(asked.prefix(2)) == Set(kept), "the keep set's first: \(asked)")
         #expect(Set(asked.suffix(2)) == Set(strangers), "a stranger only once they are used up")

@@ -70,7 +70,7 @@ public final class RatchetSessions {
     /// `RatchetSessions.kt:133-143` at `f018bc8ce`, the 2026-11-01 amendment to its ADR 2026-09.qerd): stamped beside
     /// ``confirmedAt`` when the answered init was a reset or a marker, a reclaim, or the winner of a race whose losing init
     /// we had resolved. Its adoption started the peer's one-minute floor no later than it sealed the answer, so
-    /// ``RatchetResetPolicy/plan(for:prekeyId:now:cause:answeredAt:replacedAt:towardReadyPeer:)`` declines every cause but after-wipe inside
+    /// ``RatchetResetPolicy/plan(for:prekeyId:now:cause:answeredAt:replacedAt:readyKpkid:)`` declines every cause but after-wipe inside
     /// it, whatever our role is now. A first contact the peer established stamps nothing. Cleared only by a forget; a
     /// restart forgets it, which costs only the floor this port had before it existed.
     var replacedAt: [NodeId: Int64] = [:]

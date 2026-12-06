@@ -124,7 +124,7 @@ extension MeshEngine {
 
     // MARK: Asking
 
-    /// Sends the `pqkeys` asks due now (``PqKeyWants/plan(me:linked:kept:others:now:)``): each to its author while linked,
+    /// Sends the `pqkeys` asks due now (``PqKeyWants/plan(me:linked:kept:others:keepSet:now:)``): each to its author while linked,
     /// and to one `CAP_PQ` neighbour more per ask once the author is unlinked or has had its two, those in our keep set
     /// first, as signed point-to-point `keyreq`s with `nodeIds` empty and at most ``KeyRequestContent/maxPqWants`` wants
     /// each. Run at link-up, at each 60 s re-offer and at heal, after the wants are raised; the cooldown is each want's, so
@@ -162,7 +162,13 @@ extension MeshEngine {
             return
         }
         let asks = keyExchange.pqWants.plan(
-            me: nodeId, linked: Set(neighbors), kept: found.kept, others: found.others, now: clock.monotonicMilliseconds())
+            me: nodeId,
+            linked: Set(neighbors),
+            kept: found.kept,
+            others: found.others,
+            keepSet: found.holds.keepSet,
+            now: clock.monotonicMilliseconds()
+        )
         for (target, wants) in asks.sorted(by: { $0.key < $1.key }) {
             for start in stride(from: 0, to: wants.count, by: KeyRequestContent.maxPqWants) {
                 let chunk = Array(wants[start..<min(start + KeyRequestContent.maxPqWants, wants.count)])

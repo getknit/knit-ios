@@ -2,7 +2,8 @@ import KnitCrypto
 import KnitStore
 import KnitWire
 
-/// Our own `pqkeys` frame (the `pqxdh` contract, §3 and §4; ADR 2026-12.w2fp): the KEM prekey rotates with the X25519 one,
+/// Our own `pqkeys` frame (the `pqxdh` contract, §3 and §4; ADR 2026-12.w2fp): the KEM prekey rotates on its own age, in the
+/// X25519 rotation's write when both are due,
 /// and each new KEM prekey is published once, in a frame signed once, kept before it airs, and named by the `pqv` our next
 /// profile carries beside `CAP_PQ`. Nothing here runs unless post-quantum is on (``PostQuantumMode/isOn``).
 extension MeshEngine {

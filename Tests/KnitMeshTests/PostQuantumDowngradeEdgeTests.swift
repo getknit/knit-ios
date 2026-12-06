@@ -13,9 +13,9 @@ import Testing
 @Suite struct PostQuantumDowngradeEdgeTests {
     let alice = TestPeer(seed: 1)
     let bob = TestPeer(seed: 2)
-    private static let day: Int64 = 86_400_000
+    static let day: Int64 = 86_400_000
     /// A profile's bits with neither the ratchet's nor `CAP_PQ`: a phone that never ran the ratchet.
-    private static let noRatchet: Int64 = 0xF
+    static let noRatchet: Int64 = 0xF
 
     /// Alice, post-quantum on, holding Android bob's profile with `capabilities` and his `pqkeys` pinned at her clock, and
     /// his thread accepted, so he is locked, unless `accepted` says not.
@@ -48,17 +48,23 @@ import Testing
 
     // MARK: Copies and unsigned frames
 
-    /// A copy of a refused flagged init arrives under the router's guard: it counts, every signed refusal from a locked peer
-    /// does, and answers nothing, so a re-served reset resets at most once (§8, revision 13).
-    @Test func aCopyOfARefusedInitCountsAndAnswersNothingMore() throws {
+    /// A copy of a refused flagged init arrives under the router's guard: an id already counted counts nothing more (§10,
+    /// revision 37) and answers nothing, so a re-served reset resets at most once (§8, revision 13). Another id of the same
+    /// sender counts, once.
+    @Test func aCopyOfARefusedInitCountsNothingMoreAndAnswersNothing() throws {
         let (fixture, android) = try locked()
         let now = fixture.clock.wallMilliseconds()
         let frame = try android.resetDm(to: alice, prekey: try fixture.ourPrekey(), id: frameIdOf("classical"), at: now)
         fixture.deliver(frame, from: android)
         #expect(refusals(fixture) == 1 && resetLines(fixture) == 1)
         fixture.deliver(frame, from: android)
-        #expect(refusals(fixture) == 2, "the copy counts")
-        #expect(resetLines(fixture) == 1, "and answers nothing")
+        fixture.deliver(frame, from: android)
+        #expect(refusals(fixture) == 1, "the copies count nothing")
+        #expect(resetLines(fixture) == 1, "and answer nothing")
+        let other = try v1(fixture, "classical-2")
+        fixture.deliver(other, from: bob)
+        fixture.deliver(other, from: bob)
+        #expect(refusals(fixture) == 2, "another id counts once")
     }
 
     /// An unflagged one, refused with no session held, is read read-only once our own v4 reset is out (the `pqxdh` contract,
@@ -241,6 +247,7 @@ import Testing
         fixture.clock.advance(PqKeysChurn.refillMilliseconds)
         fixture.deliver(try carol.pqKeys(version: now, id: frameIdOf("pqkeys-carol"), sentAt: now), from: carol)
         #expect(fixture.log.all.contains { $0.contains("mesh the reset owed \(carol.nodeId) since its pqkeys pinned did not go") })
+        // Carol's decline, a profile with no ratchet, will not clear, so it ends her hold (revision 38).
         #expect(fixture.engine.postQuantumState.owedResets == [TestPeer(seed: 4).nodeId])
     }
 }

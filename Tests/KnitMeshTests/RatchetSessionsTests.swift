@@ -58,6 +58,19 @@ import Testing
         #expect(inside == .some(nil), "inside a caller's unit it answers none")
     }
 
+    /// The at-once re-root's candidates at the heal (the `pqxdh` contract, §9): every classical session, confirmed or not,
+    /// read in a unit of its own, so a store that cannot read answers none.
+    @Test func classicalSessionPeersAreEverySessionHeldClassical() throws {
+        let refusing = RefusingRatchetStore()
+        let (alice, bob) = try RatchetSessionSide.pair(refusing: refusing)
+        #expect(alice.sessions.classicalSessionPeers()?.isEmpty == true)
+        _ = try alice.seal("one", now: Self.now)
+        #expect(alice.sessions.classicalSessionPeers() == [bob.nodeId], "unconfirmed too")
+        refusing.refuse(.reads)
+        #expect(alice.sessions.classicalSessionPeers() == nil, "a store that cannot read answers none")
+        refusing.refuse([])
+    }
+
     @Test func withNoSessionAndNoPrekeyNothingIsSealed() throws {
         let (alice, bob) = try RatchetSessionSide.pair()
         let answer = alice.sessions.sealDm(to: bob.identity.bundle, prekey: nil, plaintext: [1], aad: Self.aad, now: Self.now)

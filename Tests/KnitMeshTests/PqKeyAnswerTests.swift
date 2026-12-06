@@ -62,9 +62,9 @@ import Testing
         #expect(answer.serve.isEmpty && answer.oversize == 1 && answer.crossed == 1 && answer.skipped == 0)
     }
 
-    /// A fork's `keyreq` with 32 `pq` ids it knows we hold, and more past the cap: about five frames go in a burst, no
-    /// profile want of ours goes or is asked on, and nothing is wanted for what we lack.
-    @Test func aForksThirtyTwoWantsBuyAboutFiveFramesAndTouchNoProfileWant() {
+    /// A fork's `keyreq` with 32 `pq` ids it knows we hold, and more past the cap: its own stranger's bucket buys about two
+    /// frames in a burst (revision 37), no profile want of ours goes or is asked on, and nothing is wanted for what we lack.
+    @Test func aForksThirtyTwoWantsBuyAboutTwoFramesAndTouchNoProfileWant() {
         var exchange = KeyExchange()
         let profileWant = nodeId(900)
         let wanted = exchange.want(profileWant, me: me, now: 0)
@@ -78,13 +78,16 @@ import Testing
         let pq = decoded?.pq ?? []
         #expect(pq.count == KeyRequestContent.maxPqWants, "a reader keeps 32")
         let answer = exchange.onPqRequest(pq, from: asker, kept: false, now: 0, held: { held[$0] }, crossed: { _ in false })
-        #expect((4...5).contains(answer.serve.count), "about five 9 kB frames in a burst: \(answer.serve.count)")
+        #expect((1...2).contains(answer.serve.count), "about two 9 kB frames in its own burst: \(answer.serve.count)")
         #expect(answer.serve.count + answer.skipped == KeyRequestContent.maxPqWants)
         #expect(exchange.missingIds == [profileWant], "the profile want stands, and nothing else is wanted")
         #expect(exchange.pqWants.peers.isEmpty, "nothing is remembered for an asker")
     }
 
-    @Test func eachKeepSetAskerHasItsOwnBucketAndStrangersShareOne() {
+    /// A keep-set asker is charged a bucket of its own; a stranger a bucket of its own and one all strangers share (the
+    /// `pqxdh` contract, §5, revision 37), so one noisy stranger cannot starve the rest, and a crowd of them buys no more
+    /// than the shared bucket.
+    @Test func eachKeepSetAskerHasItsOwnBucketAndStrangersTheirOwnAndAShared() {
         var budget = PqKeyAnswerBudget()
         let frameBytes = 9000
         func burst(_ peer: NodeId, kept: Bool, now: Int64) -> Int {
@@ -92,16 +95,14 @@ import Testing
         }
         let perBurst = burst(asker, kept: true, now: 0)
         let secondKept = burst(second, kept: true, now: 0)
-        let firstStranger = burst(nodeId(1), kept: false, now: 0)
-        let secondStranger = burst(nodeId(2), kept: false, now: 0)
-        let contact = burst(nodeId(3), kept: true, now: 0)
-        // 1 KiB a second: the shared bucket's debt is repaid and it serves again.
+        let strangers = (1...6).map { burst(nodeId($0), kept: false, now: 0) }
+        let contact = burst(nodeId(9), kept: true, now: 0)
+        // The shared bucket's debt repaid, a stranger served before is held to its own bucket's refill.
         let refill = Int64(PqKeyAnswerBudget.burstBytes / PqKeyAnswerBudget.refillBytesPerSecond) * 1000
-        let refilled = burst(nodeId(4), kept: false, now: refill)
+        let refilled = burst(nodeId(7), kept: false, now: refill)
         #expect(perBurst == 5, "40 KiB on debt: five 9 kB frames")
         #expect(secondKept == perBurst, "another keep-set asker has its own")
-        #expect(firstStranger == perBurst, "the first stranger finds the shared bucket full")
-        #expect(secondStranger == 0, "a second stranger finds it spent")
+        #expect(strangers == [2, 2, 1, 0, 0, 0], "10 KiB each on debt, until the shared 40 KiB is spent")
         #expect(contact == perBurst, "and a contact is not starved by them")
         #expect(refilled > 0)
     }

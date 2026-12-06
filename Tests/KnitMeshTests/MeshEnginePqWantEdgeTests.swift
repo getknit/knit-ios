@@ -131,7 +131,8 @@ import Testing
         let holder = nodeId(501)
         let added = wants.want(author, atLeast: 3, reason: .keepSet, now: 0)
         #expect(added == .added)
-        let asks = wants.plan(me: nodeId(0), linked: [], kept: [holder, holder], others: [], now: PqKeyWants.graceMilliseconds)
+        let asks = wants.plan(
+            me: nodeId(0), linked: [], kept: [holder, holder], others: [], keepSet: [author], now: PqKeyWants.graceMilliseconds)
         #expect(asks == [holder: [PqWant(nodeId: author.string, version: 3)]])
     }
 
@@ -147,7 +148,7 @@ import Testing
         var asked: [NodeId] = []
         for _ in 0...PqKeyWants.maxAskedHolders + 1 {
             wants.want(author, atLeast: 3, reason: .keepSet, now: now)
-            let asks = wants.plan(me: nodeId(0), linked: [], kept: [], others: holders, now: now)
+            let asks = wants.plan(me: nodeId(0), linked: [], kept: [], others: holders, keepSet: [author], now: now)
             asked += asks.keys
             now += PqKeyWants.maxCooldownMilliseconds
         }

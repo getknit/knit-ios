@@ -263,7 +263,7 @@ disagree, the contract wins. The code cites the phases it was built in, 1, 2a (p
   - **Storage.** Schema `v33-post-quantum` adds the peers' post-quantum columns, `pqkeys_frames`, `own_pqkeys_frame`
     (with the spool wrapper), `own_profile.pqv` and five session columns, and fills `lastUnreadableResetAt` from
     `lastResetSentAt`, as Android's v42 does; it is tested from v21, v28 and v32. Frames kept to serve are the keep
-    set's newest and a 256 KiB pool for the rest, flood-only strangers evicted first, all within 2 MiB. Off and
+    set's newest and a 256 KiB pool for the rest, flood-only strangers evicted first (revision 37: the keep set's never). Off and
     undecided builds keep frames that pass the cheap checks, and never pin, count or ask.
   - **The doorbell:** `pqkeys` is upkeep and never rings (ADR 2026-09.khjj, amended).
 - **Fetching `pqkeys`** (contract §5).
@@ -427,6 +427,54 @@ default.
 - **Kept true by** `PeerPostQuantumTests` (a node built from the default options publishes only with the gate open),
   `LaunchPostQuantumTests` and `PostQuantumSessionLabTests` (a side with the switch on and the gate shut keeps v3 both
   ways).
+
+**Amended 2026-12-06 (the `pqxdh` contract, revisions 37 to 40): parity review round 1.** Every item both sides agreed,
+and the restore hold's retry. Still uncommitted on `feat/pqxdh` at `eb176ba6`.
+
+- **§3, the KEM prekey rotates on its own 7-day age.** A due rotation (`PrekeyRing.rotateIfDue`) mints a KEM prekey in
+  the same write only when the newest is a rotation old or none is kept, never a younger one, so a catch-up can't cut the
+  five-key window. A reinstall's forced rotation still mints both, as Android's `rotatePrekey` does.
+- **§5.** A one-off refused-init want is held but asked only while its peer is in the keep set (`PqKeyWants.plan`'s
+  `keepSet`). A stranger asking for `pqkeys` is charged a bucket of its own (10 KiB burst, 256 B/s) and the strangers'
+  shared one (`PqKeyAnswerBudget`). Keep-set frames are never evicted, and the 2 MiB backstop is gone; the 256 KiB pool
+  evicts strangers, then linked or rostered peers, oldest first (`PqKeysPool.evictions`). iOS already pushes its `pqkeys`
+  to the spool at once, within "by the next heal round".
+- **§7, our pending init in order** (`RatchetResetPolicy.plan`'s `readyKpkid`): a superseded prekey re-roots, either half
+  (the `pkid`, or the `kpkid` of a v4 init while ready); inside our own pending classical reset's floor, a reset of any
+  cause toward a ready peer is declined; then a classical init toward a ready peer is re-rooted. All before after-wipe.
+- **§8.** The pin-time rule is a v1 DM's alone: `downgradeEvidence`'s `beforePin` is gone. A counted refusal whose reset
+  doesn't go stays owed per sender in `RemnantResets`, beside the remnants' entries (`OwedRemnantReset.remnant`): retried
+  uncounted at the pin, at each heal and before a held restore reset, its lock and era gates run again, its id reopened;
+  declines back off from 60 s to 6 h, and the entry expires 24 h after its newest refusal. A newer refusal takes the entry
+  over, keeping its declines. The race re-seals: a win only while no peer init is anchored, a loss whenever the abandoned
+  init was our own re-root or reset. The re-ask after adopting over our own classical reset goes to a kept peer alone.
+  The owed refresh already raised the stored stamp to the larger, each clamped at its own read.
+- **§9.** A re-root carries `CTL_SESSION_RESET` over any pending classical reset of ours
+  (`RatchetResetPolicy.isPendingClassicalReset`: `lastResetSentAt > 0 && >= establishedAt`), whatever the previous-root
+  slot holds, so a restore's after-wipe mark on a first contact asks the locked peer's re-seal.
+- **§10.** `pqDowngradeRefused` counts each signed refused frame once per sender and id (`PqCountedRefusals`, 64 senders,
+  32 ids each, in memory).
+- **Revision 38, the restore hold's retry.** A held reinstalled-node reset whose release is declined for a reason that
+  will clear keeps the hold (`releaseOwedReset`, `heldResetClears`: our own reset inside its floor, no usable prekey, a
+  failed send), retried at the next trigger and at each heal past a back-off from 60 s to 6 h (`retryHeldResets`); the
+  heal retries no fresh hold. A decline once a v4 reset of ours went since the restore (`restoreDone`) ends the hold, the
+  usual outcome after revision 34. iOS's restore reset keeps its `UNREADABLE` cause, where Android's is `AFTER_WIPE`, so
+  "already went" is read off the session, not the reason. Any other decline ends the hold, as before; the contract names
+  no others.
+- **Revision 39, the security review's tiers.** The keep set's "never evicted" covers direct contacts alone
+  (`Acquaintances.knows`: accepted, verified or written to); a frame kept only through an accepted group's roster has its
+  own 2 MiB tier, oldest first (`PqKeysPool.Rank.roster`), and such a sender stays under the churn limit, since one
+  hostile contact can roster any number of identities it minted. A full owed table gives the roster-only debt owed
+  longest up to a direct contact's (`RemnantResets.owe`).
+- **Revision 40.** A race lost over our own re-root or a pending classical reset as §9 defines it
+  (`RatchetEngine.isPendingClassicalReset`, which `RatchetResetPolicy` now reads too) re-seals the day, so an after-wipe
+  mark on a first contact counts. §7's new rule for Android's dgj2 re-mark and resend has nothing to apply here: iOS has
+  no such path. Its only reinstall reset (ADR 2026-10.wcex) goes through `sendSessionReset(cause: .unreadable)` and
+  `RatchetResetPolicy.plan` like any reset, and `Cause` has no re-mark or resend case.
+- **Kept true by** `RatchetResetPolicyPqTests`, `RatchetSessionsPqTests`, `RatchetEngineTests+Lock`, `PrekeyRingPostQuantumTests`,
+  `PqRevision37Tests`, `PqKeyAnswerTests`, `PeerPostQuantumStoreTests`, `MeshEnginePqKeyRecoveryTests`,
+  `PostQuantumDowngradeEdgeTests` (`+OwedRefusal`, `+HeldRetry`), `PostQuantumEraLabTests+ReAsk` and `+OwedReset`, and
+  `PostQuantumBatchLabTests+RosterTier`.
 
 **Sources:**
 

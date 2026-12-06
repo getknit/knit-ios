@@ -217,15 +217,24 @@ public struct PrekeyRing: Sendable {
                 return nil
             }
         }
-        return try rotate(now: now, postQuantum: postQuantum)
+        return try rotate(now: now, postQuantum: postQuantum, kemOnlyIfDue: true)
     }
 
     /// Mints and keeps a new prekey whatever the newest one's age, and with `postQuantum` on a KEM prekey beside it in the
-    /// same write, the two in lockstep (the `pqxdh` contract, §3). A KEM mint that fails, or a `pqPrekeys` entry this build
+    /// same write: a reinstall's rotation, which mints both for the same reason, the old phone having maybe published ids
+    /// past the snapshot against other keys (Android's `rotatePrekey`, `IdentityKeyStore.kt:204-208` at `138c15403`).
+    public mutating func rotate(now: Int64, postQuantum: Bool) throws(Failure) -> Rotation {
+        try rotate(now: now, postQuantum: postQuantum, kemOnlyIfDue: false)
+    }
+
+    /// Mints and keeps a new prekey, and with `postQuantum` on a KEM prekey beside it in the same write, only when the KEM
+    /// prekey is due on its own age with `kemOnlyIfDue` (the `pqxdh` contract, §3, revision 37): none kept, or the newest a
+    /// rotation old. A due rotation never takes a younger KEM prekey with it, so a catch-up never cuts the five-key window
+    /// short. A KEM mint that fails, or a `pqPrekeys` entry this build
     /// cannot read, never stalls the X25519 rotation: the prekey rotates alone, the `pqPrekeys` entry stays as stored, and
     /// the failure comes back in ``Rotation/kemFailure``. With `postQuantum` off nothing post-quantum is minted, and every
     /// such entry is written back as it was.
-    public mutating func rotate(now: Int64, postQuantum: Bool) throws(Failure) -> Rotation {
+    private mutating func rotate(now: Int64, postQuantum: Bool, kemOnlyIfDue: Bool) throws(Failure) -> Rotation {
         let held = try Self.item(read(), of: identity)
         // Above every id stored, read or not, and every id this ring holds, in case the store lost one since it loaded.
         let id = ((held.prekeys.compactMap(\.id) + prekeys.map(\.id)).max() ?? 0) + 1
@@ -247,9 +256,12 @@ public struct PrekeyRing: Sendable {
         var kemFailure: Failure?
         if postQuantum {
             do {
-                let minted = try kemMint(now: now, beside: held.entries)
-                replacements.append((key: Self.kemPrekeysKey, value: .array(minted.list)))
-                kem = minted
+                let due = kemOnlyIfDue ? try kemDue(now: now, beside: held.entries) : true
+                if due {
+                    let minted = try kemMint(now: now, beside: held.entries)
+                    replacements.append((key: Self.kemPrekeysKey, value: .array(minted.list)))
+                    kem = minted
+                }
             } catch {
                 kemFailure = error
             }

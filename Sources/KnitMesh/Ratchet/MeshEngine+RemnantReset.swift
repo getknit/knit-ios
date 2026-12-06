@@ -14,7 +14,7 @@ extension MeshEngine {
     /// while the session held is post-quantum and confirmed and the remnant's init is newer than it, on the clock
     /// `establishedAt` is on, at most once per init ephemeral and once per peer per ``RemnantResets/floorMilliseconds``.
     /// After the open's unit committed. The reset then goes as a counted refusal's does, uncounted
-    /// (``sendOwedDowngradeReset(to:frame:now:)``), or stays owed for the pin and the heal. An unsigned frame raises
+    /// (``sendOwedDowngradeReset(to:frame:remnant:counts:now:)``), or stays owed for the pin and the heal. An unsigned frame raises
     /// nothing: the v3 door admits a classical init unsigned, and only a signed one is evidence (knit-next ADR 059).
     func oweResetAfterRemnant(_ delta: RatchetEngine.OpenDelta?, _ open: DirectOpen) {
         guard open.route.signed, open.route.origin == .firstVerdict, let delta, delta.readClassicalRemnant,
@@ -51,7 +51,28 @@ extension MeshEngine {
             declines: held?.declines ?? 0,
             retryAt: 0
         )
-        attempt(owed, toward: open.sender, now: monotonic)
+        attempt(owed, toward: open.sender, now: monotonic, counts: false)
+    }
+
+    /// Our v4 reset for a counted refusal of `envelope` from `sender`, past its evidence gate, through the owed-downgrade path
+    /// at once, and owed per sender whenever it does not go: not ready, inside our 6 h floor, declined by qerd, or past the
+    /// roster's budget for a remnant (the `pqxdh` contract, §8, revision 37). A frame signed later than the one owed takes
+    /// the entry over and restarts its day; one signed no later keeps it and its day, so a fork replaying old frames cannot
+    /// hold an entry past it. The declines carry over either way (Android's `PqOwedResets.owe`). The signed time is stored
+    /// clamped to our clock plus the skew bound, so a stamp far ahead cannot hold the entry.
+    func oweResetAfterRefusal(from sender: NodeId, envelope: RelayEnvelope, now: Int64) {
+        let monotonic = clock.monotonicMilliseconds()
+        let signedAt = min(envelope.sentAt, now &+ WireProtocol.maxFutureSkewMilliseconds)
+        let held = postQuantumState.remnantResets.owed(sender)
+        var owed: OwedRemnantReset
+        if let held, held.frameId == envelope.id || signedAt <= held.sentAt {
+            owed = held
+        } else {
+            owed = OwedRemnantReset(
+                frameId: envelope.id, sentAt: signedAt, initAt: signedAt, owedAt: monotonic, declines: held?.declines ?? 0, retryAt: 0)
+            owed.remnant = false
+        }
+        attempt(owed, toward: sender, now: monotonic, counts: true)
     }
 
     /// Tries again the reset a remnant made owed toward `peer` and that did not go: at its pin (`force`, whatever its
@@ -67,17 +88,31 @@ extension MeshEngine {
         guard force || monotonic >= owed.retryAt else {
             return
         }
-        guard readProfileLock(of: peer) == .locked, monotonic &- owed.owedAt < RemnantResets.ttlMilliseconds,
-            let session = ratchet.session(of: peer), Self.remnantPostdates(session, initAt: owed.initAt)
+        guard readProfileLock(of: peer) == .locked, monotonic &- owed.owedAt < RemnantResets.ttlMilliseconds, stillCallsForReset(owed, peer)
         else {
             postQuantumState.remnantResets.settle(peer)
             log.log(.info, "mesh the reset owed \(peer) is settled: nothing calls for it any more")
             return
         }
-        attempt(owed, toward: peer, now: monotonic)
+        attempt(owed, toward: peer, now: monotonic, counts: false)
     }
 
-    /// The heal's pass over every reset a remnant made owed.
+    /// Whether `owed` still calls for a reset toward `peer`, its own gate run again: a remnant's while the session held is
+    /// post-quantum, confirmed and older than the remnant's init (the clock rule alone, revision 33); a refusal's while its
+    /// frame is still evidence against the session held, its era and our own unconfirmed v4 init judged again (revision 37).
+    /// A session read that fails keeps a refusal's debt, which the reset's own unit then answers.
+    private func stillCallsForReset(_ owed: OwedRemnantReset, _ peer: NodeId) -> Bool {
+        guard owed.remnant else {
+            let evidence = ratchet.downgradeEvidence(from: peer, sentAt: owed.sentAt, now: clock.wallMilliseconds())
+            return evidence != .preEra && evidence != .meetsOwnInit
+        }
+        guard let session = ratchet.session(of: peer), Self.remnantPostdates(session, initAt: owed.initAt) else {
+            return false
+        }
+        return true
+    }
+
+    /// The heal's pass over every owed downgrade reset, a remnant's or a refusal's.
     func retryOwedRemnantResets() {
         for peer in postQuantumState.remnantResets.owedPeers {
             retryOwedRemnantReset(of: peer, force: false)
@@ -85,9 +120,10 @@ extension MeshEngine {
     }
 
     /// One attempt at `owed` toward `peer` at `now` (monotonic): settled when sent, else kept, a decline backing off.
-    private func attempt(_ owed: OwedRemnantReset, toward peer: NodeId, now: Int64) {
+    private func attempt(_ owed: OwedRemnantReset, toward peer: NodeId, now: Int64, counts: Bool) {
         var next = owed
-        switch sendOwedDowngradeReset(to: peer, frame: (id: owed.frameId, sentAt: owed.sentAt), now: clock.wallMilliseconds()) {
+        let frame = (id: owed.frameId, sentAt: owed.sentAt)
+        switch sendOwedDowngradeReset(to: peer, frame: frame, remnant: owed.remnant, counts: counts, now: clock.wallMilliseconds()) {
         case .sent:
             postQuantumState.remnantResets.settle(peer)
             return
@@ -97,6 +133,8 @@ extension MeshEngine {
             next.declines += 1
             next.retryAt = RemnantResets.declineRetryAt(now, declines: next.declines)
         }
+        // Read only now that it is owed, after the send's own reads: a full table keeps a direct contact's debt (revision 39).
+        next.direct = isDirectContact(peer)
         postQuantumState.remnantResets.owe(peer, next)
     }
 
@@ -162,11 +200,17 @@ internal struct RemnantResets: Sendable {
         owing[peer]
     }
 
-    /// Keeps `peer`'s owed reset for a retry; past ``maxPeers`` peers a new one is not kept, and its peer's next remnant
-    /// raises it again.
+    /// Keeps `peer`'s owed reset for a retry. At ``maxPeers`` peers a direct contact's new debt takes the slot of the
+    /// roster-only debt owed longest (the `pqxdh` contract, §8, revision 39), so a swarm of roster-only identities one hostile
+    /// contact minted cannot push a contact's debt out; any other new debt is not kept, and its peer's next refusal or
+    /// remnant raises it again.
     mutating func owe(_ peer: NodeId, _ owed: OwedRemnantReset) {
-        guard owing[peer] != nil || owing.count < Self.maxPeers else {
-            return
+        if owing[peer] == nil, owing.count >= Self.maxPeers {
+            let rosterOnly = owing.filter { !$0.value.direct }
+            guard owed.direct, let out = rosterOnly.min(by: { ($0.value.owedAt, $0.key) < ($1.value.owedAt, $1.key) }) else {
+                return
+            }
+            owing[out.key] = nil
         }
         owing[peer] = owed
     }
@@ -210,9 +254,9 @@ internal struct RemnantResets: Sendable {
     }
 }
 
-/// One reset a classical remnant made owed: the remnant's frame id and signed time, all the reset's path reads of it; its
-/// newest init's stamp, which each retry checks against the session then held; when its newest remnant was read and when it
-/// may run again, on the monotonic clock; and how often it was declined.
+/// One owed downgrade reset, a classical remnant's or a counted refusal's: the frame id and signed time, all the reset's
+/// path reads of it; its newest init's stamp, which each retry checks against the session then held; when its newest
+/// remnant was read and when it may run again, on the monotonic clock; and how often it was declined.
 internal struct OwedRemnantReset: Sendable, Equatable {
     let frameId: String
     let sentAt: Int64
@@ -220,4 +264,9 @@ internal struct OwedRemnantReset: Sendable, Equatable {
     var owedAt: Int64
     var declines: Int
     var retryAt: Int64
+    /// Whether a classical remnant raised it (F4), else a counted refusal whose reset did not go (revision 37), whose frame's
+    /// signed time its retries judge by and whose id they reopen.
+    var remnant = true
+    /// Whether its peer is a direct contact, which a full table keeps over a roster-only peer's debt (revision 39).
+    var direct = true
 }

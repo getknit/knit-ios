@@ -18,7 +18,8 @@ extension PostQuantumDowngradeEdgeTests {
     @Test func anOwedResetWaitsWhileWeAreNotReady() throws {
         let (fixture, _) = try locked()
         fixture.clock.advance(PqKeyWants.prekeyMaxAgeMilliseconds + 1)
-        let attempt = fixture.engine.sendOwedDowngradeReset(to: bob.nodeId, frame: remnant(fixture), now: fixture.clock.wallMilliseconds())
+        let attempt = fixture.engine.sendOwedDowngradeReset(
+            to: bob.nodeId, frame: remnant(fixture), remnant: true, counts: false, now: fixture.clock.wallMilliseconds())
         #expect(attempt == .waiting && resetLines(fixture) == 0)
     }
 
@@ -27,7 +28,8 @@ extension PostQuantumDowngradeEdgeTests {
         let failable = FailableStores()
         let (fixture, _) = try locked(stores: failable.stores)
         failable.ratchet.failsSessions = true
-        let attempt = fixture.engine.sendOwedDowngradeReset(to: bob.nodeId, frame: remnant(fixture), now: fixture.clock.wallMilliseconds())
+        let attempt = fixture.engine.sendOwedDowngradeReset(
+            to: bob.nodeId, frame: remnant(fixture), remnant: true, counts: false, now: fixture.clock.wallMilliseconds())
         failable.ratchet.failsSessions = false
         #expect(attempt == .waiting && resetLines(fixture) == 0)
     }
@@ -45,11 +47,13 @@ extension PostQuantumDowngradeEdgeTests {
             fixture.engine.postQuantumState.rosterResets.take(now: monotonic)
         }
         let frame = remnant(fixture)
-        let declined = fixture.engine.sendOwedDowngradeReset(to: bob.nodeId, frame: frame, now: fixture.clock.wallMilliseconds())
+        let declined = fixture.engine.sendOwedDowngradeReset(
+            to: bob.nodeId, frame: frame, remnant: true, counts: false, now: fixture.clock.wallMilliseconds())
         #expect(declined == .declined && resetLines(fixture) == 0)
         #expect(fixture.engine.postQuantumCounts.pqRosterResetsDeclined == 0, "uncounted")
         fixture.clock.advance(3_600_000)
-        let sent = fixture.engine.sendOwedDowngradeReset(to: bob.nodeId, frame: frame, now: fixture.clock.wallMilliseconds())
+        let sent = fixture.engine.sendOwedDowngradeReset(
+            to: bob.nodeId, frame: frame, remnant: true, counts: false, now: fixture.clock.wallMilliseconds())
         #expect(sent == .sent && resetLines(fixture) == 1)
     }
 }

@@ -213,7 +213,7 @@ extension RatchetSessions {
     }
 
     /// Seals a session reset toward `peer`, the marker ``resetPlaintext`` names, unless the peer would refuse it
-    /// (`sealResetDm`, `RatchetSessions.kt:313-384`, knit-next ADR 2026-09.qerd): ``RatchetResetPolicy/plan(for:prekeyId:now:cause:answeredAt:replacedAt:towardReadyPeer:)``
+    /// (`sealResetDm`, `RatchetSessions.kt:313-384`, knit-next ADR 2026-09.qerd): ``RatchetResetPolicy/plan(for:prekeyId:now:cause:answeredAt:replacedAt:readyKpkid:)``
     /// decides from the session held, its persisted `lastResetSentAt`, when the peer answered our own init, and when it took
     /// one as a replacement.
     ///
@@ -252,9 +252,10 @@ extension RatchetSessions {
             }
             do {
                 let stamp = cause == .pqRoot ? ResetStamp.pqRoot(now) : .reset(now)
-                // A re-root over our own pending classical reset asks what that reset asked (§9, revision 18): it carries
-                // `CTL_SESSION_RESET`, so the peer runs its reset arm, the day's re-seal and the seed flush.
-                if cause == .pqRoot, let held, Self.pendingResetInit(held) != nil, !held.pq.postQuantum {
+                // A re-root over our own pending classical reset asks what that reset asked (§9, revisions 18 and 37): it
+                // carries `CTL_SESSION_RESET`, so the peer runs its reset arm, the day's re-seal and the seed flush, whatever
+                // the previous-root slot holds, so a restore's after-wipe mark on a pending first contact asks it too.
+                if cause == .pqRoot, let held, RatchetResetPolicy.isPendingClassicalReset(held) {
                     request = SealRequest(plaintext: SealPlaintext(named: Self.resetPlaintext), aad: aad, prekey: prekey, now: now)
                 }
                 guard let reset = try sealReset(plan, held: held, to: peer, prekey: prekey, kem: target.kem, request: request, stamp: stamp)

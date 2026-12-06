@@ -65,16 +65,17 @@ extension RatchetSessionsPqTests {
 
     // MARK: A downgrade's evidence
 
-    /// Our own classical init pending, a refusal sealed inside its era but before the pin less the skew bound is the peer's
-    /// past: no reset.
-    @Test func aRefusalFromBeforeThePinOverOurPendingClassicalInitIsThePeersPast() throws {
+    /// Our own classical init pending, a refusal sealed inside its era resets whenever the pin came: the pin-time rule is a
+    /// v1 DM's alone (the `pqxdh` contract, §8, revision 37), and `isLiveEvidence` already settles a frame from before the era.
+    @Test func aRefusalInsideTheEraOverOurPendingClassicalInitResetsWhateverThePin() throws {
         let (alice, bob) = (try Side(), try Side())
         _ = try alice.seal("hello", to: bob)
         let peer = bob.identity.nodeId
-        let skew = WireProtocol.maxFutureSkewMilliseconds
-        let pinnedAt = Self.now + skew + 1
-        #expect(alice.sessions.downgradeEvidence(from: peer, sentAt: Self.now, pinnedAt: pinnedAt, now: pinnedAt) == .beforePin)
-        #expect(alice.sessions.downgradeEvidence(from: peer, sentAt: Self.now + 1, pinnedAt: pinnedAt, now: pinnedAt) == .resets)
+        let later = Self.now + WireProtocol.maxFutureSkewMilliseconds + 1
+        #expect(alice.sessions.downgradeEvidence(from: peer, sentAt: Self.now, now: later) == .resets)
+        #expect(
+            alice.sessions.downgradeEvidence(from: peer, sentAt: Self.now - WireProtocol.maxFutureSkewMilliseconds - 1, now: later)
+                == .preEra)
     }
 
     @Test func aDowngradesEvidenceOverAStoreThatCannotBeReadMovesNothing() {
@@ -82,9 +83,9 @@ extension RatchetSessionsPqTests {
         let sessions = RatchetSessions(identity: IdentityKeys.generate(), store: store, transactor: store.transactor)
         let peer = IdentityKeys.generate().nodeId
         store.refuse(.reads)
-        #expect(sessions.downgradeEvidence(from: peer, sentAt: Self.now, pinnedAt: Self.now, now: Self.now) == .unreadable)
+        #expect(sessions.downgradeEvidence(from: peer, sentAt: Self.now, now: Self.now) == .unreadable)
         store.refuse([])
-        #expect(sessions.downgradeEvidence(from: peer, sentAt: Self.now, pinnedAt: Self.now, now: Self.now) == .resets)
+        #expect(sessions.downgradeEvidence(from: peer, sentAt: Self.now, now: Self.now) == .resets)
     }
 
     // MARK: Opening

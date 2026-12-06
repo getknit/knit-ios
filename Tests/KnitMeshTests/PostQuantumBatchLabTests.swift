@@ -10,7 +10,7 @@ import Testing
 /// re-seal of the whole unacked day, an unreadable lock leaving the frame for the replay, the at-once burst through the
 /// engine, and the roster's shared reset budget.
 @Suite struct PostQuantumBatchLabTests {
-    private let alice = TestPeer(seed: 1)
+    let alice = TestPeer(seed: 1)
     private let bob = TestPeer(seed: 2)
     private static let minute: Int64 = 60_000
 
@@ -172,8 +172,9 @@ import Testing
             let created = try #require(fixture.engine.createGroup(with: members))
             fixture.stores.conversations.accept(created.id)
         }
-        // In the keep set first, so the churn limit on strangers leaves their pqkeys alone.
+        // In the keep set first. A roster-only peer stays under the churn limit (revision 39), so they come at its refill.
         for (index, android) in ([fork] + roster).enumerated() {
+            fixture.clock.advance(PqKeysChurn.refillMilliseconds)
             fixture.deliver(try android.peer.pqKeys(version: start, id: frameIdOf("pqkeys-\(index)"), sentAt: start), from: android.peer)
         }
         #expect(roster.allSatisfy { fixture.postQuantum(of: $0.peer)?.isPinned == true })

@@ -172,7 +172,8 @@ extension MeshEngine {
     }
 
     /// Whether `sender`'s frame passes the churn limit (``PqKeysChurn``): within the sender's interval and the shared
-    /// bucket it does, recorded; past either, only from a sender in the keep set, read in a unit of its own and only then,
+    /// bucket it does, recorded; past either, only from a direct contact (revision 39: a peer kept only through a group
+    /// roster, which one hostile contact can mint without bound, stays under the limit), read in a unit of its own and only then,
     /// so the keep set is never read for a frame the limit lets through (the blobs design pass). A unit that fails admits
     /// nothing.
     private func admitPastChurn(_ sender: NodeId) -> PqKeysAdmission? {
@@ -180,7 +181,9 @@ extension MeshEngine {
             return .churn
         }
         // swiftlint:disable:next discouraged_optional_boolean - a unit's body answers nil to abandon; this one never does
-        let keep = stores.transactor.atomically { () -> Bool? in inPqKeepSet(sender, blocked: stores.blocks.blockedNodeIds()) }
+        let keep = stores.transactor.atomically { () -> Bool? in
+            !stores.blocks.blockedNodeIds().contains(sender) && Acquaintances(reading: self).knows(sender)
+        }
         return keep == .committed(true) ? .keepSet : nil
     }
 
@@ -259,8 +262,9 @@ extension MeshEngine {
     }
 
     /// How the pool ranks a sender (``PqKeysPool``), every store read made at the first call alone, which comes only once
-    /// the pool is over its cap: the keep set; then a peer linked now or on the roster of a group we hold; then the rest,
-    /// a blocked peer among them. Only inside a unit.
+    /// the pool is over its cap: a direct contact (``Acquaintances/knows(_:)``, §8's revision-16 split); then a peer in the
+    /// keep set only through an accepted group's roster (revision 39); then a peer linked now or on the roster of a group we
+    /// hold; then the rest, a blocked peer among them. Only inside a unit.
     private func pqKeysRanking() -> (NodeId) -> PqKeysPool.Rank {
         var read: PqRankInputs?
         return { [self] peer in
@@ -275,8 +279,11 @@ extension MeshEngine {
             if inputs.blocked.contains(peer) {
                 return .stranger
             }
-            if isAccepted(peer, inputs.known, blocked: inputs.blocked) {
+            if inputs.known.knows(peer) {
                 return .keep
+            }
+            if isAccepted(peer, inputs.known, blocked: inputs.blocked) {
+                return .roster
             }
             return transport.isLinked(peer) || inputs.members.contains(ExactKey(peer.string)) ? .known : .stranger
         }

@@ -4,7 +4,7 @@ import KnitWire
 
 extension RatchetSessions {
     /// The reset plan for `held` toward `peer`, its `prekey` pinned and `target` read in the caller's unit: qerd's
-    /// (``RatchetResetPolicy/plan(for:prekeyId:now:cause:answeredAt:replacedAt:towardReadyPeer:)``) from the floors held
+    /// (``RatchetResetPolicy/plan(for:prekeyId:now:cause:answeredAt:replacedAt:readyKpkid:)``) from the floors held
     /// here, under the post-quantum rules below.
     func resetPlan( // swiftlint:disable:this function_parameter_count - the row, the peer, its prekey, the target, the cause, now
         for held: RatchetEngine.SessionState?, toward peer: NodeId, prekey: PeerPrekey, target: PostQuantumTarget,
@@ -17,7 +17,7 @@ extension RatchetSessions {
             cause: cause,
             answeredAt: confirmedAt[peer],
             replacedAt: replacedAt[peer],
-            towardReadyPeer: target.kem != nil
+            readyKpkid: target.kem?.id
         )
         return Self.resetPlan(plan, cause: cause, target: target, held: held, now: now)
     }
@@ -37,7 +37,8 @@ extension RatchetSessions {
                 guard let held, !held.pq.postQuantum, target.kem != nil else {
                     return plan.declined("no classical session toward a ready peer to re-root")
                 }
-                if pendingResetInit(held) != nil, now &- held.lastResetSentAt < RatchetResetPolicy.resetReplacementMilliseconds {
+                let floor = RatchetResetPolicy.resetReplacementMilliseconds
+                if RatchetResetPolicy.isPendingClassicalReset(held), now &- held.lastResetSentAt < floor {
                     return plan.declined("our reset is still on its way")
                 }
                 if !held.weAreInitiator, now <= held.establishedAt &+ WireProtocol.maxFutureSkewMilliseconds {

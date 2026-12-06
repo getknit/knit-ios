@@ -230,6 +230,27 @@ import Testing
         #expect(mark.version == EncEnvelope.Version.ratchet && mark.ratchet?.flags == RatchetHeader.resetFlag)
     }
 
+    /// A re-root over a restore's after-wipe mark on a pending first contact carries `CTL_SESSION_RESET` (§9, revision 37):
+    /// the mark is a pending classical reset with no previous root, and the locked peer must re-seal its window since the
+    /// backup. Inside the mark's minute the re-root waits (§7, revision 37).
+    @Test func aReRootOverAnAfterWipeMarkOnAFirstContactAsksTheReset() throws {
+        let (alice, bob) = (try Side(), try Side())
+        _ = try alice.seal("hello", to: bob)
+        guard case .sealed(_, let marked) = try alice.reset(to: bob, now: Self.now + 1, cause: .afterWipe) else {
+            Issue.record("the mark goes")
+            return
+        }
+        #expect(marked.action == .mark && alice.session(with: bob)?.prevRoot == nil)
+        alice.ready(toward: bob)
+        guard case .declined = try alice.reRoot(to: bob, now: Self.now + 2) else {
+            Issue.record("inside the mark's minute the re-root waits")
+            return
+        }
+        let reRoot = try sealedReset(try alice.reRoot(to: bob, now: Self.now + 1 + RatchetResetPolicy.resetReplacementMilliseconds))
+        #expect(reRoot.reRooted && reRoot.envelope.version == EncEnvelope.Version.pqInit)
+        #expect(try bob.open(reRoot.envelope, from: alice) == RatchetSessions.resetPlaintext, "CTL_SESSION_RESET, not CTL_PQ_ROOT")
+    }
+
     @Test func aReRootKeepsTheDrainedRootsKind() throws {
         let (alice, bob) = (try Side(), try Side())
         alice.ready(toward: bob)

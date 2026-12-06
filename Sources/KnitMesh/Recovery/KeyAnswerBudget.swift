@@ -46,6 +46,14 @@ internal struct KeyAnswerBudget: Sendable {
         self.refillBytesPerSecond = Double(refillBytesPerSecond)
     }
 
+    /// Whether `peer` would be served at `now`: its refilled balance is above zero. Charges nothing.
+    func admits(_ peer: NodeId, now: Int64) -> Bool {
+        guard let bucket = buckets.first(where: { $0.peer == peer }) else {
+            return true
+        }
+        return bucket.balance + Double(max(0, now - bucket.at)) * refillBytesPerSecond / Self.millisecondsPerSecond > 0
+    }
+
     /// Whether `peer` may be served `bytes` at `now`, charging them if so: it may while its refilled balance is above zero,
     /// however far the charge takes it below. The bucket moves to the back either way.
     mutating func charge(_ bytes: Int, to peer: NodeId, now: Int64) -> Bool {
@@ -65,8 +73,9 @@ internal struct KeyAnswerBudget: Sendable {
 
 /// What the `pqkeys` frames we serve on request may cost (the `pqxdh` contract, §5's budget; ADR 2026-12.w2fp, phase 2b):
 /// an asker in our keep set is charged a bucket of its own, keyed on its HELLO id as ``KeyAnswerBudget`` keys; every other
-/// asker draws on one bucket they share, so a crowd of fresh identities, each free to mint, buys no more than one honest
-/// asker's worth, and never a keep-set asker's. Each bucket holds ``burstBytes`` and refills by ``refillBytesPerSecond``,
+/// asker is charged a bucket of its own and one they all share (revision 37), so a crowd of fresh identities, each free to
+/// mint, buys no more than one honest asker's worth, never a keep-set asker's, and one noisy stranger cannot starve the
+/// rest. Each bucket holds ``burstBytes`` and refills by ``refillBytesPerSecond``,
 /// on debt as the profiles' does: about five 9 kB frames at once, then one about every 9 s. A `keyreq` carries at most 32
 /// wants, so without it one request could buy about 300 kB, as often as its asker liked.
 ///
@@ -81,12 +90,19 @@ internal struct PqKeyAnswerBudget: Sendable {
     private static let millisecondsPerSecond = 1000.0
 
     private var keptAskers = KeyAnswerBudget(burstBytes: burstBytes, refillBytesPerSecond: refillBytesPerSecond)
+    /// The bytes one stranger's own bucket may serve in a burst: about one `pqkeys` frame, on debt, a quarter of the shared
+    /// bucket, so one noisy stranger leaves the rest of it to others.
+    static let strangerBurstBytes = 10_240
+    /// The bytes a second one stranger's own bucket refills by.
+    static let strangerRefillBytesPerSecond = 256
+    /// Each stranger's own bucket, beside the shared one.
+    private var strangers = KeyAnswerBudget(burstBytes: strangerBurstBytes, refillBytesPerSecond: strangerRefillBytesPerSecond)
     /// The strangers' shared balance, on debt as a bucket's, and when it was last counted; `nil` before the first charge,
     /// which finds it full.
     private var shared: (balance: Double, at: Int64)?
 
-    /// Whether `asker` may be served `bytes` at `now`, charging its own bucket when it is `kept`, in our keep set, and the
-    /// strangers' shared one otherwise.
+    /// Whether `asker` may be served `bytes` at `now`, charging its own bucket when it is `kept`, in our keep set, and
+    /// otherwise its own stranger's bucket and the strangers' shared one, only when both admit it.
     mutating func charge(_ bytes: Int, to asker: NodeId, kept: Bool, now: Int64) -> Bool {
         if kept {
             return keptAskers.charge(bytes, to: asker, now: now)
@@ -96,7 +112,10 @@ internal struct PqKeyAnswerBudget: Sendable {
             shared.map { held in
                 min(burst, held.balance + Double(max(0, now - held.at)) * Double(Self.refillBytesPerSecond) / Self.millisecondsPerSecond)
             } ?? burst
-        let admitted = balance > 0
+        let admitted = balance > 0 && strangers.admits(asker, now: now)
+        if admitted {
+            _ = strangers.charge(bytes, to: asker, now: now)
+        }
         shared = (admitted ? balance - Double(bytes) : balance, now)
         return admitted
     }

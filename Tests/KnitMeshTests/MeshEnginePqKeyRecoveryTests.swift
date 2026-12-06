@@ -215,9 +215,9 @@ import Testing
         #expect(asked.contains(bob.nodeId) && asked.contains(alice.nodeId), "bob, then alice too after two asks")
     }
 
-    /// Revision 8's hook: a pinned stranger, outside the keep set and so not locked (revision 10), raises one want, asked as
-    /// any other.
-    @Test func aRefusedInitsWantReachesAPinnedStrangerOutsideTheKeepSet() throws {
+    /// Revision 8's hook: a pinned stranger, outside the keep set and so not locked (revision 10), raises one want, held but
+    /// never asked while it stays outside (revision 37: asking names it to neighbours); asked of the author once it is kept.
+    @Test func aRefusedInitsWantForAPinnedStrangerIsAskedOnlyOnceItIsKept() throws {
         let alices = try engine(alice, seed: 7, accepting: [])
         let version = EngineFixture.start - minute
         alices.deliver(try paul.profile(publishedAt: version, capabilities: 0xFFF | Capabilities.pq.rawValue, pqv: version), from: paul)
@@ -236,7 +236,10 @@ import Testing
         alices.link(paul)
         alices.transport.clear()
         alices.advance(PqKeyWants.graceMilliseconds + minute)
-        #expect(pqAsks(alices).map(\.to) == [paul.nodeId], "asked of the author, as any want")
+        #expect(pqAsks(alices).isEmpty, "held, never asked outside the keep set")
+        alices.stores.conversations.accept(paul.nodeId.string)
+        alices.advance(PqKeyWants.graceMilliseconds + minute)
+        #expect(pqAsks(alices).map(\.to) == [paul.nodeId], "asked of the author once kept, as any want")
     }
 }
 

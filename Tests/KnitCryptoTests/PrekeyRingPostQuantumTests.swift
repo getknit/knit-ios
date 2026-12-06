@@ -95,6 +95,31 @@ struct PrekeyRingPostQuantumTests {
         #expect(try load(identity, store).kemPrekeys.map(\.id) == [6, 5, 4, 3, 2])
     }
 
+    /// The KEM prekey rotates on its own 7-day age (the `pqxdh` contract, §3, revision 37): an X25519 rotation never takes a
+    /// younger KEM prekey with it, and one due rides the X25519 rotation's write. The item read back keeps exactly that.
+    @Test func theKemPrekeyRotatesOnItsOwnAgeNeverWithAYoungerOne() throws {
+        let identity = try keys(1)
+        let store = MemorySecretStore(secret: identity.storedForm, refuses: false)
+        var ring = try load(identity, store)
+        try ring.rotate(now: start)
+        // The KEM prekey minted alone, three days after the X25519 one.
+        let first = try #require(try ring.mintKemPrekeyIfDue(now: start + 3 * week / 7))
+        // A week after the X25519 prekey: its rotation is due, the KEM prekey four days old is not.
+        let rotation = try #require(try ring.rotateIfDue(now: start + week, postQuantum: true))
+        #expect(rotation.prekey.id == 2 && rotation.kemPrekey == nil && rotation.kemFailure == nil, "the X25519 prekey alone")
+        #expect(try load(identity, store).kemPrekeys.map(\.id) == [first.id], "the item keeps the one KEM prekey")
+        // A week after the KEM prekey's mint, the heal mints it on its own age.
+        #expect(try ring.mintKemPrekeyIfDue(now: start + 10 * week / 7 - 1) == nil)
+        #expect(try ring.mintKemPrekeyIfDue(now: start + 10 * week / 7)?.id == 2)
+        // Both due together: one write carries both.
+        let writes = store.writes
+        let both = try #require(try ring.rotateIfDue(now: start + 3 * week, postQuantum: true))
+        #expect(both.kemPrekey?.id == 3 && store.writes == writes + 1)
+        #expect(try load(identity, store).kemPrekeys.map(\.id) == [3, 2, 1])
+        // A reinstall's forced rotation mints both, whatever the KEM prekey's age, as Android's restore does.
+        #expect(try ring.rotate(now: start + 3 * week + 1, postQuantum: true).kemPrekey?.id == 4)
+    }
+
     @Test func anEntryThisBuildCannotReadIsKeptAndNeverCounted() throws {
         let identity = try keys(1)
         let foreign = CBOR.map([
@@ -163,6 +188,8 @@ struct PrekeyRingPostQuantumTests {
         #expect(shut.kemPrekeys.isEmpty)
         let rotation = try shut.rotate(now: start + 9 * week, postQuantum: true)
         #expect(rotation.kemFailure == .postQuantum(.unavailable) && rotation.kemPrekey == nil)
+        let due = try shut.rotateIfDue(now: start + 11 * week, postQuantum: true)
+        #expect(due?.kemFailure == .postQuantum(.unavailable) && due?.kemPrekey == nil, "a due rotation reads no KEM age past the gate")
         #expect(try value("pqPrekeys", in: store.contents) == kept, "written back as stored")
         #expect(throws: PrekeyRing.Failure.postQuantum(.unavailable)) { try shut.mintKemPrekeyIfNone(now: start) }
     }

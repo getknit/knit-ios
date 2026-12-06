@@ -150,7 +150,7 @@ extension RatchetSessions {
     /// `pqxdh` contract, §9). `nil` when a store failed, and when asked inside a caller's unit.
     func classicalSessionPeers() -> [NodeId]? {
         let unit = transactor.atomically { () -> [NodeId]? in
-            store.sessionPeerIds().filter { store.session($0).map { !$0.postQuantum } ?? false }
+            store.sessionPeerIds().filter { store.session($0)?.postQuantum == false }
         }
         guard case .committed(let peers) = unit else {
             return nil

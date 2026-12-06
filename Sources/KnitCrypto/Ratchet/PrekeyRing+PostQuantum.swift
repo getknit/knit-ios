@@ -134,10 +134,23 @@ extension PrekeyRing {
     /// post-quantum on, so a KEM prekey that missed its X25519 prekey's rotation (a failed mint, or post-quantum turned on
     /// since) catches up within one heal (the `pqxdh` contract, §3). Throws as ``mintKemPrekeyIfNone(now:)`` does.
     public mutating func mintKemPrekeyIfDue(now: Int64) throws(Failure) -> KemPrekey? {
-        try mintKemPrekey(now: now) { newest in
-            let (age, overflow) = now.subtractingReportingOverflow(newest.createdAt)
-            return overflow || age >= Self.rotationMilliseconds
+        try mintKemPrekey(now: now) { Self.kemIsDue($0, now: now) }
+    }
+
+    /// Whether the KEM prekey `newest` is a rotation old at `now` (`SPK_ROTATE_MS`, the `pqxdh` contract, §3, revision 37):
+    /// its own age, never the X25519 prekey's. A stamp so far from `now` that its age does not fit is due.
+    static func kemIsDue(_ newest: KemPrekey, now: Int64) -> Bool {
+        let (age, overflow) = now.subtractingReportingOverflow(newest.createdAt)
+        return overflow || age >= rotationMilliseconds
+    }
+
+    /// Whether a lockstep rotation over the stored `entries` mints a KEM prekey: none stored that this build reads, or the
+    /// newest due on its own age (``kemIsDue(_:now:)``). Throws as a mint over them would.
+    func kemDue(now: Int64, beside entries: [CBOR.Entry]) throws(Failure) -> Bool {
+        guard postQuantumGate.isAvailable() else {
+            throw .postQuantum(.unavailable)
         }
+        return Self.kemRing(of: try Self.storedKemEntries(entries, of: identity)).first.map { Self.kemIsDue($0, now: now) } ?? true
     }
 
     /// Mints over what the store keeps now, never what memory last held: the ring adopts the store's KEM prekeys first, and

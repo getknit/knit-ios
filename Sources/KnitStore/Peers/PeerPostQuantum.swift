@@ -117,11 +117,16 @@ public struct PqKeysFrameEntry: Sendable, Equatable {
     }
 }
 
-/// Which kept `pqkeys` frames go when the pool outgrows its caps (contract §5, revision 1; the security design pass's
-/// eviction order, ADR 2026-12.w2fp): a pure function of the entries and each one's rank, so both stores evict alike.
+/// Which kept `pqkeys` frames go when the pool outgrows its caps (contract §5, revisions 1, 37 and 39; the security design
+/// pass's eviction order, ADR 2026-12.w2fp): a pure function of the entries and each one's rank, so both stores evict alike.
+/// Three tiers:
 ///
-/// - **The keep set** (``Rank/keep``) is never in the pool. Its frames go only under the 2 MiB backstop, and only once no
-///   frame outside it is left.
+/// - **A direct contact's frame** (``Rank/keep``: accepted, verified or written to, never blocked) is never evicted:
+///   evicting one makes this phone unready toward a locked contact, and the want, pin and evict cycle can thrash.
+///   Acceptance bounds it.
+/// - **A frame kept only through a group roster** (``Rank/roster``) goes in a tier of its own, capped at 2 MiB, oldest
+///   kept first (revision 39): rosters are not bounded by acceptance, and one hostile contact can roster any number of
+///   identities it minted across groups.
 /// - **The pool** is everything else, capped at 256 KiB, about 28 frames. Flood-only strangers go first, oldest kept
 ///   first; then the frames of peers we hold a link to or share a group with (``Rank/known``), oldest first.
 /// - **Lazily ranked:** while every kept frame together fits the pool's cap, nothing is ranked, so the keep set is never
@@ -129,47 +134,40 @@ public struct PqKeysFrameEntry: Sendable, Equatable {
 public enum PqKeysPool {
     /// What the pool outside the keep set may hold: 256 KiB.
     public static let poolCapBytes = 262_144
-    /// What every kept frame together may hold, the keep set's included: 2 MiB.
-    public static let totalCapBytes = 2_097_152
+    /// What the frames kept only through a group roster may hold: 2 MiB (revision 39, this port's number).
+    public static let rosterCapBytes = 2_097_152
 
     /// Where a kept frame's sender stands, in the order frames are evicted.
     public enum Rank: Sendable, Equatable {
         /// Someone we know of only through the flood, or a blocked peer.
         case stranger
-        /// A peer linked to us now, or on the roster of a group we hold.
+        /// A peer linked to us now, or on the roster of a group we hold but have not accepted.
         case known
-        /// A peer in the keep set: accepted, and not blocked.
+        /// A peer in the keep set only through the roster of a group we accepted.
+        case roster
+        /// A direct contact: accepted, verified or written to, and not blocked.
         case keep
     }
 
-    /// The senders whose frames go, oldest kept first within each rank, for `entries` as they stand after a keep.
+    /// The senders whose frames go, oldest kept first within each tier, for `entries` as they stand after a keep.
     public static func evictions(_ entries: [PqKeysFrameEntry], rank: (NodeId) -> Rank) -> [NodeId] {
-        var totalBytes = entries.reduce(0) { $0 + $1.byteCount }
-        guard totalBytes > poolCapBytes else {
+        guard entries.reduce(0, { $0 + $1.byteCount }) > poolCapBytes else {
             return []
         }
         let ordered = entries.sorted { ($0.storedAt, $0.nodeId) < ($1.storedAt, $1.nodeId) }
         let ranked = ordered.map { (entry: $0, rank: rank($0.nodeId)) }
-        var poolBytes = ranked.filter { $0.rank != .keep }.reduce(0) { $0 + $1.entry.byteCount }
+        var poolBytes = ranked.filter { $0.rank == .stranger || $0.rank == .known }.reduce(0) { $0 + $1.entry.byteCount }
+        var rosterBytes = ranked.filter { $0.rank == .roster }.reduce(0) { $0 + $1.entry.byteCount }
         var evicted: [NodeId] = []
-        var gone = Set<NodeId>()
-        func evict(_ entry: PqKeysFrameEntry, pool: Bool) {
-            evicted.append(entry.nodeId)
-            gone.insert(entry.nodeId)
-            totalBytes -= entry.byteCount
-            if pool {
-                poolBytes -= entry.byteCount
-            }
-        }
         for target in [Rank.stranger, .known] {
-            for item in ranked where item.rank == target && !gone.contains(item.entry.nodeId) && poolBytes > poolCapBytes {
-                evict(item.entry, pool: true)
+            for item in ranked where item.rank == target && poolBytes > poolCapBytes {
+                evicted.append(item.entry.nodeId)
+                poolBytes -= item.entry.byteCount
             }
         }
-        for target in [Rank.stranger, .known, .keep] {
-            for item in ranked where item.rank == target && !gone.contains(item.entry.nodeId) && totalBytes > totalCapBytes {
-                evict(item.entry, pool: target != .keep)
-            }
+        for item in ranked where item.rank == .roster && rosterBytes > rosterCapBytes {
+            evicted.append(item.entry.nodeId)
+            rosterBytes -= item.entry.byteCount
         }
         return evicted
     }

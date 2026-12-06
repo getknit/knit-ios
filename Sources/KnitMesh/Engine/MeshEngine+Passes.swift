@@ -94,6 +94,8 @@ extension MeshEngine {
         releaseAllQuietReAcks()
         // The v4 resets classical remnants made owed and that did not go (the `pqxdh` contract, §8, revision 28).
         retryOwedRemnantResets()
+        // Then the held restore resets a decline that will clear kept, past their back-off (revision 38): never a fresh one.
+        retryHeldResets()
         retryOwedTicks()
         syncPrekey(atStart: false)
         // The `pqkeys` frames our peers' profiles say we lack (the `pqxdh` contract, §5), and the asks then due.
