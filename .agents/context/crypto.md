@@ -1002,8 +1002,8 @@ A DM session's root may be hybrid, X25519 and ML-KEM-1024 (the `pqxdh` contract,
   v4 `UNREADABLE` reset owed, uncounted, through the refusal's floors (`oweResetAfterRemnant`,
   `sendOwedDowngradeReset`), once per ephemeral and per peer per 6 h, retried at the pin and the heal (`RemnantResets`,
   revision 28; the entry keeps the remnant's id, signed time and init stamp, compared raw and stored clamped, re-runs the gate at each retry and
-  settles a day after its newest remnant or once the root it was judged under moves, and a re-raise runs at once with
-  its declines kept, revisions 29 to 32). `downgradeEvidence`'s own-init gate holds only while
+  settles a day after its newest remnant or by the clock rule, with no root tag, and a re-raise runs at once with its
+  declines kept, revisions 29 to 33). `downgradeEvidence`'s own-init gate holds only while
   our v4 init is unconfirmed (revision 30). The reinstalled node's reset toward a `CAP_PQ` peer is held
   (`reinstallResetWaits`) and fires at the pin, an accept or an unblock toward a kept peer or a group co-member
   (`releaseOwedReset`), never dropped.

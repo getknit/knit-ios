@@ -1787,11 +1787,35 @@ class PqTest(unittest.TestCase):
         before = interop._pq_counts({"pqRoots": 2, "pqKeysPinned": 1, "other": 9})
         self.assertEqual(before, {"pqRoots": 2, "pqKeysPinned": 1, "pqPinRefused": 0, "pqDowngradeRefused": 0})
         moved = interop._pq_deltas({**before, "pqRoots": 3, "pqKeysPinned": 2}, before)
-        self.assertEqual(interop._pq_judged(moved, moved)["node"]["pqRoots"], 1)
+        self.assertEqual(interop._pq_judged(moved, moved, reasked=False, rerooted=True)["node"]["pqRoots"], 1)
         with self.assertRaisesRegex(RuntimeError, "node pqRoots did not move"):
-            interop._pq_judged({**moved, "pqRoots": 0}, moved)
+            interop._pq_judged({**moved, "pqRoots": 0}, moved, reasked=False, rerooted=True)
         with self.assertRaisesRegex(RuntimeError, "phone pqDowngradeRefused \\+1"):
-            interop._pq_judged(moved, {**moved, "pqDowngradeRefused": 1})
+            interop._pq_judged(moved, {**moved, "pqDowngradeRefused": 1}, reasked=False, rerooted=True)
+
+    def test_one_refused_reset_passes_on_the_phone_once_the_re_ask_went_and_the_re_root_confirmed(self) -> None:
+        moved = {"pqRoots": 1, "pqKeysPinned": 1, "pqPinRefused": 0, "pqDowngradeRefused": 0}
+        refused = {**moved, "pqDowngradeRefused": 1}
+        self.assertEqual(interop._pq_judged(moved, refused, reasked=True, rerooted=True)["phone"], refused)
+        for reasked, rerooted in ((False, True), (True, False)):
+            with self.subTest(reasked=reasked, rerooted=rerooted), self.assertRaisesRegex(RuntimeError, "phone pqDowngradeRefused"):
+                interop._pq_judged(moved, refused, reasked=reasked, rerooted=rerooted)
+        with self.assertRaisesRegex(RuntimeError, "phone pqDowngradeRefused \\+2"):
+            interop._pq_judged(moved, {**moved, "pqDowngradeRefused": 2}, reasked=True, rerooted=True)
+        with self.assertRaisesRegex(RuntimeError, "node pqDowngradeRefused \\+1"):
+            interop._pq_judged(refused, moved, reasked=True, rerooted=True)
+        with self.assertRaisesRegex(RuntimeError, "phone pqPinRefused \\+1"):
+            interop._pq_judged(moved, {**refused, "pqPinRefused": 1}, reasked=True, rerooted=True)
+
+    def test_the_first_runs_counters_and_drops_now_pass(self) -> None:
+        # The first interop run, its two orders: the phone refused knit-peer's classical reset once each, knit-peer re-asked
+        # and the re-root confirmed (`interop-pq.log`, `interop-peer.log`).
+        node = {"pqRoots": 1, "pqKeysPinned": 0, "pqPinRefused": 0, "pqDowngradeRefused": 0}
+        phone = {"pqRoots": 1, "pqKeysPinned": 1, "pqPinRefused": 0, "pqDowngradeRefused": 1}
+        self.assertTrue(interop._pq_judged(node, phone, reasked=True, rerooted=True))
+        for downgrades in (3, 1):
+            drops = {"RATCHET_NO_SESSION": 4, "RATCHET_DOWNGRADE_REFUSED": downgrades}
+            self.assertEqual(interop._pq_drops_judged({}, drops, refused_reset=True)["phone"], drops)
 
     def test_the_classical_half_moves_no_counter(self) -> None:
         start = {"node": interop._pq_counts({}), "phone": interop._pq_counts({"pqKeysPinned": 4})}
@@ -1799,27 +1823,34 @@ class PqTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "phone.pqKeysPinned"):
             interop._pq_still({**start, "phone": {**start["phone"], "pqKeysPinned": 5}}, start)
 
-    def test_only_a_v4_dm_is_a_post_quantum_init(self) -> None:
-        frames = [
-            {"id": "a", "v": 4, "groupForm": False, "wrappedTo": []},
-            {"id": "b", "v": 3, "groupForm": False, "wrappedTo": []},
-            {"id": "c", "type": "profile"},
-        ]
-        self.assertEqual(interop._pq_init_form(frames, "a"), {"v": 4, "groupForm": False, "wrappedTo": 0})
-        self.assertIsNone(interop._pq_init_form(frames, "c"))
-        self.assertIsNone(interop._pq_init_form(frames, "missing"))
-        with self.assertRaisesRegex(RuntimeError, "not a v4 init"):
-            interop._pq_init_form(frames, "b")
+    def test_the_re_roots_init_is_a_v4_dm_from_the_phone_to_the_node(self) -> None:
+        def chat(frame_id: str, v: int, sender: str = PHONE, to: str = IPHONE, **extra: object) -> dict:
+            return {"id": frame_id, "type": "chat", "from": sender, "to": to, "v": v, "groupForm": False, "wrappedTo": [], **extra}
+
+        trigger = chat("trigger", 3)
+        self.assertIsNone(interop._pq_init_form([trigger, {"id": "p", "type": "profile"}], PHONE, IPHONE), "a v3 DM is no init")
+        others = [chat("theirs", 4, sender=IPHONE, to=PHONE), chat("elsewhere", 4, to=HASH), chat("group", 4, groupForm=True)]
+        self.assertIsNone(interop._pq_init_form(others, PHONE, IPHONE))
+        self.assertEqual(interop._pq_init_form([trigger, *others, chat("init", 4)], PHONE, IPHONE), {"id": "init", "v": 4})
 
     def test_only_the_restarted_nodes_failed_opens_and_duplicates_are_allowed(self) -> None:
         grown = interop._grown_drops({"ratchetNoSession": 3, "ratchetDuplicate": 1}, {"ratchetNoSession": 1, "ratchetDuplicate": 1})
         self.assertEqual(grown, {"ratchetNoSession": 2})
         node = {"ratchetNoSession": 2, "ratchetAeadFail": 1, "ratchetDuplicate": 4}
-        self.assertEqual(interop._pq_drops_judged(node, {"RATCHET_DUPLICATE": 1})["node"], node)
+        self.assertEqual(interop._pq_drops_judged(node, {"RATCHET_DUPLICATE": 1}, refused_reset=False)["node"], node)
         with self.assertRaisesRegex(RuntimeError, "node.ratchetDowngradeRefused"):
-            interop._pq_drops_judged({"ratchetDowngradeRefused": 1}, {})
+            interop._pq_drops_judged({"ratchetDowngradeRefused": 1}, {}, refused_reset=True)
         with self.assertRaisesRegex(RuntimeError, "phone.RATCHET_NO_SESSION"):
-            interop._pq_drops_judged({}, {"RATCHET_NO_SESSION": 1})
+            interop._pq_drops_judged({}, {"RATCHET_NO_SESSION": 1}, refused_reset=False)
+
+    def test_a_refused_reset_allows_the_phones_drops_it_causes_within_their_bounds(self) -> None:
+        bounds = interop.PQ_REFUSED_RESET_DROPS
+        self.assertEqual(interop._pq_drops_judged({}, dict(bounds), refused_reset=True)["phone"], bounds)
+        for key, bound in bounds.items():
+            with self.subTest(key=key), self.assertRaisesRegex(RuntimeError, f"phone.{key}"):
+                interop._pq_drops_judged({}, {key: bound + 1}, refused_reset=True)
+        with self.assertRaisesRegex(RuntimeError, "phone.RATCHET_AEAD_FAIL"):
+            interop._pq_drops_judged({}, {"RATCHET_AEAD_FAIL": 1}, refused_reset=True)
 
     def test_the_phone_pin_names_the_peer_when_its_log_still_holds_the_line(self) -> None:
         phone = mock.MagicMock()
@@ -1899,7 +1930,7 @@ class PqTest(unittest.TestCase):
                 "link", "who-dialed", "custody-converges", "photo-pulls-settle", "prekeys-pinned", "classical-dm-phone-to-node",
                 "classical-dm-node-to-phone-delivered", "classical-dm-node-to-phone-shown", "classical-root-agreed",
                 "classical-counters-still", "restart-with-pq", "custody-converges-after-restart", "photo-pulls-settle-after-restart",
-                "node-pins-the-phone-prekey-again", "phone-pins-pqkeys", "node-pins-pqkeys", "trigger-dm-arrives", "trigger-dm-is-v4",
+                "node-pins-the-phone-prekey-again", "phone-pins-pqkeys", "node-pins-pqkeys", "trigger-dm-arrives", "reroot-init-is-v4",
                 "pq-root-agreed", "dm-node-to-phone-delivered", "dm-node-to-phone-shown", "dm-node-sealed-with-the-ratchet",
                 "dm-phone-to-node", "photo-node-to-phone", "photo-node-to-phone-bytes", "photo-node-sealed-with-the-ratchet",
                 "photo-phone-to-node", "pq-root-holds", "pq-counters", "ratchet-drops",
@@ -1908,6 +1939,10 @@ class PqTest(unittest.TestCase):
         self.assertEqual(run.failed, 0)
         self.assertEqual(restarted_with, [True])
         self.assertEqual(list(reads), ["start", "before-restart", "after-restart", "end"])
+        # Right after the restart, knit-peer accepts the phone again, before it waits for any pin.
+        commands = [call.kwargs for call in peer.command.call_args_list]
+        accepts = [index for index, command in enumerate(commands) if command == {"cmd": "accept", "conv": PHONE}]
+        self.assertEqual(len(accepts), 3, "the classical half's, the restart's and the post-quantum half's")
 
 
 class TopLevelNamesTest(unittest.TestCase):

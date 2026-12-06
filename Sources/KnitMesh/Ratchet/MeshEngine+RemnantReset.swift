@@ -32,9 +32,8 @@ extension MeshEngine {
         let bound = max(clock.wallMilliseconds(), delta.session.establishedAt) &+ WireProtocol.maxFutureSkewMilliseconds
         let initAt = min(initial.at, bound)
         let monotonic = clock.monotonicMilliseconds()
-        let rootTag = RatchetCrypto.rootTag(delta.session.root)
-        // A newer remnant keeps a reset already owed under this root alive: its day runs from the newest (revision 29).
-        postQuantumState.remnantResets.refresh(open.sender, initAt: initAt, rootTag: rootTag, now: monotonic)
+        // A newer remnant keeps a reset already owed alive: its day runs from the newest (revision 29).
+        postQuantumState.remnantResets.refresh(open.sender, initAt: initAt, now: monotonic)
         guard postQuantumState.remnantResets.mayRaise(open.sender, eph: initial.eph, now: monotonic),
             readProfileLock(of: open.sender) == .locked
         else {
@@ -43,14 +42,12 @@ extension MeshEngine {
         postQuantumState.remnantResets.raised(open.sender, eph: initial.eph, now: monotonic)
         log.log(.info, "mesh owes \(open.sender) a post-quantum reset: we read a classical remnant of theirs (\(open.envelope.id))")
         // A re-raise keeps the entry's declines, so a decline now backs off from the count reached, but its first run goes at
-        // once, never deferred to the previous retry time (revisions 31 and 32, Android's `PqOwedResets`). It is judged under
-        // the root held now, whose tag it keeps.
+        // once, never deferred to the previous retry time (revisions 31 and 32, Android's `PqOwedResets`).
         let held = postQuantumState.remnantResets.owed(open.sender)
         let owed = OwedRemnantReset(
             frameId: open.envelope.id,
             sentAt: open.envelope.sentAt,
             initAt: initAt,
-            rootTag: rootTag,
             owedAt: monotonic,
             declines: held?.declines ?? 0,
             retryAt: 0
@@ -60,9 +57,9 @@ extension MeshEngine {
 
     /// Tries again the reset a remnant made owed toward `peer` and that did not go: at its pin (`force`, whatever its
     /// back-off) and at every heal. It is settled with nothing sent when `peer` is no longer locked, past
-    /// ``RemnantResets/ttlMilliseconds`` after its newest remnant (revision 29), when the root held is no longer the one it
-    /// was judged under, whatever the clocks say (revision 32), and when the session held is no longer post-quantum and
-    /// confirmed or the remnant no longer newer than it (Android's `remnantPostdates` and one-day drop).
+    /// ``RemnantResets/ttlMilliseconds`` after its newest remnant (revision 29), and when the session held is no longer
+    /// post-quantum and confirmed or the remnant no longer newer than it, by the clock rule alone (revision 33, withdrawing
+    /// revision 32's root tag, which settled a debt the peer's own older v4 reset, landing late, still left owed).
     func retryOwedRemnantReset(of peer: NodeId, force: Bool) {
         guard let owed = postQuantumState.remnantResets.owed(peer) else {
             return
@@ -72,8 +69,7 @@ extension MeshEngine {
             return
         }
         guard readProfileLock(of: peer) == .locked, monotonic &- owed.owedAt < RemnantResets.ttlMilliseconds,
-            let session = ratchet.session(of: peer), RatchetCrypto.rootTag(session.root) == owed.rootTag,
-            Self.remnantPostdates(session, initAt: owed.initAt)
+            let session = ratchet.session(of: peer), Self.remnantPostdates(session, initAt: owed.initAt)
         else {
             postQuantumState.remnantResets.settle(peer)
             log.log(.info, "mesh the reset owed \(peer) is settled: nothing calls for it any more")
@@ -176,11 +172,10 @@ internal struct RemnantResets: Sendable {
         owing[peer] = owed
     }
 
-    /// A newer remnant from `peer`, its init stamped `initAt`, read at `now` under the root `rootTag` names: an owed reset
-    /// judged under that root has its day run from it, and its gate reads the newest init. Nothing when none is owed under
-    /// that root.
-    mutating func refresh(_ peer: NodeId, initAt: Int64, rootTag: Int64, now: Int64) {
-        guard var held = owing[peer], held.rootTag == rootTag else {
+    /// A newer remnant from `peer`, its init stamped `initAt`, read at `now`: an owed reset's day runs from it, and its gate
+    /// reads the newest init. Nothing when none is owed.
+    mutating func refresh(_ peer: NodeId, initAt: Int64, now: Int64) {
+        guard var held = owing[peer] else {
             return
         }
         held.owedAt = max(held.owedAt, now)
@@ -223,8 +218,6 @@ internal struct OwedRemnantReset: Sendable, Equatable {
     let frameId: String
     let sentAt: Int64
     var initAt: Int64
-    /// The tag of the root it was judged under: a retry under another root settles it (revision 32).
-    let rootTag: Int64
     var owedAt: Int64
     var declines: Int
     var retryAt: Int64

@@ -10338,8 +10338,20 @@ def _floor_missed_reset(run: Run, ios: IPhone, phone: Phone, phone_id: str, nonc
 # The four post-quantum counters the `pqxdh` contract names (§10), one name each on both platforms: knit-peer's flat
 # `status` keys (`ControlLines+PostQuantum.swift`) and the phone's `metricsJson` in `STATE`'s `metrics`.
 PQ_COUNTERS = ("pqRoots", "pqKeysPinned", "pqPinRefused", "pqDowngradeRefused")
-# The refusals that must not move in a clean run, on either side.
+# The refusals that must not move in a clean run, on either side, bar the one refused reset below.
 PQ_REFUSALS = ("pqPinRefused", "pqDowngradeRefused")
+# knit-peer's log line for the re-ask of its own refused classical reset, under the root it adopted over that reset (the
+# contract's §8, revision 10): the phone, which locked it, refused that reset, counting one `pqDowngradeRefused`, and the
+# re-ask is how knit-peer's recovery half still runs.
+PQ_REASK_LINE = "mesh asked {phone} again for its re-seal, under the root we adopted over our own reset"
+# The phone's `pqDowngradeRefused` allowed per order when knit-peer's re-ask went and the re-root confirmed (the
+# supervisor's ruling on the first run): knit-peer's restart owes the reinstalled-node reset, classical before it pins.
+PQ_REFUSED_RESETS_ALLOWED = 1
+# The phone's ratchet drops that follow from that one refused reset, with their bounds: copies of the refused flagged
+# reset as custody re-serves them (the first run saw 3, then 1), and knit-peer's frames sealed under that reset's root
+# before it adopts the phone's re-root, which the phone holds no session for (4 in each order). Bounded with slack for one
+# more custody round each, never unbounded.
+PQ_REFUSED_RESET_DROPS = {"RATCHET_DOWNGRADE_REFUSED": 4, "RATCHET_NO_SESSION": 6}
 # The orders `pq` runs, each on a fresh identity, when `--order both` asks for both.
 PQ_ORDERS = ("phone-dials", "peer-dials")
 # What a `pq` run exercises, for its summary (the supervisor's note on the interop run).
@@ -10367,17 +10379,20 @@ def pq(arguments: argparse.Namespace) -> int:
         both sides (neither dump carries a post-quantum flag yet, so the counter stands in; a `pq` flag in an entry is
         read when there is one).
     3. knit-peer restarts with `--pq` on the same identity and instance: its stores start empty, the reinstall case, and
-        it mints its KEM prekey and publishes `pqkeys`. Custody converges again.
+        it mints its KEM prekey and publishes `pqkeys`. It accepts the phone again at once, as a reinstalled user would,
+        so the phone is in its keep set and its `pqkeys` is wanted. Custody converges again.
     4. `pqkeys` crosses both ways: the phone pins knit-peer's from the flood alone (a stranger's is never asked for), and
         knit-peer pins the phone's, asking when the profile's `pqv` names one, within `--pin-timeout`. The phone is woken
         and HEALed throughout.
     5. The phone sends a DM. It is the re-root's trigger (the contract's §9: Android re-roots at its next DM to an
-        accepted peer), and it arrives at knit-peer as a v4 envelope. The pair agree on a new root, and `pqRoots` moved
-        on both sides.
+        accepted peer): the re-root's init reaches knit-peer as a v4 envelope ahead of it, and the DM itself may be v3
+        on the new session. The pair agree on a new root, and `pqRoots` moved on both sides.
     6. A DM and a photo go each way under that root, which holds through them.
-    7. `pqRoots` moved on both sides, `pqPinRefused` and `pqDowngradeRefused` on neither, and neither dropped a ratchet
-        frame but a duplicate, bar knit-peer's failed opens after its restart: the phone's classical frames, re-served
-        to a node that holds no session for them.
+    7. `pqRoots` moved on both sides and `pqPinRefused` on neither. `pqDowngradeRefused` moved on neither, bar one on
+        the phone for knit-peer's classical reinstalled-node reset, once knit-peer's re-ask went and the re-root
+        confirmed. Neither side dropped a ratchet frame but a duplicate, bar knit-peer's failed opens after its restart
+        (the phone's classical frames, re-served to a node that holds no session for them) and, with that one refused
+        reset, the phone's bounded drops it caused (`PQ_REFUSED_RESET_DROPS`).
 
     The four counters are printed on both sides at the start, before the restart, after it and at the end, and the
     summary carries them by order."""
@@ -10443,8 +10458,11 @@ def _pq_order(run: Run, peer: Peer, phone: Phone, phone_id: str, nonce: str, ord
         peer.stop()
         peer.pq = True
         peer.start()
+        # A reinstalled user accepts the contact again: the keep set it puts the phone in is what wants its `pqkeys`.
+        peer.command(cmd="accept", conv=phone_id)
         return link_up(peer, phone, phone_id) and {}
 
+    restart_mark = peer.log_mark()
     run.step(f"{order}-restart-with-pq", restarted)
     # knit-peer's counters start again with its process, so its side counts from here.
     restart = read("after-restart")
@@ -10460,8 +10478,8 @@ def _pq_order(run: Run, peer: Peer, phone: Phone, phone_id: str, nonce: str, ord
     # 5
     trigger = f"interop pq re-root trigger from phone {nonce}"
     _phone_sends(phone, trigger, peer_id)
-    arrived = run.step(f"{order}-trigger-dm-arrives", lambda: _arrival(peer, trigger, 300)) or {}
-    run.step(f"{order}-trigger-dm-is-v4", lambda: _pq_init_arrived(peer, arrived.get("id"), 60))
+    run.step(f"{order}-trigger-dm-arrives", lambda: _arrival(peer, trigger, 300))
+    run.step(f"{order}-reroot-init-is-v4", lambda: _pq_init_arrived(peer, phone_id, 60))
     rerooted = run.step(
         f"{order}-pq-root-agreed",
         lambda: _pq_agreement(
@@ -10497,9 +10515,13 @@ def _pq_order(run: Run, peer: Peer, phone: Phone, phone_id: str, nonce: str, ord
         peer, phone, phone_id, 120, want_pq=True, node_before=restart["node"], phone_before=start["phone"], same_as=root))
     # 7
     end = read("end")
-    run.step(f"{order}-pq-counters", lambda: _pq_judged(_pq_deltas(end["node"], restart["node"]), _pq_deltas(end["phone"], start["phone"])))
+    reasked = PQ_REASK_LINE.format(phone=phone_id) in peer.log_since(restart_mark)
+    phone_deltas = _pq_deltas(end["phone"], start["phone"])
+    run.step(f"{order}-pq-counters", lambda: _pq_judged(
+        _pq_deltas(end["node"], restart["node"]), phone_deltas, reasked=reasked, rerooted=bool(rerooted)))
+    refused_reset = 0 < phone_deltas["pqDowngradeRefused"] <= PQ_REFUSED_RESETS_ALLOWED and reasked and bool(rerooted)
     run.step(f"{order}-ratchet-drops", lambda: _pq_drops_judged(
-        _grown_drops(_ratchet_drops(peer), node_drops), _grown_drops(_phone_ratchet_drops(phone), phone_drops)))
+        _grown_drops(_ratchet_drops(peer), node_drops), _grown_drops(_phone_ratchet_drops(phone), phone_drops), refused_reset=refused_reset))
     return reads
 
 
@@ -10529,11 +10551,18 @@ def _pq_counted(now: dict, before: dict, key: str) -> dict | None:
     return {key: grown} if grown > 0 else None
 
 
-def _pq_judged(node: dict[str, int], phone: dict[str, int]) -> dict:
-    """The end of an order, from each side's deltas: `pqRoots` moved on both, and neither refused a `pqkeys` frame or a
-    downgrade."""
+def _pq_judged(node: dict[str, int], phone: dict[str, int], *, reasked: bool, rerooted: bool) -> dict:
+    """The end of an order, from each side's deltas: `pqRoots` moved on both, neither refused a `pqkeys` frame, and
+    neither refused a downgrade, bar the phone's one refusal of knit-peer's classical reinstalled-node reset when
+    knit-peer's re-ask went (`reasked`) and the re-root confirmed (`rerooted`)."""
     problems = [f"{side} pqRoots did not move" for side, deltas in (("node", node), ("phone", phone)) if deltas["pqRoots"] <= 0]
-    problems += [f"{side} {key} +{deltas[key]}" for side, deltas in (("node", node), ("phone", phone)) for key in PQ_REFUSALS if deltas[key]]
+    allowed = PQ_REFUSED_RESETS_ALLOWED if reasked and rerooted else 0
+    problems += [
+        f"{side} {key} +{deltas[key]}"
+        for side, deltas in (("node", node), ("phone", phone))
+        for key in PQ_REFUSALS
+        if deltas[key] > (allowed if side == "phone" and key == "pqDowngradeRefused" else 0)
+    ]
     if problems:
         raise RuntimeError(f"{'; '.join(problems)}: node {node}, phone {phone}")
     return {"node": node, "phone": phone}
@@ -10617,26 +10646,25 @@ def _phone_pq_pinned(phone: Phone, peer_id: str, before: dict) -> dict | None:
     return {**counted, "logged": named[-1] if named else None}
 
 
-def _pq_init_form(frames: list[dict], message_id: str | None) -> dict | None:
-    """The frame `message_id` among `node`'s custody `frames`, when it is a v4 DM, a post-quantum init: no group form and
-    no wrapped keys. None when it is not carried yet; a frame in another form raises."""
-    frame = next((frame for frame in frames if frame.get("id") == message_id), None)
-    if frame is None or "v" not in frame:
-        return None
-    form = {"v": frame["v"], "groupForm": frame.get("groupForm"), "wrappedTo": len(frame.get("wrappedTo", []))}
-    if frame["v"] != PQ_INIT_VERSION or frame.get("groupForm") or frame.get("wrappedTo"):
-        raise RuntimeError(f"sealed as {form}, not a v4 init")
-    return form
+def _pq_init_form(frames: list[dict], sender: str, recipient: str) -> dict | None:
+    """The re-root's init among `node`'s custody `frames`: a DM from `sender` to `recipient` in the v4 form, a
+    post-quantum init, with no group form and no wrapped keys. None when none is carried yet. knit-peer's custody starts
+    empty at its restart, so any such frame is one the phone sealed since: the re-root's own frame, or one sealed on its
+    init before knit-peer's answer. The trigger DM itself may be v3 on the new session, and is not looked at."""
+    for frame in frames:
+        if frame.get("type") != "chat" or frame.get("from") != sender or frame.get("to") != recipient:
+            continue
+        if frame.get("v") == PQ_INIT_VERSION and not frame.get("groupForm") and not frame.get("wrappedTo"):
+            return {"id": frame.get("id"), "v": frame["v"]}
+    return None
 
 
-def _pq_init_arrived(node: Node, message_id: str | None, timeout: float) -> dict:
-    """`node` carries the DM `message_id` as a v4 envelope, within `timeout`."""
-    if not message_id:
-        raise RuntimeError("the trigger DM arrived with no id")
+def _pq_init_arrived(node: Node, phone_id: str, timeout: float) -> dict:
+    """`node` carries a v4 init the phone `phone_id` sealed to it, the re-root's, within `timeout`."""
     try:
-        return poll(lambda: _pq_init_form(node.command(cmd="custody")["frames"], message_id), timeout, every=5)
+        return poll(lambda: _pq_init_form(node.command(cmd="custody")["frames"], phone_id, node.node_id), timeout, every=5)
     except TimeoutError as error:
-        raise TimeoutError(f"carries no sealed frame {message_id}") from error
+        raise TimeoutError(f"carries no v4 init from {phone_id}") from error
 
 
 def _grown_drops(now: dict[str, int], before: dict[str, int]) -> dict[str, int]:
@@ -10649,10 +10677,15 @@ def _grown_drops(now: dict[str, int], before: dict[str, int]) -> dict[str, int]:
 PQ_RESTART_DROPS = frozenset(FAILED_OPENS)
 
 
-def _pq_drops_judged(node: dict[str, int], phone: dict[str, int]) -> dict:
-    """Neither side dropped a ratchet frame but a duplicate, bar knit-peer's failed opens after its restart."""
+def _pq_drops_judged(node: dict[str, int], phone: dict[str, int], *, refused_reset: bool) -> dict:
+    """Neither side dropped a ratchet frame but a duplicate, bar knit-peer's failed opens after its restart and, when the
+    phone refused knit-peer's one classical reset (`refused_reset`), the phone's drops it caused, each within its bound
+    (`PQ_REFUSED_RESET_DROPS`)."""
+    bounds = PQ_REFUSED_RESET_DROPS if refused_reset else {}
     refused = {f"node.{key}": count for key, count in node.items() if key not in RATCHET_DUPLICATES | PQ_RESTART_DROPS}
-    refused |= {f"phone.{key}": count for key, count in phone.items() if key not in RATCHET_DUPLICATES}
+    refused |= {
+        f"phone.{key}": count for key, count in phone.items() if key not in RATCHET_DUPLICATES and count > bounds.get(key, 0)
+    }
     if refused:
         raise RuntimeError(f"ratchet drops: {refused}")
     return {"node": node, "phone": phone}

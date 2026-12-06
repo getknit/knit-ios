@@ -28,19 +28,12 @@ extension PostQuantumEraLabTests {
         return lab
     }
 
-    /// The tag of the root alice holds with bob now.
-    func rootTag(_ lab: EngineLab) -> Int64 {
-        lab[0].engine.ratchet.rootTag(of: bob.nodeId) ?? 0
-    }
-
-    /// A reset owed toward bob for a remnant stamped `initAt` (now, by default), first owed `owedAt` (now, by default),
-    /// judged under the root alice holds now.
+    /// A reset owed toward bob for a remnant stamped `initAt` (now, by default), first owed `owedAt` (now, by default).
     private func owe(_ lab: EngineLab, initAt: Int64? = nil, owedAt: Int64? = nil) {
         let owed = OwedRemnantReset(
             frameId: frameIdOf("remnant"),
             sentAt: lab[0].clock.wallMilliseconds(),
             initAt: initAt ?? lab[0].clock.wallMilliseconds(),
-            rootTag: rootTag(lab),
             owedAt: owedAt ?? lab[0].clock.monotonicMilliseconds(),
             declines: 0,
             retryAt: 0
@@ -69,7 +62,6 @@ extension PostQuantumEraLabTests {
             frameId: frameIdOf("remnant"),
             sentAt: lab[0].clock.wallMilliseconds(),
             initAt: lab[0].clock.wallMilliseconds(),
-            rootTag: rootTag(lab),
             owedAt: lab[0].clock.monotonicMilliseconds(),
             declines: 1,
             retryAt: lab[0].clock.monotonicMilliseconds() + RemnantResets.firstRetryMilliseconds
