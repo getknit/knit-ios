@@ -963,6 +963,29 @@ Starting a refresh from the debugger failed three ways, which bear on any later 
 Still owed: a refresh that pulls a waiting DM and posts its notification, the expiry, a cold refresh launch and one
 before the first unlock.
 
+### What the 2026-12-07 watch showed (the notify fix, `97167cae`)
+
+It showed nothing about the fix: iOS ran no refresh all night, so none of the oracles above could be checked.
+
+- **The setup.** Knit went to the background at 00:14:11. The drain ended within a second, and the refresh was asked
+  for with 00:29 as its earliest start. The Pixel 7, with Bluetooth and Wi-Fi Aware off, sent one DM at 00:14:50, and
+  it reached both relays.
+- **iOS held the refresh for over seven hours.** From 00:29 to 07:40, `dasd` scored the task about once a minute.
+  Every decision was `MNP`: the Application Policy (weight 50) scored it 0, with the phone charging and unused. The
+  earlier refreshes all ran in the evening, within 15 minutes of Knit leaving the front, so an overnight watch can't be
+  counted on for one.
+- **Knit stayed alive.** It was the same process all night: frozen by the memory freezer, never jetsam-killed.
+- **Bringing it to the front.** `devicectl … process launch` does not bring Knit to the front while the phone is
+  locked; once the phone was unlocked, it did. At the front, Knit pulled the waiting DM and loaded the text model in
+  457 ms.
+- **The second try was blocked on the Pixel.** Knit went back to the background at 05:15, and the Pixel sent a fresh
+  DM. The Pixel never got it onto `public-1`, the iPhone's only relay. That relay stayed one item short of the Pixel's
+  count, with its `ticketKey` showing `parkedPairs: 1` and the answer `bound-elsewhere`. Restarting Knit on the Pixel
+  uploaded twelve older items but stayed one short. No refresh ran before the Pixel's Bluetooth came back on at 07:40.
+
+The fix's watch is still owed. The next try should start in the evening, and should first check that the Pixel's
+relay count for the pair has caught up (`converged` in its `SPOOL` dump).
+
 ### What the 2026-11-28 trials showed (P9, G4, G6a)
 
 The lab iPhone ran the debug build at 2ac7d2a, installed over a build whose database stood at v28. The Pixel 7 ran
