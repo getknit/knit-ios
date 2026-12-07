@@ -712,19 +712,18 @@ Kotlin wins.
     refactor only: `RatchetSessions.sealCtl`'s `AnswerSeal.Quiet` and its `acceptedPeer`,
     `AcceptanceSnapshot.acceptsPeer`, the gated seed sends and the per-member back-off of `seedSendFloorOpen`, and
     `onAcceptanceMoved`'s ack and re-send pass. No vector, JSON or schema file moved. The pin stays.
-  - **Mirrored ahead of the pin, on the branch** (ADR 2026-12.w2fp, the paired change `pqxdh`, knit-next ADR
-    2026-11.d97g; knit-ios #70): post-quantum DM sessions and identity keys. Phase 4 copied `ratchet-v1.json` and
-    `keyed-v1.json` with `sync-vectors.py --only … --knit-next ~/source/knit-next-pqxdh` from knit-next's `feat/pqxdh` at
-    `1e86c71d1` (Android's first handoff; its vectors are `b1e062a09`'s). `ratchet-v1.json` was copied again from
-    `138c15403`, whose vectors are `48420da1b`'s: it adds `dmV4`'s `resetTowardPqPeerKeepsEras` (revision 25, F1) and
-    `transcriptFormat.pq.fields.pqCapable`, and moves no earlier entry; `keyed-v1.json` is the same at `138c15403`. The
-    post-quantum entries (`kats.mlkem1024`, `kats.mldsa87`, `kats.pqxdh`, `dmV4`, `negative[18..24]`, `pqkeysRejects`,
-    `pqkeysAccepts`, `frames.alicePqKeys`, `frames.aliceProfilePq`) are replayed; no earlier ratchet or keyed entry
-    moved. From `wire-v1.json` only `keyReqContentPq` was taken, verbatim from `1e86c71d1`, beside the pinned copy: a
-    whole sync also brings 34 entries from knit-next `main` past the pin that this build does not model (group lanes and
-    talk, app updates, MeshCore, read receipts, thumbnails), which wait for the pin move. So that copy's `source` still
-    names the pin and lists the entry under `aheadOfPin`, which `sync-vectors.py --check` reads against its own commit;
-    against `feat/pqxdh` the copy reads as stale. The pin stays.
+  - **Mirrored ahead of the pin, merged** (ADR 2026-12.w2fp, the paired change `pqxdh`, knit-next ADR 2026-11.d97g;
+    knit-ios #70, follow-ups #71): post-quantum DM sessions and identity keys, on in debug builds and off in release
+    builds until a later order (contract revision 43). It mirrors d97g's Phases 1a and 1e as merged on knit-next `main`
+    at `57085e941` (local `main` `dcc24ead3` plus the 16 rebased `pqxdh` commits; its `vectors/` is byte for byte as at
+    the branch's `fc4bb054c`). `ratchet-v1.json` and `keyed-v1.json` were copied with `sync-vectors.py --only` from
+    `57085e941`: every entry is as replayed before (`kats.mlkem1024`, `kats.mldsa87`, `kats.pqxdh`, `dmV4` with
+    `resetTowardPqPeerKeepsEras`, `negative[18..24]`, `transcriptFormat.pq`, `pqkeysRejects`, `pqkeysAccepts`,
+    `frames.alicePqKeys`, `frames.aliceProfilePq`), and only the `source` commit moved. From `wire-v1.json` only
+    `keyReqContentPq` is taken, verbatim from `1e86c71d1`, beside the pinned copy, listed under `aheadOfPin`: a whole
+    sync also brings 34 entries from knit-next `main` past the pin that this build does not model (group lanes and
+    talk, app updates, MeshCore, read receipts, thumbnails), which wait for the pin move (#71). The 279 commits from
+    the pin to `57085e941` weren't read, and some move the wire, so the pin stays until a pin move reads them.
 - The `.agents/context/` files in this repo (`wire-format.md`, `ble-transport.md`, `crypto.md`,
   `custody.md`) were read at `02051b64`, and what moved was checked again at each pin since, last at `f018bc8ce`.
   Moving the pin means re-reading the files below and updating those four, in the same change, then running

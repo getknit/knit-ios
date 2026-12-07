@@ -2,7 +2,7 @@
   "source": {
     "repository": "knit-next",
     "path": "vectors/ratchet-v1.json",
-    "commit": "138c15403b6da30164781e91696bf861c7a22a8e",
+    "commit": "57085e9410d4305d185e7a3683d5e1af3f8665a4",
     "uncommitted": false,
     "sha256": "6134da1fc5babce22941062f53656fc6cc744a5a3e32d48924223d2917096f07"
   },

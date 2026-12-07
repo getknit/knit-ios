@@ -2,7 +2,7 @@
   "source": {
     "repository": "knit-next",
     "path": "vectors/keyed-v1.json",
-    "commit": "1e86c71d16cfe8ec5d2b5658a2ca723403999c5e",
+    "commit": "57085e9410d4305d185e7a3683d5e1af3f8665a4",
     "uncommitted": false,
     "sha256": "bb5ee2590f3ef4b8ada199616a0b4a69a39ef55e4f9d9c0a4581dc488dfd1305"
   },
