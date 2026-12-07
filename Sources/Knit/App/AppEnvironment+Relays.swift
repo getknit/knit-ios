@@ -50,10 +50,12 @@
             }
 
             /// A background refresh iOS granted (ADR 2026-11.adrq, G3a): ``RelayRefresh`` over this environment's stream, with the
-            /// gate as the relay settings read it now, the window opened once the mesh runs, and the session's hand-on of what
-            /// the window brought, notifications among it, before the refresh ends.
+            /// gate as the relay settings read it now, the content filter's model readied as it starts and let go as it ends,
+            /// the window opened once the mesh runs, and the session's hand-on of what the window brought, notifications among
+            /// it, before the refresh ends.
             func refreshRelays(_ task: any RefreshTask, scheduler: any RefreshScheduler) {
                 let session = session
+                let log = UnifiedLog(clock: SystemClock())
                 RelayRefresh.run(
                     task,
                     gateOpen: relays?.spoolEnabled == true,
@@ -61,7 +63,18 @@
                     scheduler: scheduler,
                     waits: RelayRefresh.Waits(
                         started: { [weak self] in await self?.meshStarted() ?? false },
-                        handedOn: { await session.handedOn(within: RelayRefresh.handOnMilliseconds) }
+                        handedOn: { milliseconds in
+                            if await !session.handedOn(within: milliseconds) {
+                                // The line names nothing of the user. What is left is handed on at the next wake.
+                                log.log(.warning, "relay refresh ended before the session handed on what it brought")
+                            }
+                        },
+                        prepare: {
+                            await session.prepareScreening(holdingFor: RelayRefresh.budgetSeconds)
+                        },
+                        finished: {
+                            await session.endScreeningHold()
+                        }
                     )
                 )
             }

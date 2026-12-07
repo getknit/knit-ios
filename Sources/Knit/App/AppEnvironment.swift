@@ -125,7 +125,13 @@
             listening = Task { await running.listen() }
             // A relaunch to restore Bluetooth runs in the background, with no scene to say so. The links hear it; the spool
             // waits for the scene's own `.active` (``SpoolLifecycle``).
-            phases.send(.launched(background: UIApplication.shared.applicationState == .background))
+            let background = UIApplication.shared.applicationState == .background
+            phases.send(.launched(background: background))
+            // The content filter's model hears it too: a refresh's cold launch has no scene, and a model it loads goes after
+            // the background's few seconds, not the front's ten minutes.
+            if let textModel {
+                Task { await textModel.setInBackground(background) }
+            }
             #if DEBUG
                 bridge?.start()
             #endif

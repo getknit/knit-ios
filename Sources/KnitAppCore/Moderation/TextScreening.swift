@@ -6,6 +6,24 @@ public protocol TextClassifier: Sendable {
     /// The model's scores for `text`, one per label in ``AbusiveText/labels`` order; `nil` when the model is missing or
     /// fails. The words then go through, as Android's do.
     func scores(of text: String) async -> [Float]?
+    /// Loads the model now, if it is not loaded, and keeps it at least `seconds` unless memory runs low: a background
+    /// refresh readies it before a message it brings is screened (ADR 2026-11.adrq, G3a). A stand-in has nothing to load.
+    func prepare(holdingFor seconds: Int) async
+    /// The refresh that prepared the model is ending: lets it go now if Knit is in the background, where no timer runs once
+    /// iOS suspends it, else after the idle time at the front.
+    func endHold() async
+}
+
+extension TextClassifier {
+    /// A stand-in loads nothing.
+    public func prepare(holdingFor _: Int) {
+        // Nothing to load.
+    }
+
+    /// A stand-in holds nothing.
+    public func endHold() {
+        // Nothing to let go.
+    }
 }
 
 /// When a message counts as abusive: Android's policy over its classifier's scores (`MlTextModerator.kt`), so both
@@ -67,6 +85,16 @@ public final class TextScreening: Sendable {
         self.classifier = classifier
         self.words = words
         self.slurs = slurs
+    }
+
+    /// Readies the model, held at least `seconds`, before a message arrives to screen (``TextClassifier/prepare(holdingFor:)``).
+    public func prepare(holdingFor seconds: Int) async {
+        await classifier?.prepare(holdingFor: seconds)
+    }
+
+    /// Ends a refresh's hold on the model (``TextClassifier/endHold()``).
+    public func endHold() async {
+        await classifier?.endHold()
     }
 
     /// Whether `text` looks abusive, in the room when `inRoom`. Words the model could not read pass, as Android's do. A

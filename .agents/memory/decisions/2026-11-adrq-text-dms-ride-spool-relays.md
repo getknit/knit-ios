@@ -637,8 +637,11 @@ relay sync on Bluetooth's wakes. Relays, and this, stay in debug builds.
   makes for the refresh the mesh starts after the refresh's handler, and a window on a stopped mesh does nothing, so the
   run waits for the start and ends as failed if the mesh never starts. The plane dials each relay once, holds the miner,
   retries no failed dial, and pauses when it is quiet or its time is up. A refresh's end pauses only the window it
-  opened, never a drain the user began by leaving the front. The session then hands on what
-  arrived, notifications among it, within 3 s, and the refresh ends. Each run asks for the next no sooner than 15 minutes
+  opened, never a drain the user began by leaving the front. A run has 27 s from the handler, under the 30 s iOS grants:
+  the window never runs into its last 5 s, which go to the session's hand-on of what arrived, notifications among it. The
+  content filter's model loads as the run starts, beside the window, since a suspended Knit holds none of it and a cold
+  load outlasted a 3 s hand-on in the 2026-12-06 trial; the run lets the model go before it ends, since no timer runs in
+  a suspended process. Each run asks for the next no sooner than 15 minutes
   on; iOS decides when, often hours apart, and never runs one after a force-quit, with Background App Refresh off or in
   Low Power Mode. A run judges the gate only once the environment runs: one that finds it closed withdraws the ask, and a
   launch still waiting for the first unlock ends the refresh as failed and asks again.

@@ -68,7 +68,12 @@ extension Mesh: PhaseTarget {
 /// quick toggle never overtakes the one before it and nothing reaches the mesh from a fresh task per change.
 /// ``SpoolLifecycle`` decides when the spool runs, drains, opens a window and pauses; the links hear every phase.
 public final class MeshPhases: Sendable {
-    private typealias Sent = (input: SpoolLifecycle.Input, done: (@Sendable () -> Void)?)
+    /// One input as sent, with the window it caps and what runs once it is done.
+    private struct Sent: Sendable {
+        let input: SpoolLifecycle.Input
+        let window: Int64?
+        let done: (@Sendable () -> Void)?
+    }
 
     /// How long a drain may keep the sessions as Knit leaves the front: under the roughly 30 s iOS grants a background task.
     public static let drainMilliseconds: Int64 = 20_000
@@ -94,7 +99,8 @@ public final class MeshPhases: Sendable {
                 var bounded = false
                 for step in lifecycle.apply(sent.input) {
                     bounded = bounded || step == .drain || step == .resumeWindow
-                    await Self.perform(step, on: target, drain: drainMilliseconds, window: windowMilliseconds)
+                    let window = min(windowMilliseconds, sent.window ?? windowMilliseconds)
+                    await Self.perform(step, on: target, drain: drainMilliseconds, window: window)
                 }
                 guard bounded, let done = sent.done else {
                     sent.done?()
@@ -112,10 +118,11 @@ public final class MeshPhases: Sendable {
 
     /// Sends `input`; `done` runs once the mesh has done all it asked, a pause's closes issued among them, and for an input that
     /// began a drain or a window once the plane has settled, paused or running in full again. It runs at once when the stream has
-    /// ended and nothing will reach the mesh, so a background task waiting on it is never held to its expiry.
+    /// ended and nothing will reach the mesh, so a background task waiting on it is never held to its expiry. A `window`, in
+    /// milliseconds, shortens a window this input opens below ``windowMilliseconds``: what a refresh's budget leaves.
     @preconcurrency
-    public func send(_ input: SpoolLifecycle.Input, done: (@Sendable () -> Void)? = nil) {
-        if case .terminated = continuation.yield((input, done)) {
+    public func send(_ input: SpoolLifecycle.Input, window: Int64? = nil, done: (@Sendable () -> Void)? = nil) {
+        if case .terminated = continuation.yield(Sent(input: input, window: window, done: done)) {
             done?()
         }
     }

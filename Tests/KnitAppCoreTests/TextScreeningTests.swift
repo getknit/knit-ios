@@ -11,6 +11,10 @@ import Testing
 actor FakeTextClassifier: TextClassifier {
     private let table: [String: [Float]]
     private(set) var asked: [String] = []
+    /// What each ``prepare(holdingFor:)`` asked to be held for, in seconds.
+    private(set) var prepared: [Int] = []
+    /// How often a refresh ended its hold.
+    private(set) var holdsEnded = 0
 
     init(_ table: [String: [Float]]) {
         self.table = table
@@ -19,6 +23,14 @@ actor FakeTextClassifier: TextClassifier {
     func scores(of text: String) -> [Float]? {
         asked.append(text)
         return table[text]
+    }
+
+    func prepare(holdingFor seconds: Int) {
+        prepared.append(seconds)
+    }
+
+    func endHold() {
+        holdsEnded += 1
     }
 
     /// One score per label, `label` at `score` and the rest at nothing.
@@ -288,6 +300,26 @@ actor HeldTextClassifier: TextClassifier {
         await model.send()
         #expect(!model.wordsRefused)
         #expect(rig.mesh.calls.direct == ["\(AppRig.sam.nodeId): oh shit"])
+    }
+
+    /// A background refresh readies the model as it starts, through the session, so a DM it brings is screened without a
+    /// cold load inside the refresh (ADR 2026-11.adrq, G3a); readying reads no words.
+    @Test func aRefreshReadiesTheModelThroughTheSessionAndReadsNothing() async {
+        let (screening, classifier) = Self.screening()
+        let rig = AppRig(screening: screening)
+        await rig.session.prepareScreening(holdingFor: 27)
+        #expect(await classifier.prepared == [27])
+        await rig.session.endScreeningHold()
+        #expect(await classifier.holdsEnded == 1, "and lets it go as the refresh ends")
+        #expect(await classifier.asked.isEmpty)
+        let standIn = HeldTextClassifier()
+        let standInScreening = TextScreening(classifier: standIn, words: WordFilter(words: []), slurs: WordFilter(words: []))
+        await standInScreening.prepare(holdingFor: 27)
+        await standInScreening.endHold()
+        #expect(await standIn.asked == 0, "a stand-in has nothing to load and reads nothing")
+        let bare = AppRig().session // No filter: nothing to ready or let go.
+        await bare.prepareScreening(holdingFor: 27)
+        await bare.endScreeningHold()
     }
 
     @Test func sendIsUnderWayWhileTheWordsAreCheckedAndATapMeanwhileSendsNothingMore() async {

@@ -27,16 +27,23 @@ import Testing
         )
         rig.stores.messages.save(record)
         rig.mesh.emit(.received(record, isRequest: false))
-        await rig.session.handedOn(within: 30_000)
+        #expect(await rig.session.handedOn(within: 30_000))
         #expect(rig.notifier.posted.map(\.body) == ["Came over a relay"])
         listening.cancel()
+    }
+
+    /// A session that has not handled what the mesh published by the deadline says so, and the refresh logs it.
+    @Test func anEventLeftUnhandledAtTheDeadlineIsReported() async {
+        let rig = AppRig()
+        rig.mesh.emit(.delivered(messageId: "unheard"))
+        #expect(await !rig.session.handedOn(within: 50))
     }
 
     @Test func nothingPublishedReturnsAtOnce() async {
         let rig = AppRig()
         let clock = ContinuousClock()
         let start = clock.now
-        await rig.session.handedOn(within: 30_000)
+        #expect(await rig.session.handedOn(within: 30_000))
         #expect(clock.now - start < .seconds(5))
     }
 }

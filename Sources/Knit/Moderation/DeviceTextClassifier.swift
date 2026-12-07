@@ -12,8 +12,11 @@
     /// to 128 with a mask over the real tokens. The model loads on the first message and runs on the CPU and the Neural
     /// Engine, never the GPU, which iOS denies an app in the background, where messages arrive too. It lets go ten
     /// minutes after its last message at the front (Android's `ModelLease`), a few seconds after it in the background, so
-    /// a suspended Knit holds none of it, and at once when memory runs low. One that fails to load stays failed until
-    /// Knit starts again, and every message then goes through, as Android's does.
+    /// a suspended Knit holds none of it, and at once when memory runs low. A background refresh loads it as it starts and
+    /// holds it for the refresh (``prepare(holdingFor:)``), since the first message after a suspension otherwise loads it
+    /// cold inside the refresh's time, and lets it go as it ends (``endHold()``): a timer never fires in a suspended
+    /// process (ADR 2026-11.adrq, G3a). Each load logs how long it took. One that fails to load stays
+    /// failed until Knit starts again, and every message then goes through, as Android's does.
     internal actor DeviceTextClassifier: TextClassifier {
         /// Tokens per message, `[CLS]` and `[SEP]` included (`MlTextModerator.DEFAULT_MAX_LEN`).
         private static let length = 128
@@ -34,6 +37,8 @@
 
         private var state = State.unloaded
         private var inBackground = false
+        /// Until when a background refresh asked the model kept (``prepare(holdingFor:)``), until it ends the hold.
+        private var heldUntil: ContinuousClock.Instant?
         /// Counts the messages read, so a release scheduled after one is dropped if another came since.
         private var reads = 0
         private let log: any KnitLog
@@ -67,10 +72,33 @@
             }
         }
 
+        /// Loads the model now and keeps it at least `seconds`, unless a message read since lets it go sooner after it, or
+        /// memory runs low.
+        func prepare(holdingFor seconds: Int) {
+            guard engine() != nil else {
+                return
+            }
+            heldUntil = ContinuousClock.now + .seconds(seconds)
+            releaseWhenIdle(after: seconds)
+        }
+
+        /// The refresh that prepared the model is ending: in the background it goes now, before iOS suspends Knit; at the front
+        /// it stays for the idle time there.
+        func endHold() {
+            heldUntil = nil
+            if inBackground {
+                release()
+            } else {
+                releaseWhenIdle()
+            }
+        }
+
         /// Knit went to the background or came back: the model is let go sooner there.
         func setInBackground(_ background: Bool) {
             inBackground = background
-            if background {
+            // A refresh's hold outranks the background's few seconds: on a launch the refresh itself built, the launch's
+            // word can land after the refresh readied the model.
+            if background, heldUntil.map({ $0 <= ContinuousClock.now }) ?? true {
                 releaseWhenIdle()
             }
         }
@@ -82,10 +110,11 @@
             }
         }
 
-        private func releaseWhenIdle() {
+        /// Lets the model go `seconds` from now, or after the idle time for where Knit is, unless it is read again first.
+        private func releaseWhenIdle(after seconds: Int? = nil) {
             reads += 1
             let read = reads
-            let wait = inBackground ? Self.backgroundIdleSeconds : Self.idleSeconds
+            let wait = seconds ?? (inBackground ? Self.backgroundIdleSeconds : Self.idleSeconds)
             Task {
                 try? await Task.sleep(for: .seconds(wait))
                 releaseIfUnread(since: read)
@@ -121,9 +150,13 @@
             }
             let configuration = MLModelConfiguration()
             configuration.computeUnits = .cpuAndNeuralEngine
+            let clock = ContinuousClock()
+            let started = clock.now
             do {
                 let engine = Engine(model: try MLModel(contentsOf: modelURL, configuration: configuration), tokenizer: tokenizer)
                 state = .loaded(engine)
+                let milliseconds = Int((clock.now - started) / .milliseconds(1))
+                log.log(.info, "text classifier loaded in \(milliseconds) ms\(inBackground ? " in the background" : "")")
                 return engine
             } catch {
                 log.log(.warning, "text classifier: the model did not load, so no message is screened: \(error)")

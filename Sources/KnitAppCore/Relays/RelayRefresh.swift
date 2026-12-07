@@ -26,17 +26,30 @@ public protocol RefreshScheduler: Sendable {
 ///   the first unlock.
 /// - **One chain.** Each run asks for the next before it starts, so the chain survives a run iOS cuts short. When iOS runs one
 ///   is iOS's call: often hours apart, never after a force-quit, and never with Background App Refresh off or in Low Power Mode.
+/// - **One budget.** The run takes no more than ``budget`` from the handler, under the 30 seconds iOS grants. The window
+///   runs at most ``MeshPhases/windowMilliseconds`` and never into the last ``reserve`` of the budget, which the session's
+///   hand-on gets, with whatever else is left. The content filter's model loads as the run starts, beside the window, since
+///   a suspended Knit holds none of it and a DM the window brings is screened before its notification (2026-12-06 trial: a
+///   cold load outlasted a 3 s hand-on, and the notification waited for the next wake). The run lets the model go again
+///   before it ends, so Knit is suspended without it.
 /// - **Expiry pauses at once.** iOS's expiry sends the refresh's end into the stream and ends the refresh as soon as it returns;
 ///   the plane's own deadline decides at its next entry, so a later wake runs no relay connection.
 public enum RelayRefresh {
-    /// How long the session may take to hand on what the window brought before the refresh ends, in milliseconds.
-    public static let handOnMilliseconds: Int64 = 3000
+    /// How long a refresh runs at most, from its handler to its end: under the 30 seconds iOS grants one, so the end is ours
+    /// rather than the expiry's. The hand-on gets what is left of it once the window settles.
+    public static let budget: Duration = .seconds(budgetSeconds)
+    /// ``budget`` in seconds.
+    public static let budgetSeconds = 27
+    /// The end of the budget a window never runs into, kept for the session's hand-on.
+    public static let reserve: Duration = .seconds(reserveSeconds)
+    private static let reserveSeconds = 5
 
-    /// Runs one refresh: with the gate open, asks for the next, waits until `waits` says the mesh runs (on a cold launch
-    /// iOS made for the refresh, the mesh starts after this is called, and a window on a stopped mesh does nothing), opens the
-    /// window through `phases`, waits for it to settle and for the session's hand-on, then ends the refresh; with the gate closed,
-    /// withdraws the ask and ends it. A mesh that never starts ends the refresh as failed, the next already asked for. Answers
-    /// the task that waits for the start and opens the window, which a test awaits; `nil` with the gate closed.
+    /// Runs one refresh: with the gate open, asks for the next, starts `waits`' preparation, waits until `waits` says the
+    /// mesh runs (on a cold launch iOS made for the refresh, the mesh starts after this is called, and a window on a stopped
+    /// mesh does nothing), opens the window through `phases`, waits for it to settle and for the session's hand-on within
+    /// what is left of ``budget``, lets `waits`' preparation go, then ends the refresh; with the gate closed, withdraws the
+    /// ask and ends it. A mesh that never starts ends the refresh as failed, the next already asked for. Answers the task
+    /// that waits for the start and opens the window, which a test awaits; `nil` with the gate closed.
     @preconcurrency
     @discardableResult
     public static func run(
@@ -52,34 +65,85 @@ public enum RelayRefresh {
             return nil
         }
         scheduler.schedule()
+        let spell = Spell(task: task, phases: phases, waits: waits)
+        // The window opens, or the expiry lands, inside the same lock: an expiry before the window means no window at all,
+        // and one after it closes the window it opened, never one that opens behind it.
+        task.onExpiry {
+            spell.run.withLock { state in
+                state.expired = true
+                phases.send(.refresh(false))
+            }
+            // The expiry ends the refresh at once and waits on nothing: the release lands when Knit next runs, if not before.
+            Task { await spell.letGo() }
+            spell.end(false)
+        }
+        return Task {
+            guard await waits.started() else {
+                await spell.letGo()
+                spell.end(false)
+                return
+            }
+            spell.openWindow()
+        }
+    }
+
+    /// One refresh from its handler on: its clock, where it stands, and the preparation it started.
+    private struct Spell: Sendable {
+        let task: any RefreshTask
+        let phases: MeshPhases
+        let waits: Waits
+        let clock = ContinuousClock()
+        let start: ContinuousClock.Instant
         let run = Lock(Run())
-        let end: @Sendable (Bool) -> Void = { success in
+        /// Beside the start and the window, never before them: what it loads is ready by the time a DM lands.
+        let preparing: Task<Void, Never>
+
+        init(task: any RefreshTask, phases: MeshPhases, waits: Waits) {
+            self.task = task
+            self.phases = phases
+            self.waits = waits
+            start = clock.now
+            preparing = Task { await waits.prepare() }
+        }
+
+        /// Ends the refresh, once.
+        func end(_ success: Bool) {
             if run.withLock({ $0.complete() }) {
                 task.complete(success: success)
             }
         }
-        // The window opens, or the expiry lands, inside the same lock: an expiry before the window means no window at all,
-        // and one after it closes the window it opened, never one that opens behind it.
-        task.onExpiry {
-            run.withLock { state in
-                state.expired = true
-                phases.send(.refresh(false))
-            }
-            end(false)
+
+        /// Lets go what the preparation readied, once it has.
+        func letGo() async {
+            await preparing.value
+            await waits.finished()
         }
-        return Task {
-            guard await waits.started() else {
-                end(false)
-                return
-            }
+
+        /// What is left of the budget, less `kept`, in whole milliseconds and never below 0.
+        func left(keeping kept: Duration = .zero) -> Int64 {
+            Int64(max((budget - kept - (clock.now - start)) / .milliseconds(1), 0))
+        }
+
+        /// Opens the window unless the refresh expired, cut to leave the reserve; once it settles, hands on, lets the
+        /// preparation go and ends the refresh, unless an expiry did first.
+        func openWindow() {
             run.withLock { state in
                 guard !state.expired else {
                     return
                 }
-                phases.send(.refresh(true)) {
+                phases.send(.refresh(true), window: left(keeping: reserve)) {
                     Task {
-                        await waits.handedOn()
-                        phases.send(.refresh(false)) { end(true) }
+                        await waits.handedOn(left())
+                        phases.send(.refresh(false)) {
+                            Task {
+                                // An expiry already let it go and ended the refresh.
+                                guard !run.withLock({ $0.expired }) else {
+                                    return
+                                }
+                                await letGo()
+                                end(true)
+                            }
+                        }
                     }
                 }
             }
@@ -87,18 +151,34 @@ public enum RelayRefresh {
     }
 
     /// What a refresh waits on in the app: the mesh's start before its window, and the session's hand-on of what the window
-    /// brought after it.
+    /// brought after it; and what it readies beside them.
     public struct Waits: Sendable {
         /// Waits for the mesh's first start, if one is under way, and answers whether the mesh runs.
         public let started: @Sendable () async -> Bool
-        /// Waits until the session has handed on what the mesh published, notifications among it, within a bound.
-        public let handedOn: @Sendable () async -> Void
+        /// Waits until the session has handed on what the mesh published, notifications among it, within the milliseconds
+        /// it is given.
+        public let handedOn: @Sendable (Int64) async -> Void
+        /// Readies what the hand-on will need, the content filter's model, as the run starts; nothing waits for it.
+        public let prepare: @Sendable () async -> Void
+        /// Lets go what ``prepare`` readied; the run awaits it before it ends, so iOS suspends Knit without it.
+        public let finished: @Sendable () async -> Void
 
-        /// What a refresh waits on.
+        /// What a refresh waits on, what it readies and how it lets that go.
         @preconcurrency
-        public init(started: @escaping @Sendable () async -> Bool, handedOn: @escaping @Sendable () async -> Void) {
+        public init(
+            started: @escaping @Sendable () async -> Bool,
+            handedOn: @escaping @Sendable (Int64) async -> Void,
+            prepare: @escaping @Sendable () async -> Void = {
+                // Nothing to ready.
+            },
+            finished: @escaping @Sendable () async -> Void = {
+                // Nothing to let go.
+            }
+        ) {
             self.started = started
             self.handedOn = handedOn
+            self.prepare = prepare
+            self.finished = finished
         }
     }
 

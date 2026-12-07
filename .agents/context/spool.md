@@ -726,8 +726,14 @@ The rules are ADR 2026-11.adrq's G3a amendment; this is where each lives.
   and adapts `BGTask` and `BGTaskScheduler`; `Launch.refresh` builds the environment if none runs and ends a refresh still
   waiting for the first unlock as failed; `AppEnvironment.refreshRelays` judges the gate then; `scene(.background)` asks
   for the next refresh while the gate is open and withdraws it while closed, in the live launch alone
-  (`refreshScheduler`). `AppSession.handedOn(within:)` waits for the session's handled count to reach the mesh's
-  `eventsPublished`, at most 3 s.
+  (`refreshScheduler`). `RelayRefresh.budget` (27 s from the handler) bounds a run, and the window is cut so it never
+  runs into the last `reserve` (5 s) of it (`MeshPhases.send(_:window:done:)`). `Waits.prepare` loads the content
+  filter's model as the run starts (`AppSession.prepareScreening`, `DeviceTextClassifier.prepare(holdingFor:)`, which logs
+  `text classifier loaded in N ms`, `in the background` when it is, a cold refresh launch included); `Waits.finished`
+  lets it go before the task completes (`endScreeningHold`, `endHold`), on the expiry too, without waiting there.
+  `AppSession.handedOn(within:)` waits for the session's handled count to reach the mesh's `eventsPublished` within what
+  the budget has left, and the app logs `relay refresh ended before the session handed on what it brought` when it runs
+  out.
 - **The build**: `App/project.yml`'s Debug-only post-build script adds `fetch` and the identifier; `check.sh xcode` and
   `check.sh release` hold both sides (ADR 2026-11.adrq's G3a amendment). Consent words are version 2.
 
@@ -741,7 +747,8 @@ phones' switches ask for consent again, since the words moved to version 2.
   assertion ends by 20 s, and seeking goes on within its eight wakes.
 - **Refresh:** with the iPhone in the background, the Pixel sends; a refresh from lldb (`e -l objc -- (void)[[BGTaskScheduler
   sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"app.getknit.knit.relays.refresh"]`) or a natural one overnight.
-  Pass: the lock-screen notification, ✓✓ on the Pixel, `windowsQuiet` rose, and no relay connection past 25 s.
+  Pass: the lock-screen notification inside the refresh that pulled the DM, ✓✓ on the Pixel, `windowsQuiet` rose, and no
+  relay connection past 25 s. Pulled and ✓✓ passed on 2026-12-06; the notification came a refresh late, fixed since.
 - **Bluetooth wakes:** a doorbell or a disconnect during and after a window opens no relay connection; the expiry path with
   a debug drain cap above iOS's grace, then `interop.py android-rings` after the deadline: no dial, `sub` or LIST.
 - **Restoration and cold launches:** `interop.py iphone` after a relaunch on a Debug build carrying the keys; a cold refresh
@@ -915,6 +922,30 @@ turned the Pixel's Wi-Fi Aware back on mid-trial, and a DM reached it that way; 
   (`submitTaskRequest`, then `dasd` `SUBMITTED`), the window dialled the relay once (`windows` 1, `dials` 1), compared
   and went quiet (`windowsQuiet` 1), and the task was marked `complete with success: 1` in 12.3 s and 7.3 s. Nothing was
   waiting at the relay, so neither pulled a DM.
+
+### What the 2026-12-06 watch showed (G3a, rebased onto pqxdh)
+
+The iPhone ran the branch rebased onto main `99aba36d` (post-quantum on), installed over a v33 database; the switch asked
+for consent again. `public-1`'s certificate had expired at 05:48 UTC: the server still served the September one though a
+renewal from 7 November existed, so every iPhone dial failed trust (`[leaf TemporalValidity]`, `-9802`) while the Pixel
+kept sessions it opened before. Once the maintainer reloaded it, the iPhone connected on its next dial.
+
+- **Drain.** Knit went to the background at 22:06:12; the drain ended quiet about 1.5 s later and the refresh was asked
+  for.
+- **A refresh pulls a DM.** The Pixel 7, Bluetooth off and Wi-Fi Aware off, sent one DM at 22:07:26; it reached both
+  relays. iOS ran the first refresh at 22:21:38: the window dialled once, listed at 22:21:45, and stored the DM at
+  22:21:45.958 (`receivedVia` Internet, 859 s after it was sent); its ✓✓ reached the Pixel through the relay. The task
+  ended `success: 1` at 22:21:59. Refreshes followed at 22:37, 22:52 and 23:07, all `success: 1`.
+- **Its notification waited.** None was posted in that refresh. It went up at 22:37:06.7, 330 ms after iOS next resumed
+  Knit and before that window dialled. The session was still screening the DM when the 3 s hand-on ran out: the text
+  classifier lets its model go a few seconds into the background, so the first message after a suspension loads it cold,
+  and the refresh ended mid-load. The fix loads the model as a refresh starts, lets it go before the refresh ends, and
+  gives the hand-on what is left of a 27 s budget, the window never taking its last 5 s. A watch on the next build checks
+  the `text classifier loaded in … in the background` line, the notification posted before `complete with success: 1`,
+  no `relay refresh ended before the session handed on` line, and Knit suspended without the model (and its links kept
+  through a locked soak). Two paths may still suspend Knit with the model loaded until the next wake: an expiry, whose
+  release runs in a task nothing waits for, and a hand-on that ran out mid-screen (its warning line marks it). If the
+  watch shows either, the next wake should let the model go as it starts.
 
 Starting a refresh from the debugger failed three ways, which bear on any later try:
 

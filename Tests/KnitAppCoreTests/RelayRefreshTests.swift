@@ -66,8 +66,10 @@ import Testing
         let waits = RelayRefresh.Waits {
             Issue.record("a closed gate waits for no start")
             return false
-        } handedOn: {
+        } handedOn: { _ in
             Issue.record("a closed gate hands nothing on")
+        } prepare: {
+            Issue.record("a closed gate readies nothing")
         }
         #expect(RelayRefresh.run(task, gateOpen: false, phases: phases, scheduler: scheduler, waits: waits) == nil)
         #expect(task.ends == [true])
@@ -82,16 +84,25 @@ import Testing
         phases.send(.gate(true))
         let task = RecordedTask()
         let scheduler = Scheduler()
-        let handedOn = Lock(false)
+        let handedOn = Lock<Int64?>(nil)
+        let prepared = Lock(0)
+        let finishedBeforeEnd = Lock<[Bool]>([])
         let waits = RelayRefresh.Waits {
             true
-        } handedOn: {
-            handedOn.withLock { $0 = true }
+        } handedOn: { milliseconds in
+            handedOn.withLock { $0 = milliseconds }
+        } prepare: {
+            prepared.withLock { $0 += 1 }
+        } finished: {
+            finishedBeforeEnd.withLock { $0.append(task.ends.isEmpty) }
         }
         RelayRefresh.run(task, gateOpen: true, phases: phases, scheduler: scheduler, waits: waits)
         #expect(scheduler.asks == [.schedule], "the next is asked for before the window opens")
         await eventually { task.ends == [true] }
-        #expect(handedOn.withLock { $0 })
+        let left = handedOn.withLock { $0 }
+        #expect(left.map { $0 > 0 && Double($0) <= RelayRefresh.budget / .milliseconds(1) } == true, "the hand-on gets what is left")
+        #expect(prepared.withLock { $0 } == 1, "the filter's model is readied once, as the run starts")
+        #expect(finishedBeforeEnd.withLock { $0 } == [true], "and let go once, before the refresh ends")
         #expect(target.calls == [.window(7), .pause])
         #expect(!task.holdsExpiry, "the ended task lets its handler go")
     }
@@ -103,23 +114,29 @@ import Testing
         let task = RecordedTask()
         let release = Lock<CheckedContinuation<Void, Never>?>(nil)
         let waiting = Lock(false)
+        let finished = Lock(0)
         let waits = RelayRefresh.Waits {
             true
-        } handedOn: {
+        } handedOn: { _ in
             await withCheckedContinuation { continuation in
                 release.withLock { $0 = continuation }
                 waiting.withLock { $0 = true }
             }
+        } finished: {
+            finished.withLock { $0 += 1 }
         }
         RelayRefresh.run(task, gateOpen: true, phases: phases, scheduler: Scheduler(), waits: waits)
         await eventually { waiting.withLock { $0 } }
         task.expire()
         #expect(task.ends == [false])
-        await eventually { target.calls == [.window(MeshPhases.windowMilliseconds), .pause] }
+        await eventually { Self.budgetedWindowThenPause(target.calls) }
         release.withLock { $0 }?.resume()
         await Self.flush(phases)
         #expect(task.ends == [false], "the hand-on's end after the expiry ends nothing again")
-        #expect(target.calls == [.window(MeshPhases.windowMilliseconds), .pause], "and pauses no plane again")
+        #expect(Self.budgetedWindowThenPause(target.calls), "and pauses no plane again")
+        await eventually { finished.withLock { $0 } == 1 }
+        await Self.flush(phases)
+        #expect(finished.withLock { $0 } == 1, "the expiry lets the model go, once")
     }
 
     /// On a cold launch iOS made for the refresh, the mesh starts after the refresh's handler: the window waits for it, since a
@@ -132,7 +149,7 @@ import Testing
         let start = Lock<CheckedContinuation<Bool, Never>?>(nil)
         let waits = RelayRefresh.Waits {
             await withCheckedContinuation { continuation in start.withLock { $0 = continuation } }
-        } handedOn: {
+        } handedOn: { _ in
             // The window brings nothing to hand on here.
         }
         RelayRefresh.run(task, gateOpen: true, phases: phases, scheduler: Scheduler(), waits: waits)
@@ -141,7 +158,7 @@ import Testing
         #expect(target.calls.isEmpty, "no window before the mesh runs")
         start.withLock { $0 }?.resume(returning: true)
         await eventually { task.ends == [true] }
-        #expect(target.calls == [.window(MeshPhases.windowMilliseconds), .pause])
+        #expect(Self.budgetedWindowThenPause(target.calls), "the window leaves the budget's reserve to the hand-on")
     }
 
     @Test func aMeshThatNeverStartsEndsTheRefreshAsFailedWithNoWindow() async {
@@ -150,13 +167,17 @@ import Testing
         phases.send(.gate(true))
         let task = RecordedTask()
         let scheduler = Scheduler()
+        let finishedBeforeEnd = Lock<[Bool]>([])
         let waits = RelayRefresh.Waits {
             false
-        } handedOn: {
+        } handedOn: { _ in
             Issue.record("no window, nothing to hand on")
+        } finished: {
+            finishedBeforeEnd.withLock { $0.append(task.ends.isEmpty) }
         }
         await RelayRefresh.run(task, gateOpen: true, phases: phases, scheduler: scheduler, waits: waits)?.value
         #expect(task.ends == [false])
+        #expect(finishedBeforeEnd.withLock { $0 } == [true], "what was readied goes before the refresh ends")
         await Self.flush(phases)
         #expect(target.calls.isEmpty)
         #expect(scheduler.asks == [.schedule], "the next is already asked for")
@@ -170,7 +191,7 @@ import Testing
         let start = Lock<CheckedContinuation<Bool, Never>?>(nil)
         let waits = RelayRefresh.Waits {
             await withCheckedContinuation { continuation in start.withLock { $0 = continuation } }
-        } handedOn: {
+        } handedOn: { _ in
             Issue.record("no window, nothing to hand on")
         }
         let opening = RelayRefresh.run(task, gateOpen: true, phases: phases, scheduler: Scheduler(), waits: waits)
@@ -181,6 +202,15 @@ import Testing
         await Self.flush(phases)
         #expect(task.ends == [false])
         #expect(target.calls.isEmpty, "no window opens behind the expiry")
+    }
+
+    /// Whether `calls` are a window cut to what the budget leaves before its reserve, then a pause.
+    private static func budgetedWindowThenPause(_ calls: [RecordingTarget.Call]) -> Bool {
+        guard calls.count == 2, case .window(let milliseconds) = calls[0], calls[1] == .pause else {
+            return false
+        }
+        let most = (RelayRefresh.budget - RelayRefresh.reserve) / .milliseconds(1)
+        return Double(milliseconds) <= most && Double(milliseconds) > most - 5000 && milliseconds < MeshPhases.windowMilliseconds
     }
 
     private static func flush(_ phases: MeshPhases) async {
