@@ -748,7 +748,8 @@ phones' switches ask for consent again, since the words moved to version 2.
 - **Refresh:** with the iPhone in the background, the Pixel sends; a refresh from lldb (`e -l objc -- (void)[[BGTaskScheduler
   sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"app.getknit.knit.relays.refresh"]`) or a natural one overnight.
   Pass: the lock-screen notification inside the refresh that pulled the DM, ✓✓ on the Pixel, `windowsQuiet` rose, and no
-  relay connection past 25 s. Pulled and ✓✓ passed on 2026-12-06; the notification came a refresh late, fixed since.
+  relay connection past 25 s. Pulled and ✓✓ passed on 2026-12-06; the notification came a refresh late. With the fix,
+  all of it passed on 2026-12-07 in the afternoon (overnight, iOS ran no refresh at all).
 - **Bluetooth wakes:** a doorbell or a disconnect during and after a window opens no relay connection; the expiry path with
   a debug drain cap above iOS's grace, then `interop.py android-rings` after the deadline: no dial, `sub` or LIST.
 - **Restoration and cold launches:** `interop.py iphone` after a relaunch on a Debug build carrying the keys; a cold refresh
@@ -983,8 +984,36 @@ It showed nothing about the fix: iOS ran no refresh all night, so none of the or
   count, with its `ticketKey` showing `parkedPairs: 1` and the answer `bound-elsewhere`. Restarting Knit on the Pixel
   uploaded twelve older items but stayed one short. No refresh ran before the Pixel's Bluetooth came back on at 07:40.
 
-The fix's watch is still owed. The next try should start in the evening, and should first check that the Pixel's
-relay count for the pair has caught up (`converged` in its `SPOOL` dump).
+The afternoon run below did the fix's watch. Before a relay trial, check that the sender's relay count for the pair
+has caught up (`converged` in its `SPOOL` dump) and that the iPhone has accepted or written the thread.
+
+### What the 2026-12-07 afternoon run showed (the notify fix, Pixel 8)
+
+The maintainer asked for an hour's try in the afternoon against the Pixel 8 (Knit for Android 2.14.0-alpha.1, relays on
+`public-1` alone). Its Bluetooth and Wi-Fi Aware were off from 22:52 to 23:16 UTC. Times below are the iPhone's (UTC−8).
+
+- **Refreshes come in the daytime.** The bridge's `status` counted 8 windows since Knit started at 00:13, all quiet.
+  None ran overnight (the watch above), so all 8 came between 07:40 and 14:52, while no capture ran.
+- **The consent gate held the first DM back.** The iPhone had no DM thread with the Pixel 8, so it never subscribed
+  their scope. A DM the Pixel uploaded sat on `public-1` while the iPhone's session there was open at the front; the
+  Pixel's `peerSeenAgoMs` of -1 for the scope was the hint. Accepting the thread over the bridge
+  (`{"cmd":"accept","conv":…}`, what a tap on Accept does) subscribed it, and the waiting DM arrived through the relay
+  within 15 s.
+- **The refresh.** Knit went to the background at 14:58:14 and was suspended by 14:58:25. The request's earliest start
+  was 15:13:15, and the Pixel's DM reached `public-1` at 14:58:35. iOS ran the refresh at 15:14:17.8 (`dasd` score
+  0.95), and it ended `success: 1` at 15:14:34.9:
+  - 15:14:18.3: the window dialled `public-1`, while the model loaded from the refresh's start.
+  - 15:14:25.0: `spool door: bridged 1, delivered 1`.
+  - 15:14:25.8: `text classifier loaded in 7752 ms in the background`. A cold load that long is why the old 3 s hand-on
+    lost the 2026-12-06 notification.
+  - 15:14:25.97: the notification posted, 8.9 s before iOS marked the task complete.
+  - 15:14:31.8: the Neural Engine let the model go, 5 s after the message it screened and before the refresh ended.
+  - No `relay refresh ended before the session handed on` line appeared, and the Pixel showed ✓✓ via Internet.
+  - At the next wake (15:15:57), the summary read `windows 1, windowsQuiet 1`, with `pushed 1` for the ✓✓.
+- **The soak.** From the refresh to 15:46, Knit stayed the same process, logged no link up or down, and was suspended
+  from 15:16:22 apart from doorbell rings. Its only jetsam lines were priority changes (40, then 0) around those wakes.
+
+Still owed: the expiry, a cold refresh launch and one before the first unlock.
 
 ### What the 2026-11-28 trials showed (P9, G4, G6a)
 
