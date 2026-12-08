@@ -26,6 +26,12 @@ let strict: [SwiftSetting] =
 /// The radio adapters stay out: every libdbus and `InputStream` call would need `unsafe`.
 let pure: [SwiftSetting] = strict + [.strictMemorySafety()]
 
+/// Internet relays' compile-time gate (ADR 2026-11.adrq, G6b): the app's relay settings, their consent and invites, the
+/// background refresh and the spool's socket (`KnitSpoolNet`) compile only where `KNIT_RELAYS` is set. On `feat/relay-beta`
+/// it is set in every configuration, so the TestFlight beta's Release build carries relays; a build without them is
+/// `.define("KNIT_RELAYS", .when(configuration: .debug))`. `RelayBuildGateTests` pins which targets take it.
+let relays: [SwiftSetting] = [.define("KNIT_RELAYS")]
+
 let crypto: Target.Dependency = .product(name: "Crypto", package: "swift-crypto")
 let grdb: Target.Dependency = .product(name: "GRDB", package: "GRDB.swift")
 let webp: Target.Dependency = .product(name: "libwebp", package: "libwebp-Xcode")
@@ -84,11 +90,11 @@ let package = Package(
         // `pure`: every call into the C library is unsafe.
         .target(name: "KnitWebP", dependencies: [webp], swiftSettings: strict),
 
-        // A relay's WebSocket (ADR 2026-11.adrq, P5): URLSessionWebSocketTask behind the spool plane's socket contract, a debug
-        // build's alone and on Apple platforms alone, with the dial's address check, which builds and tests everywhere. No
-        // product: the app reaches it through `Knit` alone, every file of it is `#if DEBUG`, and so is the one import and the
-        // one composition line (P6). `SpoolNetIsolationTests` checks.
-        .target(name: "KnitSpoolNet", dependencies: ["KnitSync", "KnitMesh", "KnitWire"], swiftSettings: pure),
+        // A relay's WebSocket (ADR 2026-11.adrq, P5): URLSessionWebSocketTask behind the spool plane's socket contract, in a
+        // build that carries relays alone and on Apple platforms alone, with the dial's address check, which builds and tests
+        // everywhere. No product: the app reaches it through `Knit` alone, every file of it is `#if KNIT_RELAYS`, and so is
+        // the one import and the one composition line (P6, G6b). `RelayBuildGateTests` checks.
+        .target(name: "KnitSpoolNet", dependencies: ["KnitSync", "KnitMesh", "KnitWire"], swiftSettings: pure + relays),
 
         // Apple: the CoreBluetooth radio and the SwiftUI app. Both compile to empty modules elsewhere.
         .target(name: "KnitBLE", dependencies: ["KnitMesh", "KnitWire"], swiftSettings: strict),
@@ -98,7 +104,7 @@ let package = Package(
                 "KnitAppCore", "KnitBLE", "KnitStoreSQL", "KnitControl", "KnitWebP", "KnitSpoolNet", "KnitMesh", "KnitCrypto", "KnitStore",
                 "KnitWire",
             ],
-            swiftSettings: strict,
+            swiftSettings: strict + relays,
             // The app links every target as a static archive, and the linker keeps only the members something names.
             // CoreBluetooth calls KnitBLE's delegates through the Objective-C runtime alone, so without -ObjC their
             // file never reached the app, and iOS stopped it at the first Bluetooth grant. `check.sh xcode` checks.

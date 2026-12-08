@@ -674,3 +674,39 @@ relay sync on Bluetooth's wakes. Relays, and this, stay in debug builds.
 - **What keeps it true:** `SpoolRunPlaneTests`, `SpoolRunMeshTests` and `SpoolWindowMeshTests` for the plane;
   `SpoolLifecycleTests`, `MeshPhasesTests`, `RelayRefreshTests`, `SessionHandOnTests` and `RelayConsentVersionTests` for
   the app half; and the trials in `.agents/context/spool.md`'s "What G3a owes".
+
+**Amended 2026-12-07 (G6b: relays in a TestFlight beta, at the maintainer's request):** the title's "in debug builds until
+approved" has one exception. The maintainer asked for a TestFlight build, 1.2.1 build 11, with Internet relays on,
+post-quantum still off and the blinded advert still on. It is built from `feat/relay-beta`, which `main` does not take, so
+no App Store build carries relays until the maintainer approves the plane for the store.
+
+- **One gate in the build.** Every relay path that was `#if DEBUG` is now `#if KNIT_RELAYS`: the relay settings, the
+  consent sheet and invites, `KeychainRelayStore`, the relay list in `DefaultsPreferences`, the background refresh and all
+  of `KnitSpoolNet`. `Package.swift` defines `KNIT_RELAYS` for `Knit` and `KnitSpoolNet` alone, and on `feat/relay-beta`
+  in every configuration. A build without relays in Release would define it for Debug alone
+  (`.define("KNIT_RELAYS", .when(configuration: .debug))`). `InternetRelays(buildCarriesRelays:)` takes the flag.
+- **What stays a debug build's.** The demo's relays (`demoWithRelays`), the cleartext `ws://` dial in both of its layers
+  (`URLSessionSpoolSocketFactory.dialsCleartext` and `AcceptedSpoolURL`), the bridge, the launch arguments, and
+  Diagnostics' test identities. `liveWithRelays` takes an optional replacer and the Release arm passes `nil`, so a Release
+  build offers no minting. The first plan moved the minter into Release with the relays, and both design reviews caught
+  it: one tap would have overwritten a tester's identity.
+- **Opt-in, as on Android.** `public-1` is seeded with the switch off until the person consents, as Android's
+  `spoolEnabled` is off until set. DMs alone, between confirmed sessions alone.
+- **The build.** `App/Info.plist` lists `fetch` beside Bluetooth's two modes, and the refresh's identifier, for every
+  configuration, and the Debug-only script is gone. `check.sh xcode` and `check.sh release` require exactly those three
+  modes and that identifier. `check.sh release` requires every relay marker in the binary and still fails every other
+  debug marker and post-quantum's debug default. The four marker lines now end "in this build". The defaults key
+  `debug.spool.relays` keeps its name, so a lab phone's list survives.
+- **Before external testers.** The privacy policy and `SECURITY.md` must say who runs `public-1`, that relays are opt-in
+  and carry DMs alone, and that the relay can tell which two phones share a conversation, since both members subscribe
+  the same scope id. They must also say how long it keeps sealed copies and addresses, and that the background refresh
+  connects while Knit is closed. A Release build has no bridge and logs warnings alone, so the trials before the external
+  group read the OS and the Pixel: the update relaunch over build 10, the gate closed, and the gate open with a drain and
+  a natural refresh. G3a's owed expiry, cold refresh launch and refresh before first unlock run on a Debug build with
+  `-blind on`, where Knit's own lines exist.
+- **Left for the store.** The thread header's "Messages travel through phones in between", which says nothing of relays;
+  whether `PrivacyInfo.xcprivacy` declares collected data once `public-1`'s retention is known; the App Privacy label;
+  the consent sheet naming the conversation id both phones share, a copy change paired with knit-next; a guard that
+  refuses a store submission of a binary holding the relay markers; and `/r` in getknit.app's association file.
+- **What keeps it true:** `RelayBuildGateTests` (formerly `SpoolNetIsolationTests`), `check.sh release`, and
+  `InternetRelaysTests`' shut gate for a build that carries no relays.

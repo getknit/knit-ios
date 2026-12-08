@@ -17,8 +17,8 @@
                     .tint(Palette.accent)
                     .onOpenURL { url in delegate.launch.open(url: url) }
                     // A contact link tapped in a message opens Add contact here, as one tapped in Messages does, rather
-                    // than Safari, and in a debug build a relay invite opens its consent sheet; every other address goes where
-                    // iOS sends it (ADR 2026-11.w5ew, ADR 2026-11.adrq).
+                    // than Safari, and in a build that carries relays a relay invite opens its consent sheet; every other
+                    // address goes where iOS sends it (ADR 2026-11.w5ew, ADR 2026-11.adrq).
                     .environment(
                         \.openURL,
                         OpenURLAction { [launch = delegate.launch] url in
@@ -72,7 +72,7 @@
         func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
             UNUserNotificationCenter.current().delegate = self
             launch.begin(.launch)
-            #if DEBUG
+            #if KNIT_RELAYS
                 // After the launch began, so Bluetooth's restoration keeps its order, and before this returns, as
                 // BGTaskScheduler requires (ADR 2026-11.adrq, G3a).
                 RelayBackgroundRefresh.register(launch)

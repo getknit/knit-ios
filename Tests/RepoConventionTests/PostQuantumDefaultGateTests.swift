@@ -13,7 +13,7 @@ import Testing
 
     @Test func eachArmOfTheDefaultHoldsItsValueAndItsLine() throws {
         let lines = try RepoFiles.text(Self.home).components(separatedBy: "\n")
-        let debug = SpoolNetIsolationTests.debugOnly(lines)
+        let debug = RelayBuildGateTests.debugOnly(lines)
         let trimmed = lines.map { $0.trimmingCharacters(in: .whitespaces) }
         let value = { (literal: String) in trimmed.indices.filter { trimmed[$0] == "public static let postQuantumDefault = \(literal)" } }
         let line = { (text: String) in trimmed.indices.filter { trimmed[$0].hasSuffix("= \"\(text)\"") } }

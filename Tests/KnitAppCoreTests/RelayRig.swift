@@ -198,12 +198,14 @@ struct RelayRig {
 
     init(
         target: any PhaseTarget, preferences: MemoryPreferences = MemoryPreferences(), secrets: MemoryRelaySecrets = MemoryRelaySecrets(),
-        debugBuild: Bool = true
+        buildCarriesRelays: Bool = true
     ) {
         self.preferences = preferences
         self.secrets = secrets
         phases = MeshPhases(target: target)
-        relays = InternetRelays(debugBuild: debugBuild, preferences: preferences, secrets: secrets, phases: phases, log: log)
+        relays = InternetRelays(
+            buildCarriesRelays: buildCarriesRelays, preferences: preferences, secrets: secrets, phases: phases, log: log
+        )
     }
 
     /// Waits until the stream has told the mesh everything sent before it.

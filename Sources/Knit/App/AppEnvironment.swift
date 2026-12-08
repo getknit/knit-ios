@@ -52,12 +52,12 @@
         /// The one serial stream into the mesh: Knit going to the background and coming back, and the relays' gate and list,
         /// in order, so a quick toggle cannot overtake the one before it (ADR 2026-11.adrq, P6).
         let phases: MeshPhases
-        /// Internet relays' settings, in a debug build's live launch, or a demo's under `-demoRelays`; `nil` everywhere else,
-        /// a store build's always (ADR 2026-11.adrq, P6).
+        /// Internet relays' settings, in the live launch of a build that carries relays (`KNIT_RELAYS`), or a demo's under
+        /// `-demoRelays`; `nil` everywhere else, and always in a build without them (ADR 2026-11.adrq, P6 and G6b).
         var relays: InternetRelays?
-        #if DEBUG
-            /// The ask for iOS's next background refresh of the relays, in a debug build's live launch alone: never the demo's or
-            /// the sample chats' (ADR 2026-11.adrq, G3a).
+        #if KNIT_RELAYS
+            /// The ask for iOS's next background refresh of the relays, in the live launch alone: never the demo's or the
+            /// sample chats' (ADR 2026-11.adrq, G3a).
             var refreshScheduler: (any RefreshScheduler)?
         #endif
         private var listening: Task<Void, Never>?
@@ -233,11 +233,17 @@
                 parts.demoPhoto = options.demoPhoto ? DemoPictures.picked(moving: options.demoPhotoMoves) : nil
                 parts.demoVoice = options.demoVoice ? DemoVoice.reply() : nil
                 parts.demoLocation = options.demoLocation
-                // The live environment alone dials relays (ADR 2026-11.adrq, P6), and reads their list here, after the identity.
-                return liveWithRelays(parts, ratchet: options.ratchet, preferences: defaults) { keys in try keyStore.write(keys.storedForm)
-                }
+                // Diagnostics' test identities replace the Keychain's identity: a debug build's alone, so a Release build
+                // offers none (`DiagnosticsModel.mintsIdentities`; `RelayBuildGateTests` pins both arms).
+                let replace: IdentityReplacer? = { keys in try keyStore.write(keys.storedForm) }
             #else
-                return compose(parts, ratchet: options.ratchet, replace: nil)
+                let replace: IdentityReplacer? = nil
+            #endif
+            #if KNIT_RELAYS
+                // The live environment alone dials relays (ADR 2026-11.adrq, P6), and reads their list here, after the identity.
+                return liveWithRelays(parts, ratchet: options.ratchet, preferences: defaults, replace: replace)
+            #else
+                return compose(parts, ratchet: options.ratchet, replace: replace)
             #endif
         }
 
@@ -283,7 +289,7 @@
             /// Whether this is the sample chats, which run beside the live environment (ADR 2026-11.pydf): they take no
             /// device tag, post no notification, set no badge and open no debug bridge, each of which is the live one's.
             var isSample = false
-            /// What opens relays' sockets: a debug build's live launch alone has one (ADR 2026-11.adrq, P6).
+            /// What opens relays' sockets: only the live launch of a build that carries relays has one (ADR 2026-11.adrq, P6).
             var spoolSockets: (any SpoolSocketFactory)?
             /// Whether relays run over ``DemoRelays``, which opens nothing, under `-demoRelays`.
             var demoRelays = false

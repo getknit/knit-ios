@@ -12,7 +12,7 @@ import Testing
         let log = LineLog()
         _ = URLSessionSpoolSocketFactory(log: log)
         #expect(log.lines == ["info \(URLSessionSpoolSocketFactory.marker)"])
-        #expect(URLSessionSpoolSocketFactory.marker == "spool sockets are on in this debug build", "the line check.sh release greps for")
+        #expect(URLSessionSpoolSocketFactory.marker == "spool sockets are on in this build", "the line check.sh release requires")
         #expect(URLSessionSpoolSocketFactory.dialsCleartext, "a debug build dials ws://")
     }
 

@@ -64,24 +64,9 @@ targets:
     dependencies:
       - package: Knit
         product: Knit
-    # Internet relays' background refresh is a debug build's alone until the plane ships (ADR 2026-11.adrq, G3a): the Debug
-    # product's Info.plist alone gets the `fetch` mode and the refresh's identifier, which RelayBackgroundRefresh registers
-    # and BGTaskScheduler traps without. App/Info.plist, the store build's, stays without them. `check.sh xcode` fails a
-    # Debug build that lacks them and `check.sh release` a store build that holds them. Run before signing.
-    postBuildScripts:
-      - name: Debug-only background refresh keys
-        basedOnDependencyAnalysis: false
-        script: |
-          if [ "$CONFIGURATION" = Debug ]; then
-            plist="$TARGET_BUILD_DIR/$INFOPLIST_PATH"
-            buddy=/usr/libexec/PlistBuddy
-            if ! "$buddy" -c "Print :UIBackgroundModes" "$plist" | grep -qx ' *fetch'; then
-              "$buddy" -c "Add :UIBackgroundModes: string fetch" "$plist"
-            fi
-            "$buddy" -c "Delete :BGTaskSchedulerPermittedIdentifiers" "$plist" 2>/dev/null || true
-            "$buddy" -c "Add :BGTaskSchedulerPermittedIdentifiers array" \
-              -c "Add :BGTaskSchedulerPermittedIdentifiers:0 string app.getknit.knit.relays.refresh" "$plist"
-          fi
+    # Internet relays' background refresh (ADR 2026-11.adrq, G3a and G6b): App/Info.plist lists the `fetch` mode and the
+    # identifier RelayBackgroundRefresh registers, which BGTaskScheduler traps without, for every configuration, since this
+    # branch's Release build carries relays. `check.sh xcode` and `check.sh release` both check them.
     settings:
       base:
         PRODUCT_NAME: Knit

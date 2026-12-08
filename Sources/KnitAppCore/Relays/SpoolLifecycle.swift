@@ -34,7 +34,7 @@ public struct SpoolLifecycle: Sendable, Equatable {
         case launched(background: Bool)
         /// The scene moved to `phase`.
         case scene(AppPhase)
-        /// The gate (a debug build, the switch on, the consent current) opened or closed.
+        /// The gate (a build that carries relays, the switch on, the consent current) opened or closed.
         case gate(Bool)
         /// A background refresh iOS granted began (`true`) or ended (`false`).
         case refresh(Bool)

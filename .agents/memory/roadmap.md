@@ -741,6 +741,8 @@ explicit direction.** Update this file in the change that ships an item.
     service the Knit project runs and would tie a device token to a phone's conversations;
   - the "via Internet" mark on a delivered message (knit-next ADR 2026-10.e42d);
   - pair scopes, for a contact known only from a card;
+  - a TestFlight beta with relays: 1.2.1 build 11 from `feat/relay-beta` (G6b, 2026-12-07), which `main` does not take;
+    the external group waits for the privacy policy;
   - the release flip: the privacy manifest, the store's answers and the changelog, and before it the miner's window
     buckets and found stamps kept in the database (P4b2's owed line, which P6 moved here);
   - the two re-seal limits (the spool door's first-sight mark and the radio's own reopen): **closed 2026-11-28** by the

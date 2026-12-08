@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 /// `Package.swift` read as text, for the conventions that hold the app's dependency closure (`KnitPeerIsolationTests`,
-/// `SpoolNetIsolationTests`), and the Swift files under a directory.
+/// `RelayBuildGateTests`), and the Swift files under a directory.
 enum PackageManifest {
     /// Each target in `Package.swift` and the targets it names as dependencies. Read from the manifest's text: a
     /// `.target`, `.executableTarget`, `.testTarget` or `.systemLibrary` call, its `name`, and the quoted names in its
@@ -35,6 +35,23 @@ enum PackageManifest {
             targets[name] = dependencies
         }
         return targets
+    }
+
+    /// Each target in `Package.swift` with the text of its call, comment lines dropped, for a convention that reads a
+    /// target's settings rather than its dependencies.
+    static func targetCalls() throws -> [String: String] {
+        let manifest = try RepoFiles.text("Package.swift").components(separatedBy: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
+        var calls: [String: String] = [:]
+        var index = manifest.startIndex
+        while let start = nextTarget(in: manifest, from: index) {
+            let call = balanced(manifest, from: manifest.index(before: start.upperBound), open: "(", close: ")")
+            index = call.upperBound
+            if let name = firstQuoted(after: "name:", in: manifest[call]), calls[name] == nil {
+                calls[name] = String(manifest[call])
+            }
+        }
+        return calls
     }
 
     /// Every target `name` reaches through `targets`, itself included.

@@ -1,6 +1,7 @@
 #if os(iOS)
-    // A debug build's alone while the spool plane is (ADR 2026-11.adrq): a store build keeps no relay address.
-    #if DEBUG
+    // Only a build that carries Internet relays has it (`KNIT_RELAYS`, ADR 2026-11.adrq, G6b): a build without them keeps no
+    // relay address.
+    #if KNIT_RELAYS
         import Foundation
         import KnitAppCore
         import KnitMesh
@@ -14,8 +15,8 @@
         /// identity's ``KeychainSecretStore``: a relay can never read or replace the identity's item. A failure logs its bare
         /// status alone, never the query, the account or what the item holds.
         internal struct KeychainRelayStore: RelaySecretStore {
-            /// The items' service. `scripts/check.sh release` fails when a release build holds it: it would mean relay
-            /// addresses are kept in a store build.
+            /// The items' service. `scripts/check.sh release` requires it in a Release build that carries relays
+            /// (`KNIT_RELAYS`, ADR 2026-11.adrq, G6b).
             static let service = "app.getknit.knit.spool-relay"
             /// The consent nonce's account, which no handle's decimal account can be.
             static let consentAccount = "consent"

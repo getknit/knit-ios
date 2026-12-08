@@ -3,10 +3,10 @@ public import KnitWire
 public import Observation
 
 /// Internet relays as the settings show and change them (ADR 2026-11.adrq, P6): the master switch, the list, the consent
-/// sheets and invites, over the one serial stream into the mesh (``MeshPhases``). A debug build's alone: the composition root
-/// makes one only there, and the gate reads the build it is told, the compile-time flag.
+/// sheets and invites, over the one serial stream into the mesh (``MeshPhases``). Only a build that carries relays has one: the
+/// composition root makes one only where `KNIT_RELAYS` is set, and the gate reads the build it is told, the compile-time flag.
 ///
-/// - **The gate** (``spoolEnabled``) is a debug build, the list read, and the switch on under the current consent, bound by
+/// - **The gate** (``spoolEnabled``) is a build that carries relays, the list read, and the switch on under the current consent, bound by
 ///   the install's consent nonce, which the Keychain holds and the list keeps a copy of. Closed, the mesh carries no relay
 ///   and the spool stays paused; opened, it carries every unparked relay whose address reads, and the scene's phase decides
 ///   when it runs (``SpoolLifecycle``). A nonce that cannot be read keeps it closed until a read succeeds.
@@ -46,7 +46,7 @@ public final class InternetRelays {
         }
     }
 
-    @ObservationIgnored let debugBuild: Bool
+    @ObservationIgnored let buildCarriesRelays: Bool
     @ObservationIgnored let preferences: any AppPreferences
     @ObservationIgnored let secrets: any RelaySecretStore
     @ObservationIgnored let phases: MeshPhases
@@ -77,14 +77,14 @@ public final class InternetRelays {
     public var notice: RelayNotice?
 
     /// The relays kept in `preferences` and `secrets`, told to the mesh through `phases`, with failures logged to `log` by
-    /// kind alone and consent nonces from `makeNonce`. `debugBuild` is the build's compile-time flag: `false` keeps the gate
+    /// kind alone and consent nonces from `makeNonce`. `buildCarriesRelays` is the build's compile-time flag: `false` keeps the gate
     /// shut whatever is stored.
     @preconcurrency
     public init(
-        debugBuild: Bool, preferences: any AppPreferences, secrets: any RelaySecretStore, phases: MeshPhases, log: any KnitLog,
+        buildCarriesRelays: Bool, preferences: any AppPreferences, secrets: any RelaySecretStore, phases: MeshPhases, log: any KnitLog,
         makeNonce: @escaping @Sendable () -> String = RelayBook.freshNonce
     ) {
-        self.debugBuild = debugBuild
+        self.buildCarriesRelays = buildCarriesRelays
         self.preferences = preferences
         self.secrets = secrets
         self.phases = phases
@@ -92,10 +92,10 @@ public final class InternetRelays {
         self.makeNonce = makeNonce
     }
 
-    /// Whether the spool plane may run: a debug build, the list read, and the switch on under the current consent, bound by
+    /// Whether the spool plane may run: a build that carries relays, the list read, and the switch on under the current consent, bound by
     /// the nonce the Keychain holds.
     public var spoolEnabled: Bool {
-        debugBuild && isLoaded && !nonceUnread && book.consented(given: givenNonce)
+        buildCarriesRelays && isLoaded && !nonceUnread && book.consented(given: givenNonce)
     }
 
     /// The list, in the order the relays were added.

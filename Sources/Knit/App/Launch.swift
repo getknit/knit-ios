@@ -18,7 +18,7 @@
         }
 
         /// What started the app: the launch itself, protected data arriving at the first unlock, Knit coming to the
-        /// front, the waiting screen's Retry, or, in a debug build, a background refresh iOS granted the relays (ADR
+        /// front, the waiting screen's Retry, or, in a build that carries relays, a background refresh iOS granted them (ADR
         /// 2026-11.adrq, G3a).
         enum Trigger: String {
             case launch = "launch"
@@ -59,7 +59,8 @@
         /// A contact link opened from outside Knit, until Add contact takes it (ADR 2026-10.tpr5).
         var requestedContactLink: String?
         /// A relay invite opened from outside Knit or tapped in a message, held in memory alone until the live screens,
-        /// after onboarding and the terms, hand it to the relay settings (ADR 2026-11.adrq, P6). Only a debug build sets it.
+        /// after onboarding and the terms, hand it to the relay settings (ADR 2026-11.adrq, P6). Only a build that carries
+        /// relays sets it.
         var requestedRelayInvite: String?
 
         @ObservationIgnored private var history = History(startedAt: SystemClock().wallMilliseconds())
@@ -137,7 +138,7 @@
             }
         }
 
-        #if DEBUG
+        #if KNIT_RELAYS
             /// A background refresh iOS granted the relays (ADR 2026-11.adrq, G3a): builds the environment if none runs yet, as
             /// protected data arriving does, and runs the refresh on the live environment, never the sample's, which judges the
             /// relays' gate only now that it runs. A launch still waiting for the first unlock does nothing else: it ends the
@@ -187,9 +188,9 @@
         /// as a universal link: Add contact takes a contact link, and anything else is ignored, as Android's inbox
         /// stages only what reads as a card (`ContactCardInbox.offer`).
         ///
-        /// In a debug build a relay invite, `https://getknit.app/r#…` or `knit://r/…` at the very start of the address, closes
-        /// the sample chats too and waits for the relay settings' consent sheet (ADR 2026-11.adrq, P6). A store build has no
-        /// relays, and ignores one as it ignores any other address.
+        /// In a build that carries relays a relay invite, `https://getknit.app/r#…` or `knit://r/…` at the very start of the
+        /// address, closes the sample chats too and waits for the relay settings' consent sheet (ADR 2026-11.adrq, P6). A
+        /// build without relays ignores one as it ignores any other address.
         func open(url: URL) {
             let text = url.absoluteString
             if AddContactModel.isContactLink(text) {
@@ -197,21 +198,21 @@
                 requestedContactLink = text
                 return
             }
-            #if DEBUG
+            #if KNIT_RELAYS
                 if RelayIntake.isInviteLink(text) {
-                    // `scripts/check.sh release` fails when a release build holds this line: it would mean relay invites open.
-                    UnifiedLog(clock: SystemClock()).log(.info, "a relay invite opened in this debug build")
+                    // `scripts/check.sh release` reads this line to learn that a Release build opens relay invites.
+                    UnifiedLog(clock: SystemClock()).log(.info, "a relay invite opened in this build")
                     closeSample()
                     requestedRelayInvite = text
                 }
             #endif
         }
 
-        /// Whether a link tapped in a message opens here rather than where iOS sends it: a contact link, and in a debug build a
-        /// relay invite, so a tapped invite reaches the same consent sheet as one opened from outside Knit.
+        /// Whether a link tapped in a message opens here rather than where iOS sends it: a contact link, and in a build that
+        /// carries relays a relay invite, so a tapped invite reaches the same consent sheet as one opened from outside Knit.
         static func opensHere(_ url: URL) -> Bool {
             let text = url.absoluteString
-            #if DEBUG
+            #if KNIT_RELAYS
                 return AddContactModel.isContactLink(text) || RelayIntake.isInviteLink(text)
             #else
                 return AddContactModel.isContactLink(text)

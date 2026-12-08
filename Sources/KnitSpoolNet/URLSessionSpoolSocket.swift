@@ -1,6 +1,7 @@
-// Every file in KnitSpoolNet compiles into a debug build alone while the spool plane does (ADR 2026-11.adrq): a store build
-// reaches none of it. The socket itself is Apple's alone: Linux tests the plane through a test socket.
-#if DEBUG && canImport(Darwin)
+// Every file in KnitSpoolNet compiles into a build that carries Internet relays alone (`KNIT_RELAYS`, which Package.swift
+// defines; ADR 2026-11.adrq, G6b): a build without them reaches none of it. The socket itself is Apple's alone: Linux
+// tests the plane through a test socket.
+#if KNIT_RELAYS && canImport(Darwin)
     import Foundation
     import KnitMesh
     import KnitSync

@@ -51,26 +51,27 @@
             set { defaults.set(newValue, forKey: Self.locationRoomConsentKey) }
         }
 
-        /// Internet relays' list as the bytes kept, in a debug build alone (ADR 2026-11.adrq, P6): a release build reads and
-        /// keeps none. Bytes that do not read as a list are left as they are (``StoredRelayBook/unreadable``), never written
-        /// over.
+        /// Internet relays' list as the bytes kept, in a build that carries relays alone (`KNIT_RELAYS`, ADR 2026-11.adrq, P6
+        /// and G6b): a build without them reads and keeps none. Bytes that do not read as a list are left as they are
+        /// (``StoredRelayBook/unreadable``), never written over.
         var relayBookData: Data? {
             get {
-                #if DEBUG
+                #if KNIT_RELAYS
                     defaults.data(forKey: Self.relayBookKey)
                 #else
                     nil
                 #endif
             }
             set {
-                #if DEBUG
+                #if KNIT_RELAYS
                     defaults.set(newValue, forKey: Self.relayBookKey)
                 #endif
             }
         }
 
-        #if DEBUG
-            // `scripts/check.sh release` fails when a release build holds this key: it would mean the relay list ships.
+        #if KNIT_RELAYS
+            // `scripts/check.sh release` reads this key to learn that a Release build keeps the relay list. Its `debug.` prefix
+            // is from when only a debug build had relays, kept so a lab phone's list survives.
             private static let relayBookKey = "debug.spool.relays"
         #endif
     }

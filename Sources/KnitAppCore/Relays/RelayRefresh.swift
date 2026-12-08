@@ -18,8 +18,8 @@ public protocol RefreshScheduler: Sendable {
 
 /// Internet relays during a background refresh iOS grants (ADR 2026-11.adrq, G3a): the spool opens a window, dials each relay
 /// once, syncs, and pauses when it is quiet or the window's time is up; the session then hands on what arrived, its
-/// notifications among it, before the refresh ends. A debug build's alone, like the relays: the app's adapter, its identifier
-/// and its Info.plist keys sit in a debug build only, and `scripts/check.sh release` fails a store build that holds them.
+/// notifications among it, before the refresh ends. Only a build that carries relays has it: the app's adapter and its
+/// identifier compile only where `KNIT_RELAYS` is set, and `scripts/check.sh release` requires them and App/Info.plist's keys.
 ///
 /// - **Only with the gate open.** A run that finds it closed withdraws the ask and ends: nothing asks again until the gate is
 ///   open as Knit next leaves the front. The caller judges it once the environment is running, never from a read made before

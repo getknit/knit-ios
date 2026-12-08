@@ -1,8 +1,8 @@
 #if os(iOS)
-    // A background refresh for Internet relays is a debug build's alone until the maintainer approves the plane (ADR
-    // 2026-11.adrq, G3a): the Debug build's Info.plist alone lists its identifier and the `fetch` mode, and
-    // `scripts/check.sh release` fails a store build that holds this file's identifier, its marker or BackgroundTasks.
-    #if DEBUG
+    // A background refresh for Internet relays reaches only a build that carries relays (`KNIT_RELAYS`, ADR 2026-11.adrq,
+    // G3a and G6b): App/Info.plist lists its identifier and the `fetch` mode, and `scripts/check.sh release` requires this
+    // file's identifier, its marker and BackgroundTasks in a Release build that carries relays.
+    #if KNIT_RELAYS
         import BackgroundTasks
         import Foundation
         import KnitAppCore
@@ -11,15 +11,15 @@
         /// iOS's background refresh for Internet relays (ADR 2026-11.adrq, G3a): ``RelayRefresh`` over `BGTaskScheduler`.
         @MainActor
         internal enum RelayBackgroundRefresh {
-            /// The identifier the Debug build's Info.plist lists in `BGTaskSchedulerPermittedIdentifiers`. BGTaskScheduler
+            /// The identifier App/Info.plist lists in `BGTaskSchedulerPermittedIdentifiers`. BGTaskScheduler
             /// traps when it registers one the plist lacks.
             nonisolated static let identifier = "app.getknit.knit.relays.refresh"
 
             /// Registers the refresh's launch handler, from the app delegate's launch, before it returns and after the launch
             /// began, so Bluetooth's restoration keeps its order. The handler runs on the main queue.
             static func register(_ launch: Launch) {
-                // `scripts/check.sh release` fails when a release build holds this line: it would mean the refresh ships.
-                UnifiedLog(clock: SystemClock()).log(.info, "relay refresh is on in this debug build")
+                // `scripts/check.sh release` reads this line to learn that a Release build carries the refresh.
+                UnifiedLog(clock: SystemClock()).log(.info, "relay refresh is on in this build")
                 _ = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { task in
                     MainActor.assumeIsolated {
                         launch.refresh(PlatformRefreshTask(task), scheduler: PlatformRefreshScheduler())

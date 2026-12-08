@@ -109,6 +109,15 @@ reports:
   public addresses, but iOS looks the name up again when it connects, so a site that changes its answer in
   between can send the fetch's request to an address on your local network, or two if that address answers that
   it wants a password. No password goes with them, and their reply never reaches a card.
+- **An Internet relay can tell which phones talk to each other** (TestFlight beta only). When you turn on
+  Internet relays in Settings and you're out of Bluetooth range, your direct messages go through a relay the
+  Knit project runs. The relay can't read them, and it keeps each sealed copy for up to 48 hours. It sees your
+  phone's IP address every time Knit connects, which includes occasional connections while Knit is closed.
+  Your phone and your contact's phone fetch a conversation under the same ID, so the relay can tell which
+  phones talk to each other and how often. Your phone asks for the same IDs from whatever network it's on, so
+  the relay can also link its IP addresses over time into a rough history of where it connected from. A relay
+  you add from an invite sees the same, and whoever runs it sets their own rules. Only direct messages use a
+  relay, never Nearby or group messages, and relays stay off until you turn them on.
 
 Anything beyond these is in scope and welcome: key handling and storage, the crypto envelope, signature
 verification, the CBOR and link-record parsers, and memory safety in the radio code.

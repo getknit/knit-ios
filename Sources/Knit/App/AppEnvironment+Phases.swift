@@ -9,9 +9,9 @@
         /// still on screen, Android still finds it, and the relays keep their sockets. A return to the front first tries the
         /// relays' owed reads and deletes again. Going to the background takes a background task that ends once the spool has
         /// settled: drained until quiet or its time is up (ADR 2026-11.adrq, G3a), its stop set and its sockets' closes
-        /// issued before iOS suspends Knit. If iOS runs the task out first, the spool pauses at once. In a debug build's live
-        /// launch, going asks for iOS's next background refresh while the relays' gate is open, and withdraws the ask while
-        /// it is closed. Going posts `-demoNotification`'s notification.
+        /// issued before iOS suspends Knit. If iOS runs the task out first, the spool pauses at once. In the live launch of a
+        /// build that carries relays, going asks for iOS's next background refresh while the relays' gate is open, and
+        /// withdraws the ask while it is closed. Going posts `-demoNotification`'s notification.
         func scene(_ phase: AppPhase) {
             let background = phase == .background
             if phase == .active {
@@ -24,7 +24,7 @@
             } else {
                 phases.send(.scene(phase))
             }
-            #if DEBUG
+            #if KNIT_RELAYS
                 if background, let relays, let refreshScheduler {
                     if relays.spoolEnabled {
                         refreshScheduler.schedule()

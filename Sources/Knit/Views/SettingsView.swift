@@ -3,12 +3,13 @@
     import SwiftUI
 
     /// Settings: the profile row, Stop and Start, notifications, the people blocked with Report a problem and the terms, a
-    /// debug build's Internet relays, the sample chats, About, Support Knit and Diagnostics (MVP item 10),
+    /// Internet relays in a build that carries them, the sample chats, About, Support Knit and Diagnostics (MVP item 10),
     /// each row after a glyph, as Signal lists its settings (ADR 2026-10.5waw).
     internal struct SettingsView: View {
         @State private var model: SettingsModel
         private let session: AppSession
-        /// Internet relays' settings, in a debug build's live launch or under `-demoRelays` (ADR 2026-11.adrq, P6).
+        /// Internet relays' settings, in the live launch of a build that carries relays (`KNIT_RELAYS`) or under
+        /// `-demoRelays` (ADR 2026-11.adrq, P6 and G6b).
         private let relays: InternetRelays?
         @Environment(\.scenePhase) private var scenePhase
         @Environment(PhotoScreening.self) private var screening: PhotoScreening?
@@ -36,7 +37,7 @@
                 if session.linkPreviews?.service != nil {
                     LinkPreviewSection(session: session)
                 }
-                #if DEBUG
+                #if KNIT_RELAYS
                     if let relays {
                         InternetRelaySection(relays: relays)
                     }
@@ -46,7 +47,7 @@
             }
             .navigationTitle(Copy.Settings.title)
             .task { await model.refresh() }
-            #if DEBUG
+            #if KNIT_RELAYS
                 .task {
                     if let relays {
                         await InternetRelaySection.followStatus(of: relays)

@@ -22,10 +22,10 @@ import Testing
         #expect(RelayIntake.isInviteLink(RelayRig.appLink(url)) && RelayIntake.isInviteLink(RelayRig.invite(url)))
     }
 
-    /// `ws://` is a test socket's alone: no invite takes it, in a debug build or any other.
+    /// `ws://` is a test socket's alone: no invite takes it, in a build that carries relays or any other.
     @Test func aCleartextInviteIsRefusedInEveryBuild() {
-        for debugBuild in [true, false] {
-            let rig = RelayRig(target: RecordingTarget(), debugBuild: debugBuild)
+        for buildCarriesRelays in [true, false] {
+            let rig = RelayRig(target: RecordingTarget(), buildCarriesRelays: buildCarriesRelays)
             rig.relays.load()
             rig.relays.offer(opened: RelayRig.invite("ws://127.0.0.1:9470/spool/v1"))
             #expect(rig.relays.notice == .refused(.unusableRelay) && rig.relays.sheet == nil)

@@ -1,6 +1,6 @@
-// Every file in KnitSpoolNet compiles into a debug build alone while the spool plane does (ADR 2026-11.adrq): a store build
-// reaches none of it.
-#if DEBUG
+// Every file in KnitSpoolNet compiles into a build that carries Internet relays alone (`KNIT_RELAYS`, which Package.swift
+// defines; ADR 2026-11.adrq, G6b): a build without them reaches none of it.
+#if KNIT_RELAYS
     public import KnitMesh
     public import KnitWire
 
@@ -15,14 +15,14 @@
     /// text message reported by its size, one send at a time, a close's reason dropped, and failures as fault words with no
     /// Foundation error, user info or URL in them.
     public final class URLSessionSpoolSocketFactory: SpoolSocketFactory {
-        /// The line the factory logs as it is made. `scripts/check.sh release` fails a store build that holds it: it would
-        /// mean the spool's sockets ship before the plane is approved.
-        static let marker = "spool sockets are on in this debug build"
+        /// The line the factory logs as it is made. `scripts/check.sh release` reads it to learn that a Release build carries
+        /// the spool's sockets, as a build that carries Internet relays must.
+        static let marker = "spool sockets are on in this build"
         /// The line a dial the address check refused logs: constant, so it carries no address, host or handle.
         static let refusedLine = "spool dial refused by the address check"
 
-        /// Whether this build dials `ws://`: a debug build's alone (C-7.1-2). The flag is the compile-time one, so the rule
-        /// holds unchanged once the module ships.
+        /// Whether this build dials `ws://`: a debug build's alone (C-7.1-2). The flag is `DEBUG`, never `KNIT_RELAYS`, so a
+        /// Release build that carries relays refuses cleartext here as `AcceptedSpoolURL` does.
         static var dialsCleartext: Bool {
             #if DEBUG
                 true

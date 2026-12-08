@@ -1,7 +1,7 @@
 #if os(iOS)
-    // A debug build's alone until the maintainer approves the spool plane for the store (ADR 2026-11.adrq, P6): a store build
+    // Only a build that carries Internet relays has it (`KNIT_RELAYS`, ADR 2026-11.adrq, P6 and G6b): a build without them
     // shows no relay settings, opens no consent sheet and ignores relay invites.
-    #if DEBUG
+    #if KNIT_RELAYS
         import KnitAppCore
         import SwiftUI
 

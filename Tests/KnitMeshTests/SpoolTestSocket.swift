@@ -7,7 +7,7 @@ import KnitWire
 
 /// A `ws://` client over plain TCP, test-only (ADR 2026-11.adrq, P5): what drives the reference daemon from Linux, where
 /// FoundationNetworking's WebSocket rides a libcurl built without `ws`. It never ships: no target under `Sources/` can name
-/// it (`SpoolNetIsolationTests`).
+/// it (`RelayBuildGateTests`).
 ///
 /// It dials `127.0.0.1` and `localhost` alone, checks the upgrade's `Sec-WebSocket-Accept`, masks every frame it writes,
 /// refuses a message past ``SpoolRecordLayer/maxInboundRecord`` before buffering more of it, answers a ping, and ends on a

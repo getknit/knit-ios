@@ -26,9 +26,9 @@ import Testing
         await rig.flush()
         #expect(target.calls == [.add(1, SpoolURL.house)], "the gate opens after the additions")
 
-        // The same list in a build that is not a debug one: the gate stays shut, and nothing reaches the mesh.
+        // The same list in a build that carries no relays: the gate stays shut, and nothing reaches the mesh.
         let release = RecordingTarget()
-        let shut = RelayRig(target: release, preferences: preferences, debugBuild: false)
+        let shut = RelayRig(target: release, preferences: preferences, buildCarriesRelays: false)
         shut.relays.load()
         #expect(!shut.relays.spoolEnabled)
         await shut.flush()
