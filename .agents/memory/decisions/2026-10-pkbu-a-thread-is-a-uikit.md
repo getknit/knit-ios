@@ -95,5 +95,9 @@ The alternatives:
   sideways and toward the trailing edge. The row's `contentView` follows the finger, and a reply starts past
   `Layout.swipeStarts`. The navigation bar's edge swipe still goes back. From iOS 26, the content's swipe back waits on
   this one, which fails at once away from a message. A row drawn again mid-swipe, or reused, resets its transform.
+  "Trailing" is in the collection view's own coordinates: the language's direction times the way its x axis runs on
+  screen. In a right-to-left layout SwiftUI draws the view mirrored (its x axis runs right to left), so the language's
+  flip alone sent the swipe toward the leading edge and let the content's swipe back take the trailing one (found by
+  the ar-XB walk, 2026-12-09).
 - **The guard** is `KnitUITests.walkReplies`: a swipe on the room's first post holds a quote, and a tap on our quote in
   the group shows Priya's message. A jump far up the long room is checked on the phone.

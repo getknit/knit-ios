@@ -31,9 +31,18 @@
             glyph.isAccessibilityElement = false
         }
 
-        /// Toward the trailing edge: right, or left in a right-to-left language.
+        /// Toward the trailing edge, in the thread's own coordinates, which the finger, the row and the glyph all move in:
+        /// right, or left in a right-to-left language, and the other way again where the thread's x axis runs right to left
+        /// on screen. SwiftUI draws a UIKit view mirrored in a right-to-left layout, so there the two flips cancel; taking
+        /// the language's alone sent the swipe toward the leading edge, and left the trailing one to the content's swipe
+        /// back (the ar-XB walk, ADR 2026-12.48ge).
         private var trailing: CGFloat {
-            view?.effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1 : 1
+            guard let view else {
+                return 1
+            }
+            let language: CGFloat = view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1 : 1
+            let axis: CGFloat = view.convert(CGPoint(x: 1, y: 0), to: nil).x < view.convert(CGPoint.zero, to: nil).x ? -1 : 1
+            return language * axis
         }
 
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
