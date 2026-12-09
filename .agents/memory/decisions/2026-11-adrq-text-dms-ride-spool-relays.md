@@ -710,3 +710,21 @@ no App Store build carries relays until the maintainer approves the plane for th
   refuses a store submission of a binary holding the relay markers; and `/r` in getknit.app's association file.
 - **What keeps it true:** `RelayBuildGateTests` (formerly `SpoolNetIsolationTests`), `check.sh release`, and
   `InternetRelaysTests`' shut gate for a build that carries no relays.
+
+**Amended 2026-12-09 (relays in the store build, at the maintainer's request):** the maintainer approved the plane for the
+App Store. They ran the TestFlight trials by hand and saw them pass, the privacy policy now covers the iPhone's relays and
+the refresh while Knit is closed, and 1.2.1 build 11, as uploaded from `feat/relay-beta-10`, went to App Review. `main`
+took the flip the same day by fast-forward to `1a5f026d`, the same change built on `main`, so `KNIT_RELAYS` is set in every
+configuration there and the next store version keeps relays. Relays stay opt-in: `public-1` is seeded with the switch off.
+Of the items left for the store above:
+
+- **The privacy manifest and the App Privacy label stay "no data collected"** (the maintainer's reading of Apple's App
+  Privacy definitions). Apple counts data as collected when it is stored "in a readable form" past the request.
+  `public-1` holds sealed copies it can't open. A connection's source address arrives with its packets rather than as
+  data the app sends, and the proxy's fixed-size log of masked addresses is the kind of short operational record a
+  messaging service keeps against abuse. Signal's label, read 2026-12-09, declares only a phone number, not linked to
+  the user, for a service that also queues sealed messages and surely keeps some such record. A readable field reaching
+  `public-1`, or a log that keeps whole addresses or keeps them longer, reopens the label.
+- **Left for a later version:** the thread header's "Messages travel through phones in between", the consent sheet naming
+  the conversation id both phones share (paired with knit-next) and `/r` in getknit.app's association file. The guard
+  against submitting a relay binary is moot.

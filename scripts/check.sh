@@ -296,7 +296,7 @@ for key in ("CFBundleShortVersionString", "CFBundleVersion"):
 		sys.exit(f"the Xcode build's {key} is {built.get(key)!r}, App/Info.plist's is {ours[key]!r}: "
 			"update MARKETING_VERSION or CURRENT_PROJECT_VERSION in App/project.yml")
 PY
-	# Every build carries the relays' background refresh on this branch (ADR 2026-11.adrq, G3a and G6b): App/Info.plist
+	# Every build carries the relays' background refresh (ADR 2026-11.adrq, G3a and G6b): App/Info.plist
 	# lists Bluetooth's two background modes and `fetch`, exactly, and the identifier RelayBackgroundRefresh registers, which
 	# BGTaskScheduler traps without. A lost Bluetooth mode would leave a backgrounded Knit with no links, and App Review
 	# refuses a mode an app declares and doesn't use.
@@ -373,7 +373,7 @@ check_release_app() {
 			return 1
 		fi
 	done
-	# This branch's Release build carries Internet relays, for the TestFlight beta (KNIT_RELAYS, ADR 2026-11.adrq, G6b):
+	# The Release build carries Internet relays, for TestFlight and the App Store (KNIT_RELAYS, ADR 2026-11.adrq, G6b):
 	# the line the spool's socket factory logs as it is made (URLSessionSpoolSocketFactory), the relay settings' own (the
 	# line their composition logs in AppEnvironment.startRelays, the line a relay invite logs as it opens in
 	# Launch.open(url:), the defaults key of the relay list in DefaultsPreferences and the Keychain service of relay
@@ -383,7 +383,7 @@ check_release_app() {
 		"a relay invite opened in this build" debug.spool.relays app.getknit.knit.spool-relay \
 		"relay refresh is on in this build" app.getknit.knit.relays.refresh BGTaskScheduler BGAppRefreshTaskRequest; do
 		if ! grep -q -a -F "$marker" "$app/Knit"; then
-			echo "$app/Knit lacks \"$marker\": this branch's Release build must carry Internet relays (ADR 2026-11.adrq, G6b)" >&2
+			echo "$app/Knit lacks \"$marker\": the Release build must carry Internet relays (ADR 2026-11.adrq, G6b)" >&2
 			return 1
 		fi
 	done
@@ -433,7 +433,7 @@ for key in ("NSLocationAlwaysAndWhenInUseUsageDescription", "NSLocationAlwaysUsa
 if "location" in info.get("UIBackgroundModes", []):
 	sys.exit(f"{app}/Info.plist declares the location background mode: Knit never reads the location in the background (ADR 2026-11.j45a)")
 # The background modes and the refresh's identifier are check_xcode_app's: Bluetooth's two and `fetch`, exactly, since
-# this branch's Release build carries the relays' background refresh (ADR 2026-10.8cy5, ADR 2026-11.adrq, G6b).
+# the Release build carries the relays' background refresh (ADR 2026-10.8cy5, ADR 2026-11.adrq, G6b).
 # Link previews fetch over HTTPS alone (ADR 2026-11.hcvg); an exception to App Transport Security would let a looser
 # connection through.
 if "NSAppTransportSecurity" in info:

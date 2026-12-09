@@ -179,7 +179,7 @@ The Kotlin suites to port, each with a doc naming the cases left to groups or Kn
 | G4 | the "via Internet" mark: `messages.receivedVia` (v30), the plane threaded from the route, the globe and its words (knit-next ADR 2026-10.e42d; adrq amended) | done 2026-11-28 |
 | G6a | the stamp miner's spend, found stamps and progress persisted (v31): reserved before a run, the clamp a write, a load that retries and drops bad rows (adrq amended) | done 2026-11-28 |
 | G3a | the background: a drain of at most 20 s before the pause, and a background refresh window of at most 25 s, both ending when the plane is quiet, with no mining and no redial; consent v2; Debug-only plist keys (adrq amended) | built 2026-12-05; drain, Bluetooth-wake and iOS-run refresh trials passed 2026-12-05; a refresh that pulls a DM still owed |
-| G6b | relays in a TestFlight beta (1.2.1 build 11, `feat/relay-beta` alone): one compile-time gate, `KNIT_RELAYS`; the Release build carries the relay settings, invites, socket and background refresh, opt-in; the identity minter and `ws://` stay debug-only; the release gate turned around (adrq amended) | built 2026-12-07; TestFlight only, the external group after the privacy policy |
+| G6b | relays in the Release build (1.2.1 build 11, TestFlight, then the store): one compile-time gate, `KNIT_RELAYS`; the Release build carries the relay settings, invites, socket and background refresh, opt-in; the identity minter and `ws://` stay debug-only; the release gate turned around (adrq amended) | built 2026-12-07; beta-approved 2026-12-08; on `main` and submitted to App Review 2026-12-09 |
 
 ### The connection as P3a left it (2026-11-16)
 

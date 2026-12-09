@@ -741,10 +741,12 @@ explicit direction.** Update this file in the change that ships an item.
     service the Knit project runs and would tie a device token to a phone's conversations;
   - the "via Internet" mark on a delivered message (knit-next ADR 2026-10.e42d);
   - pair scopes, for a contact known only from a card;
-  - a TestFlight beta with relays: 1.2.1 build 11 from `feat/relay-beta` (G6b, 2026-12-07), which `main` does not take;
-    the external group waits for the privacy policy;
+  - a TestFlight beta with relays: 1.2.1 build 11 (G6b, 2026-12-07); **done 2026-12-09**: the maintainer approved relays
+    for the store, submitted build 11 to App Review and brought the flip onto `main`;
   - the release flip: the privacy manifest, the store's answers and the changelog, and before it the miner's window
-    buckets and found stamps kept in the database (P4b2's owed line, which P6 moved here);
+    buckets and found stamps kept in the database (P4b2's owed line, which P6 moved here). **Done 2026-12-09**: the miner
+    persisted in G6a, and the manifest and label stay "no data collected" (ADR 2026-11.adrq's store amendment). Still
+    owed: the thread header's wording, the consent sheet's shared conversation id, `/r` in the association file;
   - the two re-seal limits (the spool door's first-sight mark and the radio's own reopen): **closed 2026-11-28** by the
     reopen guard, P8a (ADR 2026-11.em74), mirroring knit-next `bfdbad276`, which Android had shipped on its own. The
     bytes memo once sketched here was the alternative knit-next turned down; no pairing was needed;

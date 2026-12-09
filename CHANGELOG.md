@@ -21,9 +21,9 @@ document:
 
 ### Added
 
-- In the TestFlight beta, Internet relays carry direct messages with people you've messaged before when you're
-  out of Bluetooth range. They stay off until you turn them on in Settings, and the relay can't read your
-  messages, though it sees your IP address and which phones talk to each other.
+- Internet relays carry direct messages with people you've messaged before when you're out of Bluetooth
+  range. They stay off until you turn them on in Settings, and the relay can't read your messages, though it
+  sees your IP address and which phones talk to each other.
 - Post-quantum encryption for direct messages is built in and turns on in a future release. Once it's on,
   chats between up-to-date phones switch over on their own when every iPhone involved runs iOS 26 or later,
   and messages sent that way stay unreadable to anyone who records them now and gets a quantum computer later.

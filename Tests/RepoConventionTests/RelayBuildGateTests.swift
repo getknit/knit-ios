@@ -2,8 +2,8 @@ import Foundation
 import Testing
 
 /// Internet relays reach only a build compiled with `KNIT_RELAYS` (ADR 2026-11.adrq, P5, P6 and G6b), which `Package.swift`
-/// defines for `Knit` and `KnitSpoolNet` alone; on `feat/relay-beta` it is set in every configuration, so the TestFlight beta's
-/// Release build carries relays. `KnitSpoolNet` is linked by the `Knit` target and its own tests alone and exported by no
+/// defines for `Knit` and `KnitSpoolNet` alone, in every configuration, so the Release build that TestFlight and the App
+/// Store take carries relays. `KnitSpoolNet` is linked by the `Knit` target and its own tests alone and exported by no
 /// product, every file of it opens with the gate, the app's one import of it and its one composition line sit inside it, and
 /// so does every relay path in the app. What stays a debug build's alone stays inside `#if DEBUG`: the demo's relays, the
 /// cleartext `ws://` dial, and Diagnostics' test identities, which overwrite the Keychain's identity. The release gate
@@ -46,8 +46,8 @@ import Testing
         #expect(!products.isEmpty && products.allSatisfy { !$0.contains(#""KnitSpoolNet""#) }, "no product exports KnitSpoolNet")
     }
 
-    /// `Package.swift` sets the gate for the app and the socket alone, and on this branch in every configuration: the
-    /// TestFlight beta's Release build carries relays (ADR 2026-11.adrq, G6b).
+    /// `Package.swift` sets the gate for the app and the socket alone, in every configuration: the Release build carries
+    /// relays (ADR 2026-11.adrq, G6b and its store amendment).
     @Test func thePackageSetsTheGateForTheAppAndTheSocketAlone() throws {
         let lines = try RepoFiles.text("Package.swift").components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
         #expect(lines.filter { $0.hasPrefix("let relays:") } == [#"let relays: [SwiftSetting] = [.define("KNIT_RELAYS")]"#])

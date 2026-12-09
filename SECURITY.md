@@ -109,7 +109,7 @@ reports:
   public addresses, but iOS looks the name up again when it connects, so a site that changes its answer in
   between can send the fetch's request to an address on your local network, or two if that address answers that
   it wants a password. No password goes with them, and their reply never reaches a card.
-- **An Internet relay can tell which phones talk to each other** (TestFlight beta only). When you turn on
+- **An Internet relay can tell which phones talk to each other.** When you turn on
   Internet relays in Settings and you're out of Bluetooth range, your direct messages go through a relay the
   Knit project runs. The relay can't read them, and it keeps each sealed copy for up to 48 hours. It sees your
   phone's IP address every time Knit connects, which includes occasional connections while Knit is closed.

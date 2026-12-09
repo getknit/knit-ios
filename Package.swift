@@ -27,8 +27,8 @@ let strict: [SwiftSetting] =
 let pure: [SwiftSetting] = strict + [.strictMemorySafety()]
 
 /// Internet relays' compile-time gate (ADR 2026-11.adrq, G6b): the app's relay settings, their consent and invites, the
-/// background refresh and the spool's socket (`KnitSpoolNet`) compile only where `KNIT_RELAYS` is set. On `feat/relay-beta`
-/// it is set in every configuration, so the TestFlight beta's Release build carries relays; a build without them is
+/// background refresh and the spool's socket (`KnitSpoolNet`) compile only where `KNIT_RELAYS` is set. It is set in
+/// every configuration, so the Release build that TestFlight and the App Store take carries relays; a build without them is
 /// `.define("KNIT_RELAYS", .when(configuration: .debug))`. `RelayBuildGateTests` pins which targets take it.
 let relays: [SwiftSetting] = [.define("KNIT_RELAYS")]
 

@@ -536,7 +536,8 @@ build, KnitMesh has no `#if DEBUG`, and the mark store, the durable marks, resto
 release. A release build logs no presence-key trail (`logsPresenceKeyTrail` false).
 
 - **Where it goes.** TestFlight's Open beta group, through Beta App Review. The App Store build stays held by ADR
-  2026-11.j45a until the two-iPhone trial, which build 10 now makes possible on any two iPhones.
+  2026-11.j45a until the two-iPhone trial, which build 10 now makes possible on any two iPhones. (Amended 2026-12-09: the
+  trial passed, and 1.2.1 build 11 went to App Review blinding.)
 - **The pair test the roadmap asked for first,** `BlindClearPairTests`: a blinding iPhone beside a clear
   `LinkRig.iPhone()`, which stands in for store 1.0.1 and 1.1.0 (both carry the reader, `CAP_BLIND_ADVERT`,
   `CAP_LINK_SEAL` and a shut gate). The blinding side dials whatever the id order; the clear side dials a tag only past
