@@ -16,10 +16,32 @@ public enum Copy {
         String(format: template, locale: .current, arguments: arguments)
     }
 
-    /// The singular or plural form of a count, filled with the count.
-    static func count(_ count: Int, one: String, other: String) -> String {
-        format(count == 1 ? one : other, count)
+    /// A count in the words of the app's language: the plural rule filed under `key` in `Localizable.stringsdict`, which
+    /// `scripts/strings.py` writes from the two forms here and a translation extends with its own (few, many, …). Where no
+    /// table ships the rule (Linux, the unit tests), English's singular for one and plural for the rest.
+    static func count(_ count: Int, key: String, one: String, other: String) -> String {
+        self.count(count, rule: pluralRule(key, in: .main), one: one, other: other)
     }
+
+    /// `count` filled into `rule`, or into English's form for it when there is no rule.
+    static func count(_ count: Int, rule: String?, one: String, other: String) -> String {
+        guard let rule else {
+            return format(count == 1 ? one : other, count)
+        }
+        return format(rule, count)
+    }
+
+    /// The stringsdict format `bundle` files under `key`, or nil when its tables have none.
+    static func pluralRule(_ key: String, in bundle: Bundle) -> String? {
+        let rule = bundle.localizedString(forKey: key, value: missingRule, table: nil)
+        if rule == missingRule {
+            return nil
+        }
+        return rule
+    }
+
+    /// What a lookup answers for a key no table holds: no table's text ever reads this.
+    private static let missingRule = "\u{0}missing plural rule"
 }
 
 extension Copy {

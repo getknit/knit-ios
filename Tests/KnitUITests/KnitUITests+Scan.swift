@@ -38,9 +38,9 @@ extension KnitUITests {
             settle(try app.appear(AccessibilityID.scanScreen))
             try audit(app, AccessibilityID.scanState(camera.state))
             if camera.state == .notAllowed {
-                try app.buttons["Open Settings"].appear("the refusal's way to Settings")
+                try app.buttons[word("common.open-settings")].appear("the refusal's way to Settings")
             }
-            app.buttons["Cancel"].tap()
+            app.buttons[word("common.cancel")].tap()
             XCTAssert(app.element(AccessibilityID.scanScreen).waitForNonExistence(timeout: Walking.appears), "Cancel left the scanner up")
             XCTAssertFalse(app.alerts.firstMatch.exists, "a scan that read nothing says nothing")
             app.terminate()

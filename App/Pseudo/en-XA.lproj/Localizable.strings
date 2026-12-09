@@ -1,0 +1,1664 @@
+/* Screen title and button: add a contact */
+"add-contact.title" = "[Åðð çöñţåçţ one]";
+
+/* Add contact: what showing and scanning a code does */
+"add-contact.in-person" = "[Šĥöŵ ýöûŕ çöðé ţö šöɱéöñé ñéåŕƀý, öŕ šçåñ ţĥéîŕš ţö åðð ţĥéɱ åš å ṽéŕîƒîéð çöñţåçţ, éṽéñ îƒ ýöû'ṽé ñéṽéŕ çĥåţţéð. Šçåññîñĝ šéñðš ţĥéɱ å ŕéǫûéšţ ţö åðð ýöû ƀåçķ. one two three four five six seven eight nine ten eleven twelve thirteen]";
+
+/* Add contact: under the user's own code */
+"add-contact.code.caption" = "[Ļéţ ţĥéɱ šçåñ ţĥîš çöðé. one two three]";
+
+/* Add contact: shares the user's contact link */
+"add-contact.share-link" = "[Šĥåŕé ļîñķ one]";
+
+/* Add contact: copies the user's contact link */
+"add-contact.copy-link" = "[Çöþý ļîñķ one]";
+
+/* Add contact: the link was copied */
+"add-contact.link-copied" = "[Ļîñķ çöþîéð one]";
+
+/* Add contact: what sharing the user's link does */
+"add-contact.link.caption" = "[Îƒ ýöû'ŕé ţöö ƒåŕ åþåŕţ ţö šçåñ, šéñð ýöûŕ ļîñķ îñšţéåð. Öñçé ţĥéý åðð ýöû ƒŕöɱ îţ, ýöû ĝéţ å ŕéǫûéšţ ţö åðð ţĥéɱ ƀåçķ ŵĥéñ ýöûŕ þĥöñéš çåñ ŕéåçĥ éåçĥ öţĥéŕ öṽéŕ Ɓļûéţööţĥ. Îƒ ýöû ŵöñ'ţ ƀé ñéåŕ éåçĥ öţĥéŕ, åðð ţĥéɱ ƒŕöɱ ţĥéîŕ ļîñķ ţöö. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen one two]";
+
+/* Add contact: the message the user's link is shared in; %@ is the link */
+"add-contact.share-text" = "[Åðð ɱé öñ Ķñîţ: %@ one two]";
+
+/* Add contact: the section that takes a link */
+"add-contact.by-link" = "[Åðð ƀý ļîñķ one]";
+
+/* Add contact: how to add someone from a link */
+"add-contact.by-link.caption" = "[Þåšţé å çöñţåçţ ļîñķ šöɱéöñé šéñţ ýöû. Öñçé ýöûŕ þĥöñéš çåñ ŕéåçĥ éåçĥ öţĥéŕ öṽéŕ Ɓļûéţööţĥ, ðîŕéçţļý öŕ ţĥŕöûĝĥ öţĥéŕ þĥöñéš, ţĥéý ĝéţ å ŕéǫûéšţ ţö åðð ýöû ƀåçķ. Îƒ ýöû'ŕé ƒåŕ åþåŕţ, šéñð ţĥéɱ ýöûŕ ļîñķ ţöö. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen]";
+
+/* Add contact: the link field's label */
+"add-contact.input.label" = "[Çöñţåçţ ļîñķ one two]";
+
+/* Add contact: the link field's placeholder, the shape of a contact link */
+"add-contact.input.prompt" = "[ĥţţþš://ĝéţķñîţ.åþþ/ç#… one two three]";
+
+/* Add contact: reads the link in the field */
+"add-contact.lookup" = "[Çöñţîñûé one]";
+
+/* Add contact: the preview's title; %@ is the person's name */
+"add-contact.preview.title" = "[Åðð %@? one]";
+
+/* Add contact: under the safety number in the preview; %@ is the person's name */
+"add-contact.preview.safety" = "[Çöɱþåŕé ţĥîš ñûɱƀéŕ ŵîţĥ %@ öṽéŕ å çåļļ ţö ƀé šûŕé ţĥé ļîñķ ŕéåļļý çåɱé ƒŕöɱ ţĥéɱ. Ýöû çåñ åļšö ðö ţĥåţ ļåţéŕ ƒŕöɱ ţĥéîŕ þŕöƒîļé. one two three four five six seven eight nine ten eleven]";
+
+/* Add contact: the person is already a contact; %@ is their name */
+"add-contact.preview.already" = "[%@ îš åļŕéåðý îñ ýöûŕ çöñţåçţš. one two three]";
+
+/* Add contact: the person in the preview is blocked */
+"add-contact.preview.blocked" = "[Ýöû'ṽé ƀļöçķéð ţĥîš þéŕšöñ. one two three]";
+
+/* Add contact: adds the person in the preview */
+"add-contact.confirm" = "[Åðð çöñţåçţ one]";
+
+/* Add contact: unblocks the blocked person in the preview and adds them */
+"add-contact.confirm.unblock" = "[Ûñƀļöçķ åñð åðð one two]";
+
+/* Add contact: a scanned code added the person as a verified contact */
+"add-contact.scan.added" = "[Ṽéŕîƒîéð åñð åððéð ţö ýöûŕ çöñţåçţš. Ķñîţ šéñðš ţĥéɱ å ŕéǫûéšţ ţö åðð ýöû ƀåçķ. one two three four five six seven]";
+
+/* Add contact: a scanned code carries a different key than the one Knit holds for that person */
+"add-contact.scan.mismatch" = "[Ţĥåţ çöðé ðöéšñ'ţ ɱåţçĥ ţĥé ķéý Ķñîţ åļŕéåðý ĥåš ƒöŕ ţĥîš þéŕšöñ. Ṁåķé šûŕé ýöû'ŕé šçåññîñĝ ţĥé ŕîĝĥţ þĥöñé. one two three four five six seven eight nine]";
+
+/* Add contact: the pasted or opened text is not a contact link */
+"add-contact.link.invalid" = "[Ţĥåţ îšñ'ţ å Ķñîţ çöñţåçţ ļîñķ. one two three]";
+
+/* Add contact: the user opened or pasted their own link */
+"add-contact.link.own" = "[Ţĥåţ'š ýöûŕ öŵñ ļîñķ. Šéñð îţ ţö ţĥé öţĥéŕ þéŕšöñ, åñð åðð ţĥéîŕš. one two three four five six]";
+
+/* Add contact: a link carries a different key than the one Knit holds; %@ is the person's name */
+"add-contact.link.mismatch" = "[Ţĥîš ļîñķ'š ķéý ðöéšñ'ţ ɱåţçĥ ţĥé öñé Ķñîţ åļŕéåðý ĥåš ƒöŕ %@. Åšķ ţĥéɱ ţö çöɱþåŕé šåƒéţý ñûɱƀéŕš ŵîţĥ ýöû. one two three four five six seven eight nine]";
+
+/* Add contact: the phone's storage refused the new contact */
+"add-contact.failed" = "[Ķñîţ çöûļðñ'ţ šåṽé ţĥîš çöñţåçţ. Ţŕý åĝåîñ. one two three four]";
+
+/* Chat list and notifications: a message that is a photo and no words */
+"attachments.preview.photo" = "[📷 Þĥöţö one]";
+
+/* Chat list and notifications: a message that is a GIF and no words */
+"attachments.preview.gif" = "[🎞️ ĜÎƑ one]";
+
+/* Chat list and notifications: a voice message and no words */
+"attachments.preview.voice" = "[🎤 Ṽöîçé ɱéššåĝé one two]";
+
+/* Chat list and notifications: a file sent from Android; %@ is its name */
+"attachments.preview.file" = "[📎 %@ one]";
+
+/* Chat list and notifications: a link's preview card with no words */
+"attachments.preview.link" = "[🔗 Ļîñķ one]";
+
+/* Chat list, notifications and reply quotes: in place of a location someone shared in a message */
+"attachments.preview.location" = "[📍 Ļöçåţîöñ one]";
+
+/* Chat: VoiceOver's name for a photo in a message */
+"attachments.photo" = "[Þĥöţö one]";
+
+/* Chat: a voice message sent from Android, in place of the player this build lacks */
+"attachments.voice" = "[Ṽöîçé ɱéššåĝé one two]";
+
+/* Chat: a file sent from Android with no name */
+"attachments.file" = "[Ƒîļé one]";
+
+/* Chat: a photo whose bytes have not arrived yet */
+"attachments.photo.waiting" = "[Þĥöţö åþþéåŕš öñçé å þĥöñé ţĥåţ ĥåš îţ îš îñ ŕåñĝé one two three four five]";
+
+/* Chat: a photo in a message request, which downloads only once the request is accepted */
+"attachments.photo.awaitsAccept" = "[Åççéþţ ţö ðöŵñļöåð ţĥîš þĥöţö one two three]";
+
+/* Chat: a Nearby photo from someone the user doesn't know, older than their newest, which is not downloaded */
+"attachments.photo.pastRoomBound" = "[Ķñîţ ðöŵñļöåðš öñļý ţĥé ñéŵéšţ þĥöţöš ƒŕöɱ þéöþļé ýöû ðöñ'ţ ķñöŵ one two three four five six]";
+
+/* Chat: under an arriving photo's progress ring; %1$@ received so far, %2$@ its full size */
+"attachments.photo.arriving" = "[%1$@ öƒ %2$@ one]";
+
+/* Chat: under an arriving photo whose sender gave no full size; %@ received so far */
+"attachments.photo.arrivingBytes" = "[%@ ŕéçéîṽéð one]";
+
+/* Chat: a photo whose bytes arrived and could not be opened */
+"attachments.photo.unreadable" = "[Çåñ'ţ šĥöŵ ţĥîš þĥöţö one two]";
+
+/* Chat: under a voice message, which Knit for iPhone cannot play */
+"attachments.voice.unsupported" = "[Ķñîţ ƒöŕ îÞĥöñé çåñ'ţ þļåý ṽöîçé ɱéššåĝéš ýéţ one two three four]";
+
+/* Chat: under a file, which Knit for iPhone cannot open */
+"attachments.file.unsupported" = "[Ķñîţ ƒöŕ îÞĥöñé çåñ'ţ öþéñ ƒîļéš ýéţ one two three]";
+
+/* Chat: opens a photo full screen */
+"attachments.photo.view" = "[Ṽîéŵ þĥöţö one]";
+
+/* Chat: the composer's photo button */
+"attachments.add-photo" = "[Åðð þĥöţö one]";
+
+/* Chat: VoiceOver's name for the photo the composer holds */
+"attachments.staged" = "[Þĥöţö ţö šéñð one two]";
+
+/* Chat: VoiceOver's name for the spinner while a picked photo is made smaller to send */
+"attachments.preparing" = "[Þŕéþåŕîñĝ þĥöţö one two]";
+
+/* Chat: takes the picked photo out of the composer */
+"attachments.remove-photo" = "[Ŕéɱöṽé þĥöţö one two]";
+
+/* Photo viewer: saves the photo */
+"attachments.save" = "[Šåṽé ţö Þĥöţöš one two]";
+
+/* Photo viewer: the photo was saved */
+"attachments.saved" = "[Šåṽéð ţö Þĥöţöš one two]";
+
+/* Photo viewer: the photo could not be saved, though Knit may add to Photos */
+"attachments.save-failed" = "[Çöûļðñ'ţ šåṽé ţĥîš þĥöţö. one two three]";
+
+/* Photo viewer: the photo could not be saved because adding to Photos is off for Knit */
+"attachments.save-denied" = "[Ķñîţ îšñ'ţ åļļöŵéð ţö åðð ţö Þĥöţöš. Ýöû çåñ çĥåñĝé ţĥåţ îñ Šéţţîñĝš. one two three four five six]";
+
+/* Block: the button that blocks someone */
+"block.block" = "[Ɓļöçķ one]";
+
+/* Block: the button that unblocks someone */
+"block.unblock" = "[Ûñƀļöçķ one]";
+
+/* Profile: blocks the person; %@ is their name */
+"block.block-person" = "[Ɓļöçķ %@ one]";
+
+/* Profile: unblocks the person; %@ is their name */
+"block.unblock-person" = "[Ûñƀļöçķ %@ one]";
+
+/* Profile: says the person is blocked */
+"block.badge" = "[Ɓļöçķéð one]";
+
+/* Block: the confirmation's title; %@ is the person's name */
+"block.confirm.title" = "[Ɓļöçķ %@? one]";
+
+/* Block: what blocking does, in the confirmation */
+"block.confirm.body" = "[Ýöû ŵöñ'ţ šéé ţĥéîŕ ɱéššåĝéš öŕ ĝéţ ţĥéîŕ ñöţîƒîçåţîöñš, åñð Ķñîţ ðöéšñ'ţ ţéļļ ţĥéɱ. Ýöûŕ þĥöñé šţîļļ þåššéš ţĥéîŕ ɱéššåĝéš öñ ţö öţĥéŕš. one two three four five six seven eight nine ten eleven]";
+
+/* Chat: in place of the composer in a blocked person's DM; %@ is their name */
+"block.bar.title" = "[Ýöû ƀļöçķéð %@ one two]";
+
+/* Chat: under the blocked bar's title, over Unblock */
+"block.bar.body" = "[Ţĥéîŕ ɱéššåĝéš åŕé ĥîððéñ. Ûñƀļöçķ ţĥéɱ ţö šéñð å ɱéššåĝé. one two three four five]";
+
+/* Settings: the row and the screen listing everyone blocked */
+"block.list.title" = "[Ɓļöçķéð þéöþļé one two]";
+
+/* Blocked people: nobody is blocked */
+"block.list.empty" = "[Ýöû ĥåṽéñ'ţ ƀļöçķéð åñýöñé one two three]";
+
+/* Blocked people: what unblocking does */
+"block.list.footer" = "[Ûñƀļöçķîñĝ šöɱéöñé ƀŕîñĝš ƀåçķ ţĥé ɱéššåĝéš ţĥéý šéñţ ƀéƒöŕé ýöû ƀļöçķéð ţĥéɱ. Ķñîţ ñéṽéŕ ţéļļš åñýöñé ýöû'ṽé ƀļöçķéð ţĥéɱ. one two three four five six seven eight nine ten]";
+
+/* Chat: the empty room */
+"chat.room.empty" = "[Ñö ɱéššåĝéš ýéţ. Šåý ĥéļļö ţö þéöþļé ñéåŕƀý. one two three four]";
+
+/* Chat: the bubble menu's action that copies the message's words */
+"chat.copy" = "[Çöþý one]";
+
+/* Chat: VoiceOver action that opens a web address in a message; %@ is the address as written */
+"chat.link.open" = "[Öþéñ %@ one]";
+
+/* Chat: an empty DM; %@ is the other person's name */
+"chat.direct.empty" = "[Ṁéššåĝéš åñð þĥöţöš ƀéţŵééñ ýöû åñð %@ åŕé éñð-ţö-éñð éñçŕýþţéð. one two three four five six]";
+
+/* Chat: the room's notice; 6 hours is how long phones carry room posts */
+"chat.room.notice" = "[Þöšţš åñð þĥöţöš ĥéŕé åŕé þûƀļîç. Éṽéŕýöñé îñ ŕåñĝé çåñ šéé ţĥéɱ, åñð þĥöñéš þåšš ţĥéɱ öñ ţö ñéŵçöɱéŕš ƒöŕ ûþ ţö 6 ĥöûŕš. one two three four five six seven eight nine ten]";
+
+/* Chat: the composer's placeholder */
+"chat.composer.placeholder" = "[Ṁéššåĝé one]";
+
+/* Chat: the send button */
+"chat.send" = "[Šéñð one]";
+
+/* Chat: the send button while a message is on its way */
+"chat.sending" = "[Šéñðîñĝ… one]";
+
+/* Chat: the header button that opens the other person's profile */
+"chat.profile" = "[Þŕöƒîļé one]";
+
+/* Chat header: the other person's phone is linked now */
+"chat.in-range" = "[Îñ ŕåñĝé one]";
+
+/* Chat header: the other person's phone is not linked now */
+"chat.out-of-range" = "[Ñöţ îñ ŕåñĝé. Ṁéššåĝéš ţŕåṽéļ ţĥŕöûĝĥ þĥöñéš îñ ƀéţŵééñ. one two three four five]";
+
+/* Chat: spoken label of the round button that jumps back to the newest message */
+"chat.scroll-to-newest" = "[Šçŕöļļ ţö ñéŵéšţ ɱéššåĝé one two three]";
+
+/* Chat: spoken label of the lock badge */
+"chat.encrypted" = "[Éñð-ţö-éñð éñçŕýþţéð one two]";
+
+/* Encryption sheet: who can read a DM; %@ is the other person's name */
+"chat.encryption.who" = "[Öñļý ýöû åñð %@ çåñ ŕéåð ţĥîš çĥåţ öŕ šéé îţš þĥöţöš. one two three four five]";
+
+/* Encryption sheet: relaying phones cannot open messages or photos; a Nearby photo shared here stays public */
+"chat.encryption.sealed" = "[Ṁéššåĝéš åñð þĥöţöš åŕé šéåļéð ƀéƒöŕé ţĥéý ļéåṽé ýöûŕ þĥöñé, šö ţĥé þĥöñéš ţĥåţ çåŕŕý ţĥéɱ çåñ'ţ öþéñ ţĥéɱ. Å þĥöţö ƒîŕšţ þöšţéð îñ Ñéåŕƀý šţåýš þûƀļîç, šö þĥöñéš ţĥåţ ĥåṽé îţ çåñ ţéļļ ŵĥéñ îţ'š šĥåŕéð ĥéŕé, ţĥöûĝĥ ñéṽéŕ ŵĥåţ'š šåîð. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen one]";
+
+/* Encryption sheet: reactions are sealed except toward older phones; typing indicators are not encrypted */
+"chat.encryption.reactions" = "[Ŕéåçţîöñš åŕé ûšûåļļý šéåļéð ţöö, ƀûţ ñöţ ŵîţĥ þĥöñéš ŕûññîñĝ åñ öļðéŕ ṽéŕšîöñ öƒ Ķñîţ. Ţýþîñĝ îñðîçåţöŕš ţŕåṽéļ ûñéñçŕýþţéð. one two three four five six seven eight nine ten eleven]";
+
+/* Encryption sheet: DMs have forward secrecy, except with phones running an older version, and messages sent to someone added by link or code before their profile arrives */
+"chat.encryption.secrecy" = "[Ķñîţ ķééþš ŕéþļåçîñĝ ţĥé ķéýš ţĥåţ öþéñ ţĥîš çĥåţ åñð ðéļéţéš ţĥé öļð öñéš. Ţĥåţ'š ƒöŕŵåŕð šéçŕéçý: åñýöñé ŵĥö ļåţéŕ ĝéţš éîţĥéŕ þĥöñé'š ķéýš çåñ'ţ öþéñ ŵĥåţ ţĥéý ŕéçöŕðéð ƀéƒöŕé ţĥöšé ķéýš ŵéŕé ŕéþļåçéð. Å þĥöñé ŕûññîñĝ åñ öļðéŕ ṽéŕšîöñ öƒ Ķñîţ ðöéšñ'ţ ĥåṽé îţ. Ñéîţĥéŕ ðö ɱéššåĝéš ýöû šéñð šöɱéöñé ýöû åððéð ƀý ļîñķ öŕ çöðé ûñţîļ ţĥéîŕ þŕöƒîļé ŕéåçĥéš ýöûŕ þĥöñé. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen one two three four five six seven eight nine ten eleven twelve]";
+
+/* Chat: a message request; %@ is a name */
+"chat.request.title" = "[%@ ŵåñţš ţö ɱéššåĝé ýöû one two]";
+
+/* Chat: what accepting a message request does */
+"chat.request.body" = "[Åççéþţ ţö ɱöṽé ţĥîš çĥåţ ţö ýöûŕ ļîšţ åñð ĝéţ ñöţîƒîéð ŵĥéñ ţĥéý ŵŕîţé. one two three four five six]";
+
+/* Chat: the button that accepts a message request */
+"chat.accept" = "[Åççéþţ one]";
+
+/* Chat: someone added the user and waits to be added back; %@ is a name */
+"chat.added-you.title" = "[%@ åððéð ýöû one]";
+
+/* Chat: what adding back someone who added the user does */
+"chat.added-you.body" = "[Åðð ţĥéɱ ƀåçķ ţö ɱöṽé ţĥîš çĥåţ ţö ýöûŕ ļîšţ åñð ĝéţ ñöţîƒîéð ŵĥéñ ţĥéý ŵŕîţé. one two three four five six seven]";
+
+/* Chat: adds back someone who added the user */
+"chat.add" = "[Åðð one]";
+
+/* A message's status: sent, no receipt yet */
+"delivery.sent" = "[Šéñţ one]";
+
+/* A message's status: a receipt came back */
+"delivery.delivered" = "[Ðéļîṽéŕéð one]";
+
+/* A message's status: its receipt came back over an Internet relay (the last hop only) */
+"delivery.delivered-over-internet" = "[Ðéļîṽéŕéð öṽéŕ ţĥé Îñţéŕñéţ one two three]";
+
+/* A received message's mark: its copy reached this phone over an Internet relay (the last hop only) */
+"delivery.arrived-over-internet" = "[Åŕŕîṽéð öṽéŕ ţĥé Îñţéŕñéţ one two three]";
+
+/* A DM's status: waiting for the recipient's encryption key */
+"delivery.waiting-for-key" = "[Ŵåîţîñĝ ƒöŕ ţĥéîŕ ķéý. Îţ šéñðš åš šööñ åš ţĥé ķéý åŕŕîṽéš. one two three four five]";
+
+/* Requests: the screen's title */
+"requests.title" = "[Ṁéššåĝé ŕéǫûéšţš one two]";
+
+/* Requests: what the screen holds */
+"requests.explanation" = "[Ṁéššåĝéš ƒŕöɱ þéöþļé ýöû ĥåṽéñ'ţ çĥåţţéð ŵîţĥ ŵåîţ ĥéŕé, åļöñĝ ŵîţĥ ĝŕöûþš ţĥéý åðð ýöû ţö åñð þéöþļé ŵĥö åððéð ýöû. Åççéþţ öŕ åðð öñé ţö ɱöṽé îţ ţö ýöûŕ çĥåţš. one two three four five six seven eight nine ten eleven twelve thirteen]";
+
+/* Requests: nothing waits */
+"requests.empty" = "[Ñö ɱéššåĝé ŕéǫûéšţš one two]";
+
+/* Requests: a row's accept button */
+"requests.accept" = "[Åççéþţ one]";
+
+/* Requests: adds back someone who added the user */
+"requests.add" = "[Åðð one]";
+
+/* Requests: VoiceOver's label for the button that adds back someone who added the user; %@ is a name */
+"requests.add.label" = "[Åðð %@ ƀåçķ one]";
+
+/* Requests: under a name, this person added the user by link or by scanning their code */
+"requests.added-you" = "[Åððéð ýöû one]";
+
+/* Requests: removes someone's request to be added back, without blocking them */
+"requests.dismiss" = "[Ðîšɱîšš one]";
+
+/* Chat list status: running, nobody linked */
+"status.looking" = "[Ļööķîñĝ ƒöŕ þéöþļé ñéåŕƀý one two three]";
+
+/* Chat list status: the radio has not reported yet */
+"status.starting" = "[Šţåŕţîñĝ Ɓļûéţööţĥ… one two]";
+
+/* Chat list status: Bluetooth is switched off */
+"status.bluetooth-off" = "[Ɓļûéţööţĥ îš öƒƒ. Ţûŕñ îţ öñ ţö ŕéåçĥ þéöþļé ñéåŕƀý. one two three four five]";
+
+/* Chat list status: the Bluetooth permission is refused */
+"status.not-allowed" = "[Ķñîţ ñééðš Ɓļûéţööţĥ ţö ŕéåçĥ þéöþļé ñéåŕƀý. Åļļöŵ îţ îñ Šéţţîñĝš. one two three four five six]";
+
+/* Chat list status: the device has no Bluetooth LE */
+"status.unsupported" = "[Ţĥîš ðéṽîçé ĥåš ñö Ɓļûéţööţĥ ĻÉ, šö îţ çåñ'ţ ŕéåçĥ þĥöñéš ñéåŕƀý. one two three four five six]";
+
+/* Chat list status: the user stopped the mesh */
+"status.stopped" = "[Ṁéšĥ šţöþþéð. Ŵĥåţ ýöû ŵŕîţé ŵåîţš ĥéŕé ûñţîļ ýöû šţåŕţ îţ åĝåîñ. one two three four five six]";
+
+/* Chat list status: button that starts a stopped mesh */
+"status.start" = "[Šţåŕţ one]";
+
+/* How Knit connects: new people are found only while the app is open */
+"status.boundary.open" = "[Ķñîţ ƒîñðš ñéŵ þéöþļé ŵĥîļé îţ'š öþéñ. one two three four]";
+
+/* How Knit connects: in the background links stay up, and some phones can wake the app */
+"status.boundary.background" = "[Îñ ţĥé ƀåçķĝŕöûñð îţ šţåýš ļîñķéð ţö ţĥéɱ, åñð šöɱé þĥöñéš çåñ ŵåķé îţ ţö ðéļîṽéŕ å ɱéššåĝé. one two three four five six seven eight]";
+
+/* How Knit connects: messages from phones that cannot wake the app wait until it is next open */
+"status.boundary.later" = "[Ṁéššåĝéš ƒŕöɱ ţĥé ŕéšţ åŕŕîṽé ŵĥéñ ýöû ñéẋţ öþéñ Ķñîţ. one two three four five]";
+
+/* Chat list status: the info button that shows where Knit finds people and what reaches it in the background */
+"status.boundary-button" = "[Ĥöŵ Ķñîţ çöññéçţš one two]";
+
+/* Chat list: the screen's title */
+"chat-list.title" = "[Çĥåţš one]";
+
+/* The public room everyone in range shares */
+"chat-list.nearby" = "[Ñéåŕƀý one]";
+
+/* Chat list: a message sent under a minute ago */
+"chat-list.now" = "[Ñöŵ one]";
+
+/* Chat list: preview of an empty thread */
+"chat-list.no-messages" = "[Ñö ɱéššåĝéš ýéţ one two]";
+
+/* Chat list: a preview naming its speaker; %1$@ is the name, %2$@ the message */
+"chat-list.preview" = "[%1$@: %2$@ one]";
+
+/* Chat list: the row that opens message requests */
+"chat-list.requests" = "[Ṁéššåĝé ŕéǫûéšţš one two]";
+
+/* Chat list: the first-run card's heading */
+"chat-list.getting-started.title" = "[Ĝéţ šţåŕţéð one]";
+
+/* Chat list: the first-run card */
+"chat-list.getting-started.body" = "[Šåý ĥéļļö îñ Ñéåŕƀý ţö ŕéåçĥ éṽéŕýöñé îñ ŕåñĝé. Ţö ɱéššåĝé öñé þéŕšöñ, ţåþ ţĥéîŕ ñåɱé ţĥéŕé åñð çĥööšé Ṁéššåĝé. one two three four five six seven eight nine]";
+
+/* Chat list: the first-run card's button */
+"chat-list.getting-started.action" = "[Šåý ĥéļļö one]";
+
+/* Chat list: the button that opens Settings */
+"chat-list.settings" = "[Šéţţîñĝš one]";
+
+/* Chat list: spoken; the DM's peer is linked now */
+"chat-list.in-range" = "[Îñ ŕåñĝé one]";
+
+/* Button and screen title: start a chat or a group */
+"new-message.title" = "[Ñéŵ ɱéššåĝé one]";
+
+/* New message: what one pick and several picks do, and who can be picked */
+"new-message.explanation" = "[Þîçķ öñé þéŕšöñ ƒöŕ å ðîŕéçţ ɱéššåĝé, öŕ 2 ţö 7 þéöþļé ƒöŕ å ĝŕöûþ. Ţĥé ļîšţ šĥöŵš éṽéŕýöñé ýöû'ṽé çĥåţţéð ŵîţĥ, ṽéŕîƒîéð öŕ åððéð. one two three four five six seven eight nine ten eleven]";
+
+/* New message: the heading when nobody can be picked yet */
+"new-message.empty.title" = "[Ñö öñé ţö ɱéššåĝé ýéţ one two]";
+
+/* New message: who appears in the list, and where to meet people */
+"new-message.empty.body" = "[Þéöþļé ýöû'ṽé çĥåţţéð ŵîţĥ, ṽéŕîƒîéð öŕ åððéð šĥöŵ ûþ ĥéŕé. Ţö ɱééţ šöɱéöñé, šåý ĥéļļö îñ Ñéåŕƀý, öŕ åðð ţĥéɱ ŵîţĥ ţĥéîŕ çöðé öŕ ļîñķ. one two three four five six seven eight nine ten eleven]";
+
+/* New message: the group cap was reached; %lld is the most people a group holds, the user included */
+"new-message.full" = "[Å ĝŕöûþ çåñ ĥöļð ûþ ţö %lld þéöþļé, îñçļûðîñĝ ýöû. one two three four]";
+
+/* New message: the button that opens the chat or group */
+"new-message.start" = "[Šţåŕţ çĥåţ one]";
+
+/* Diagnostics: the section holding the saved reports */
+"crash.section" = "[Þŕöƀļéɱ ŕéþöŕţš one two]";
+
+/* Diagnostics: the newest saved crash report */
+"crash.last-crash" = "[Ļåšţ çŕåšĥ one]";
+
+/* Diagnostics: the newest saved report of Knit not responding */
+"crash.last-hang" = "[Ļåšţ ĥåñĝ one]";
+
+/* Saved report: when it was saved; the argument is a relative time */
+"crash.saved" = "[Šåṽéð %@ one]";
+
+/* Saved report: what a crash report is, and that it stays on the phone */
+"crash.explanation" = "[Ķñîţ šåṽéð ţĥîš ţĥé ļåšţ ţîɱé îţ çļöšéð ûñéẋþéçţéðļý. Ñöţĥîñĝ ļéåṽéš ţĥîš îÞĥöñé ûñļéšš ýöû çöþý, šĥåŕé öŕ ŕéþöŕţ îţ. one two three four five six seven eight nine ten]";
+
+/* Saved report: what a hang report is, and that it stays on the phone */
+"crash.explanation.hang" = "[Ķñîţ šåṽéð ţĥîš ţĥé ļåšţ ţîɱé îţ šţöþþéð ŕéšþöñðîñĝ. Ñöţĥîñĝ ļéåṽéš ţĥîš îÞĥöñé ûñļéšš ýöû çöþý, šĥåŕé öŕ ŕéþöŕţ îţ. one two three four five six seven eight nine ten]";
+
+/* Saved report: the failures it cannot capture */
+"crash.limits" = "[Šöɱé þŕöƀļéɱš ļéåṽé ñö ŕéþöŕţ, šûçĥ åš îÖŠ çļöšîñĝ Ķñîţ ţö ƒŕéé ɱéɱöŕý. Îƒ Ķñîţ çļöšéð åñð ñöţĥîñĝ ñéŵ åþþéåŕš ĥéŕé, ðéšçŕîƀé ŵĥåţ ýöû ŵéŕé ðöîñĝ îñ å ƀûĝ ŕéþöŕţ îñšţéåð. one two three four five six seven eight nine ten eleven twelve thirteen]";
+
+/* Saved report: none left */
+"crash.empty" = "[Ñö çŕåšĥ öŕ ĥåñĝ ŕéþöŕţš åŕé šåṽéð öñ ţĥîš îÞĥöñé. one two three four five]";
+
+/* Saved report: opens GitHub's bug form */
+"crash.report" = "[Ŕéþöŕţ öñ ĜîţĤûƀ one two]";
+
+/* Saved report: copies the report's text */
+"crash.copy" = "[Çöþý one]";
+
+/* Saved report: the copy button once it has copied */
+"crash.copied" = "[Çöþîéð one]";
+
+/* Saved report: shares the report as a text file */
+"crash.share" = "[Šĥåŕé one]";
+
+/* Saved report: the section holding its text */
+"crash.details" = "[Ðéţåîļš one]";
+
+/* Saved report: deletes every saved report */
+"crash.delete" = "[Ðéļéţé åļļ one]";
+
+/* Saved report: asks before opening the bug form */
+"crash.report.title" = "[Ŕéþöŕţ ţĥîš öñ ĜîţĤûƀ? one two three]";
+
+/* Saved report: what Report on GitHub does, and that the issue is public */
+"crash.report.body" = "[Ýöûŕ ƀŕöŵšéŕ öþéñš å ƀûĝ ƒöŕɱ ŵîţĥ ţĥé ðéţåîļš ƒîļļéð îñ, åñð ţĥé ƒûļļ ŕéþöŕţ ĝöéš öñ ýöûŕ çļîþƀöåŕð ţö þåšţé îñ. ĜîţĤûƀ îššûéš åŕé þûƀļîç, šö ŕéåð îţ öṽéŕ ƒîŕšţ. Ţĥé ŕéþöŕţ ĥöļðš ñö ñåɱéš öŕ ɱéššåĝéš, åñð Ķñîţ ĥåš ţåķéñ ÎÐš öûţ öƒ îţ. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen one two]";
+
+/* Saved report: opens the bug form */
+"crash.report.open" = "[Öþéñ ţĥé ƒöŕɱ one two]";
+
+/* Saved report: asks before deleting every report */
+"crash.delete.title" = "[Ðéļéţé šåṽéð ŕéþöŕţš? one two]";
+
+/* Saved report: what Delete all does */
+"crash.delete.body" = "[Ţĥîš ðéļéţéš éṽéŕý çŕåšĥ åñð ĥåñĝ ŕéþöŕţ šåṽéð öñ ţĥîš îÞĥöñé. Ýöû çåñ'ţ ûñðö îţ. one two three four five six seven]";
+
+/* Saved report: the shared file's title */
+"crash.share.title" = "[Ķñîţ çŕåšĥ ŕéþöŕţ one two]";
+
+/* Saved report: the shared file's title */
+"crash.share.title.hang" = "[Ķñîţ ĥåñĝ ŕéþöŕţ one two]";
+
+/* Delete: the button that deletes a message, chat or request */
+"delete.delete" = "[Ðéļéţé one]";
+
+/* Delete: the button that clears the Nearby room's messages */
+"delete.clear" = "[Çļéåŕ one]";
+
+/* Delete: the confirmation's title for one message */
+"delete.message.title" = "[Ðéļéţé ɱéššåĝé? one two]";
+
+/* Delete: what deleting one message does */
+"delete.message.body" = "[Ķñîţ ðéļéţéš îţ ƒŕöɱ ţĥîš îÞĥöñé. Öţĥéŕ þĥöñéš ķééþ ţĥéîŕ çöþîéš. one two three four five six]";
+
+/* Delete: the confirmation's title for a whole chat */
+"delete.chat.title" = "[Ðéļéţé çĥåţ? one two]";
+
+/* Delete: what deleting a chat with one person does */
+"delete.chat.direct.body" = "[Ķñîţ ðéļéţéš éṽéŕý ɱéššåĝé îñ ţĥîš çĥåţ ƒŕöɱ ţĥîš îÞĥöñé. Öţĥéŕ þĥöñéš ķééþ ţĥéîŕ çöþîéš. one two three four five six seven eight]";
+
+/* Delete: what deleting a group's chat does */
+"delete.chat.group.body" = "[Ķñîţ ðéļéţéš ţĥé ĝŕöûþ'š ɱéššåĝéš ƒŕöɱ ţĥîš îÞĥöñé. Ýöû šţåý îñ ţĥé ĝŕöûþ, åñð ţĥé çĥåţ çöɱéš ƀåçķ ŵîţĥ îţš ñéẋţ ɱéššåĝé. one two three four five six seven eight nine ten]";
+
+/* Delete: the confirmation's title for clearing the Nearby room */
+"delete.room.title" = "[Çļéåŕ Ñéåŕƀý? one two]";
+
+/* Delete: what clearing the Nearby room does */
+"delete.room.body" = "[Ķñîţ ðéļéţéš éṽéŕý Ñéåŕƀý ɱéššåĝé ƒŕöɱ ţĥîš îÞĥöñé. Ţĥé ŕööɱ šţåýš îñ ýöûŕ çĥåţ ļîšţ. one two three four five six seven]";
+
+/* Delete: the confirmation's title for a message request */
+"delete.request.title" = "[Ðéļéţé ŕéǫûéšţ? one two]";
+
+/* Delete: what deleting a message request does */
+"delete.request.body" = "[Ķñîţ ðéļéţéš îţ ƒŕöɱ ţĥîš îÞĥöñé. Îƒ ţĥéý ŵŕîţé åĝåîñ, ýöû'ļļ ĝéţ å ñéŵ ŕéǫûéšţ. one two three four five six seven]";
+
+/* Diagnostics: the screen's title */
+"diagnostics.title" = "[Ðîåĝñöšţîçš one]";
+
+/* Diagnostics: this device's section */
+"diagnostics.this-device" = "[Ţĥîš ðéṽîçé one]";
+
+/* Diagnostics: the radio's row */
+"diagnostics.bluetooth" = "[Ɓļûéţööţĥ one]";
+
+/* Diagnostics: radio not reported yet */
+"diagnostics.radio.starting" = "[Šţåŕţîñĝ one]";
+
+/* Diagnostics: radio on */
+"diagnostics.radio.on" = "[Öñ one]";
+
+/* Diagnostics: radio off */
+"diagnostics.radio.off" = "[Öƒƒ one]";
+
+/* Diagnostics: radio refused */
+"diagnostics.radio.not-allowed" = "[Ñöţ åļļöŵéð one]";
+
+/* Diagnostics: no radio */
+"diagnostics.radio.unsupported" = "[Ñö Ɓļûéţööţĥ ĻÉ one two]";
+
+/* Diagnostics: the mesh's row */
+"diagnostics.mesh" = "[Ṁéšĥ one]";
+
+/* Diagnostics: the mesh is running */
+"diagnostics.running" = "[Ŕûññîñĝ one]";
+
+/* Diagnostics: the mesh is stopped */
+"diagnostics.stopped" = "[Šţöþþéð one]";
+
+/* Diagnostics: linked peers; a count */
+"diagnostics.linked" = "[Ļîñķéð (%lld) one]";
+
+/* Diagnostics: nothing linked */
+"diagnostics.linked.none" = "[Ñö ļîñķš one]";
+
+/* Diagnostics: sighted peers; a count */
+"diagnostics.sighted" = "[Šîĝĥţéð (%lld) one]";
+
+/* Diagnostics: nothing sighted */
+"diagnostics.sighted.none" = "[Ñöţĥîñĝ šîĝĥţéð one two]";
+
+/* Diagnostics: pinned peers; a count */
+"diagnostics.known" = "[Ķñöŵñ, öûţ öƒ ŕåñĝé (%lld) one two three]";
+
+/* Diagnostics: under a capped list of pinned peers; how many are listed */
+"diagnostics.known.newest" = "[Šĥöŵîñĝ ţĥé %lld ŵîţĥ ţĥé ñéŵéšţ þŕöƒîļéš. one two three four]";
+
+/* Diagnostics: %1$lld is signal strength, %2$lld the seconds since it was heard */
+"diagnostics.sighting" = "[%1$lld ðƁɱ, %2$lld š åĝö one two]";
+
+/* Diagnostics: %1$lld is the peer's protocol version, %2$@ its capability bits in hex */
+"diagnostics.link" = "[ṽ%1$lld, çåþš %2$@ one]";
+
+/* Diagnostics: the peer's clock agrees */
+"diagnostics.clock.in-step" = "[Çļöçķ îñ šţéþ one two]";
+
+/* Diagnostics: the peer's clock is ahead */
+"diagnostics.clock.ahead" = "[Çļöçķ %lld š åĥéåð one two]";
+
+/* Diagnostics: the peer's clock is behind, by at most this */
+"diagnostics.clock.behind" = "[Çļöçķ ûþ ţö %lld š ƀéĥîñð one two]";
+
+/* Diagnostics: the counters' section */
+"diagnostics.counters" = "[Çöûñţéŕš one]";
+
+/* Diagnostics: a counter */
+"diagnostics.files-received" = "[Ƒîļéš ŕéçéîṽéð one two]";
+
+/* Diagnostics: a counter */
+"diagnostics.files-refused" = "[Ƒîļéš ñöţ ķéþţ one two]";
+
+/* Diagnostics: a counter */
+"diagnostics.files-sent" = "[Ƒîļéš šéñţ one]";
+
+/* A drop counter */
+"diagnostics.drop.no-key" = "[Ðŕöþþéð: ñö šéñðéŕ ķéý one two three]";
+
+/* A drop counter */
+"diagnostics.drop.key-mismatch" = "[Ðŕöþþéð: ķéý ɱîšɱåţçĥ one two]";
+
+/* A drop counter */
+"diagnostics.drop.bad-signature" = "[Ðŕöþþéð: ƀåð šîĝñåţûŕé one two three]";
+
+/* A drop counter */
+"diagnostics.drop.unsigned" = "[Ðŕöþþéð: ûñšîĝñéð one two]";
+
+/* A drop counter */
+"diagnostics.drop.undecodable" = "[Ðŕöþþéð: ûñðéçöðåƀļé one two]";
+
+/* A drop counter */
+"diagnostics.drop.cannot-open" = "[Ðŕöþþéð: çöûļðñ'ţ öþéñ one two three]";
+
+/* A drop counter */
+"diagnostics.drop.cleartext" = "[Ðŕöþþéð: ûñéñçŕýþţéð ÐṀ one two three]";
+
+/* A drop counter */
+"diagnostics.drop.pin-change" = "[Ðŕöþþéð: ķéý çĥåñĝé ŕéƒûšéð one two three]";
+
+/* A drop counter: an encryption session reset within a minute of the last, opened once the minute is up */
+"diagnostics.drop.ratchet-reset-floored" = "[Ðŕöþþéð: šéššîöñ ŕéšéţ ţöö šööñ, ŕéţŕîéð åƒţéŕ å ɱîñûţé one two three four five]";
+
+/* A drop counter: a DM sealed with older, weaker encryption by a contact whose post-quantum key this phone pinned */
+"diagnostics.drop.ratchet-downgrade-refused" = "[Ðŕöþþéð: ŵéåķéŕ éñçŕýþţîöñ ŕéƒûšéð one two three]";
+
+/* A drop counter: a forward-secret DM from someone this phone holds no encryption session with */
+"diagnostics.drop.ratchet-no-session" = "[Ðŕöþþéð: ñö šéššîöñ ŵîţĥ šéñðéŕ one two three]";
+
+/* A drop counter: a forward-secret DM that needs a key this phone has already deleted, or never had */
+"diagnostics.drop.ratchet-epoch-gone" = "[Ðŕöþþéð: ķéý ñö ļöñĝéŕ ķéþţ one two three]";
+
+/* A drop counter: another copy of a forward-secret DM this phone already opened */
+"diagnostics.drop.ratchet-duplicate" = "[Ðŕöþþéð: ðûþļîçåţé one two]";
+
+/* A drop counter: a forward-secret DM whose encryption header is malformed */
+"diagnostics.drop.ratchet-bad-header" = "[Ðŕöþþéð: ƀåð šéššîöñ ĥéåðéŕ one two three]";
+
+/* A drop counter: a forward-secret DM that failed to decrypt because the two phones' sessions disagree */
+"diagnostics.drop.ratchet-aead-fail" = "[Ðŕöþþéð: šéššîöñš öûţ öƒ šţéþ one two three]";
+
+/* A drop counter: a message the phone's storage failed to save; it is opened again from the phone's own copy */
+"diagnostics.drop.store-refused" = "[Ðŕöþþéð: çöûļðñ'ţ ƀé šåṽéð one two three]";
+
+/* A drop counter: a forward-secret group message whose key this phone hasn't received or no longer keeps */
+"diagnostics.drop.group-ratchet-no-key" = "[Ðŕöþþéð: ɱîššîñĝ ĝŕöûþ ķéý one two three]";
+
+/* A drop counter: another copy of a forward-secret group message this phone already opened */
+"diagnostics.drop.group-ratchet-duplicate" = "[Ðŕöþþéð: ðûþļîçåţé ĝŕöûþ ɱéššåĝé one two three]";
+
+/* A drop counter: a forward-secret group message whose encryption header is malformed */
+"diagnostics.drop.group-ratchet-bad-header" = "[Ðŕöþþéð: ƀåð ĝŕöûþ ĥéåðéŕ one two three]";
+
+/* A drop counter: a forward-secret group message that failed to decrypt because the sender's keys disagree */
+"diagnostics.drop.group-ratchet-aead-fail" = "[Ðŕöþþéð: ĝŕöûþ ķéýš öûţ öƒ šţéþ one two three]";
+
+/* A drop counter */
+"diagnostics.drop.cleartext-group" = "[Ðŕöþþéð: ûñéñçŕýþţéð ĝŕöûþ ɱéššåĝé one two three]";
+
+/* A drop counter: frames from someone the user blocked, still passed on for others but not shown */
+"diagnostics.drop.blocked" = "[Ðŕöþþéð: ƀļöçķéð šéñðéŕ one two three]";
+
+/* A drop counter: a reaction whose text is not a single emoji, still passed on for others but not shown */
+"diagnostics.drop.reaction-refused" = "[Ðŕöþþéð: ŕéåçţîöñ ţĥåţ îšñ'ţ åñ éɱöĵî one two three four]";
+
+/* A drop counter: a key a phone sent to be recognised nearby, refused as malformed, unknown or out of order */
+"diagnostics.drop.presence-key-refused" = "[Ðŕöþþéð: þŕéšéñçé ķéý ŕéƒûšéð one two three]";
+
+/* A drop counter: an attachment request, query, reply, progress or withdrawal not sent directly by its sender */
+"diagnostics.drop.blob-control-not-from-link" = "[Ðŕöþþéð: åţţåçĥɱéñţ ţŕåñšƒéŕ ɱéššåĝé ñöţ šéñţ ðîŕéçţļý one two three four five]";
+
+/* A drop counter: a group message whose member list fails the checks */
+"diagnostics.drop.roster-refused" = "[Ðŕöþþéð: ĝŕöûþ ɱéɱƀéŕ ļîšţ ŕéƒûšéð one two three]";
+
+/* Diagnostics (debug): the section */
+"diagnostics.test-identity" = "[Ţéšţ îðéñţîţý one two]";
+
+/* Diagnostics (debug): what minting an identity does */
+"diagnostics.test-identity.footer" = "[Ṁåķéš å ñéŵ îðéñţîţý ŵĥöšé ñöðé ÎÐ šöŕţš ƀéţŵééñ ţĥé ƀöûñðš ýöû éñţéŕ, åñð ûšéš îţ ƒŕöɱ ţĥé ñéẋţ ļåûñçĥ. Ţĥé çĥåţš šţåý, åñð ƀéļöñĝ ţö ţĥé öļð îðéñţîţý. one two three four five six seven eight nine ten eleven twelve]";
+
+/* Diagnostics (debug): the lower bound */
+"diagnostics.above" = "[Åƀöṽé ñöðé ÎÐ one two]";
+
+/* Diagnostics (debug): the upper bound */
+"diagnostics.below" = "[Ɓéļöŵ ñöðé ÎÐ one two]";
+
+/* Diagnostics (debug): mints an identity */
+"diagnostics.mint" = "[Ṁåķé îðéñţîţý one two]";
+
+/* Diagnostics (debug): bad input */
+"diagnostics.invalid" = "[Ţĥåţ îšñ'ţ å ñöðé ÎÐ. one two]";
+
+/* Diagnostics (debug): the window is empty */
+"diagnostics.no-room" = "[Ñö ñöðé ÎÐ ƒîţš ƀéţŵééñ ţĥöšé. Ŵîðéñ ţĥé ƀöûñðš åñð ţŕý åĝåîñ. one two three four five six]";
+
+/* Diagnostics (debug): %@ is the new node id */
+"diagnostics.minted" = "[Ṁåðé %@. Ǫûîţ åñð ŕéöþéñ Ķñîţ ţö ûšé îţ. one two three four]";
+
+/* The title of a group with no name and no other members */
+"groups.unnamed" = "[Ĝŕöûþ one]";
+
+/* Joins names in an unnamed group's title; %1$@ is the names so far, %2$@ the next */
+"groups.names.list" = "[%1$@, %2$@ one]";
+
+/* Joins the last name in an unnamed group's title; %1$@ is the names before it, %2$@ the last */
+"groups.names.last" = "[%1$@ & %2$@ one]";
+
+/* Screen title and button: a group's members and settings */
+"groups.info" = "[Ĝŕöûþ îñƒö one]";
+
+/* Group info: the member list's heading */
+"groups.info.members" = "[Ṁéɱƀéŕš one]";
+
+/* Group info: the action that renames the group */
+"groups.rename" = "[Ŕéñåɱé ĝŕöûþ one two]";
+
+/* Group info: the rename field's label */
+"groups.rename.label" = "[Ĝŕöûþ ñåɱé one]";
+
+/* Group info: the button that saves a new name */
+"groups.rename.action" = "[Ŕéñåɱé one]";
+
+/* Group info: the action that leaves the group */
+"groups.leave" = "[Ļéåṽé ĝŕöûþ one]";
+
+/* Group info: the leave confirmation's title */
+"groups.leave.title" = "[Ļéåṽé ĝŕöûþ? one two]";
+
+/* Group info: what leaving the group does */
+"groups.leave.body" = "[Ýöû'ļļ šţöþ ĝéţţîñĝ îţš ɱéššåĝéš, åñð Ķñîţ ŵîļļ ŕéɱöṽé ţĥé çĥåţ ƒŕöɱ ţĥîš îÞĥöñé. Ţĥé öţĥéŕ ɱéɱƀéŕš ŵîļļ šéé ţĥåţ ýöû ļéƒţ. one two three four five six seven eight nine ten]";
+
+/* Group info: the button that confirms leaving */
+"groups.leave.action" = "[Ļéåṽé one]";
+
+/* Encryption sheet: who can read a group */
+"groups.encryption.who" = "[Öñļý ţĥé ĝŕöûþ'š ɱéɱƀéŕš çåñ ŕéåð îţš ɱéššåĝéš öŕ šéé ţĥé þĥöţöš šéñţ îñ îţ. one two three four five six seven]";
+
+/* Encryption sheet: a group's name, photo and members are not encrypted */
+"groups.encryption.roster" = "[Ţĥé ĝŕöûþ'š ñåɱé, þĥöţö åñð ɱéɱƀéŕ ļîšţ ţŕåṽéļ ûñéñçŕýþţéð, šö þĥöñéš ţĥåţ çåŕŕý îţš ɱéššåĝéš çåñ šéé ţĥéɱ. one two three four five six seven eight nine]";
+
+/* Encryption sheet: groups have forward secrecy, except while a member's phone runs an older version */
+"groups.encryption.secrecy" = "[Ķñîţ ķééþš ŕéþļåçîñĝ ţĥé ĝŕöûþ'š ķéýš åñð ðéļéţéš ţĥé öļð öñéš. Ţĥåţ'š ƒöŕŵåŕð šéçŕéçý: åñýöñé ŵĥö ļåţéŕ ĝéţš å ɱéɱƀéŕ'š ķéýš çåñ'ţ öþéñ ŵĥåţ ţĥéý ŕéçöŕðéð ƀéƒöŕé ţĥöšé ķéýš ŵéŕé ŕéþļåçéð. Ţĥé ĝŕöûþ ĝöéš ŵîţĥöûţ îţ ŵĥîļé åñý ɱéɱƀéŕ'š þĥöñé ŕûñš åñ öļðéŕ ṽéŕšîöñ öƒ Ķñîţ. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen one two three four]";
+
+/* Chat: shown instead of the composer once nobody else is in the group */
+"groups.nobody-left" = "[Éṽéŕýöñé éļšé ĥåš ļéƒţ ţĥîš ĝŕöûþ. one two three]";
+
+/* A group message's status: no member's encryption key has arrived yet */
+"groups.waiting-for-keys" = "[Ŵåîţîñĝ ƒöŕ å ɱéɱƀéŕ'š ķéý. Îţ šéñðš åš šööñ åš öñé åŕŕîṽéš. one two three four five]";
+
+/* Chat: a group request; %@ is who started the group */
+"groups.request.title" = "[%@ åððéð ýöû ţö ţĥîš ĝŕöûþ one two three]";
+
+/* Chat: what accepting a group request does */
+"groups.request.body" = "[Åççéþţ ţö ɱöṽé ţĥîš ĝŕöûþ ţö ýöûŕ çĥåţš åñð ĝéţ ñöţîƒîéð ŵĥéñ îţš ɱéɱƀéŕš ŵŕîţé. one two three four five six seven]";
+
+/* A group thread's status line; %@ is who created the group */
+"groups.notice.created" = "[%@ çŕéåţéð ţĥîš ĝŕöûþ one two]";
+
+/* A group thread's status line: the user created the group */
+"groups.notice.created-you" = "[Ýöû çŕéåţéð ţĥîš ĝŕöûþ one two three]";
+
+/* A group thread's status line; %@ is who left */
+"groups.notice.left" = "[%@ ļéƒţ ţĥé ĝŕöûþ one two]";
+
+/* A group thread's status line; %@ is who came back */
+"groups.notice.rejoined" = "[%@ ŕéĵöîñéð ţĥé ĝŕöûþ one two]";
+
+/* A group thread's status line; %1$@ is who renamed it, %2$@ the new name */
+"groups.notice.renamed" = "[%1$@ ŕéñåɱéð ţĥé ĝŕöûþ ţö %2$@ one two three]";
+
+/* A group thread's status line; %@ is the member the change is credited to */
+"groups.notice.photo" = "[%@ çĥåñĝéð ţĥé ĝŕöûþ þĥöţö one two three]";
+
+/* Group info: picks a photo for the group */
+"groups.photo.set" = "[Šéţ ĝŕöûþ þĥöţö one two]";
+
+/* Group info: picks a new photo for the group in place of the one it shows */
+"groups.photo.change" = "[Çĥåñĝé ĝŕöûþ þĥöţö one two]";
+
+/* Photo cropper, for a group: sets the photo as placed and sends it to the group's members */
+"groups.photo.crop-set" = "[Šéţ þĥöţö one]";
+
+/* Group info: an explicit-looking group photo is refused */
+"groups.photo.refused" = "[Éṽéŕýöñé îñ ţĥîš ĝŕöûþ šééš îţš þĥöţö, šö Ķñîţ ŵöñ'ţ ûšé å þĥöţö ļîķé ţĥîš öñé. one two three four five six seven]";
+
+/* Chat: VoiceOver's name for a link's preview card; %1$@ is the page's title, %2$@ the site's address */
+"linkPreviews.card" = "[Ļîñķ þŕéṽîéŵ: %1$@, %2$@ one two]";
+
+/* Chat: in place of a link's preview card that the content filter hides */
+"linkPreviews.hidden" = "[Šéñšîţîṽé þŕéṽîéŵ. Ţåþ ţö šĥöŵ. one two three]";
+
+/* Chat: VoiceOver's description of a message whose link preview the content filter hides */
+"linkPreviews.hidden.value" = "[Ļîñķ þŕéṽîéŵ ĥîððéñ ƀý çöñţéñţ ƒîļţéŕîñĝ one two three four]";
+
+/* Chat composer: shown while Knit fetches a preview card for the link in the draft */
+"linkPreviews.loading" = "[Ļöåðîñĝ þŕéṽîéŵ… one two]";
+
+/* Chat composer: VoiceOver's name for the preview card held for Send; %1$@ is the page's title, %2$@ the site */
+"linkPreviews.staged" = "[Ļîñķ þŕéṽîéŵ: %1$@, %2$@. Šéñðš ŵîţĥ ýöûŕ ɱéššåĝé. one two three four]";
+
+/* Chat composer: removes the preview card so the message goes with the link alone */
+"linkPreviews.remove" = "[Šéñð ŵîţĥöûţ þŕéṽîéŵ one two]";
+
+/* Settings: the link previews toggle */
+"linkPreviews.setting.title" = "[Ļîñķ þŕéṽîéŵš one two]";
+
+/* Settings: below the link previews toggle; the fetch runs before Send, and the site sees the IP address */
+"linkPreviews.setting.footer" = "[Ţĥé þéöþļé ýöû šéñð å ļîñķ ţö šéé îţš ţîţļé, ðéšçŕîþţîöñ åñð þîçţûŕé ŵîţĥöûţ çöñţåçţîñĝ ţĥé šîţé. Ķñîţ ƒéţçĥéš ţĥéɱ öṽéŕ ţĥé Îñţéŕñéţ åš šööñ åš ýöû ţýþé öŕ þåšţé ţĥé ļîñķ, ƀéƒöŕé ýöû ţåþ Šéñð, šö ţĥé šîţé šééš ýöûŕ ÎÞ åððŕéšš. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen one]";
+
+/* Chat: VoiceOver's action that shows a link's preview card the content filter hid */
+"linkPreviews.show" = "[Šĥöŵ ļîñķ þŕéṽîéŵ one two]";
+
+/* Chat: the title of a shared location's card */
+"location.card.title" = "[Ļöçåţîöñ one]";
+
+/* Chat: under a shared location's coordinates; %@ is a distance such as 12 m or 1.2 km */
+"location.card.accuracy" = "[Åççûŕåţé ţö %@ one two]";
+
+/* Chat: a distance in metres, under a shared location; %d is the number of metres */
+"location.distance.metres" = "[%d ɱ one]";
+
+/* Chat: a distance in kilometres, under a shared location; %.1f is the number of kilometres */
+"location.distance.kilometres" = "[%.1f ķɱ one]";
+
+/* Chat: VoiceOver's name for a shared location's card; %@ is its coordinates */
+"location.card" = "[Ļöçåţîöñ: %@ one]";
+
+/* Chat: opens a shared location in Apple Maps; the card's tap and its VoiceOver action */
+"location.open-maps" = "[Öþéñ îñ Ṁåþš one two]";
+
+/* Chat: menu item and VoiceOver action that copies a shared location's coordinates */
+"location.copy" = "[Çöþý Çööŕðîñåţéš one two]";
+
+/* Apple Maps: the name of the pin for a location someone shared in a chat */
+"location.pin" = "[Šĥåŕéð Ļöçåţîöñ one two]";
+
+/* Chat: alert title when tapping a shared location could not open Apple Maps */
+"location.maps-failed.title" = "[Ṁåþš Ðîðñ'ţ Öþéñ one two]";
+
+/* Chat: alert body when Apple Maps could not open a shared location; a Copy Coordinates button follows */
+"location.maps-failed.body" = "[Ýöû çåñ çöþý ţĥé çööŕðîñåţéš åñð þåšţé ţĥéɱ îñţö åñöţĥéŕ ɱåþš åþþ. one two three four five six]";
+
+/* Chat: VoiceOver's name for the thread's ⋯ menu */
+"location.more" = "[Ṁöŕé one]";
+
+/* Chat: the ⋯ menu's item that adds your location to the message */
+"location.send" = "[Šéñð Ýöûŕ Ļöçåţîöñ one two]";
+
+/* Chat: the composer's location before it has one */
+"location.finding" = "[Ƒîñðîñĝ ýöûŕ ļöçåţîöñ… one two three]";
+
+/* Chat: under the composer's location when Knit may read only an approximate one; %@ is a distance */
+"location.approximate" = "[Åþþŕöẋîɱåţé, ţö åƀöûţ %@ one two three]";
+
+/* Chat: under an approximate location in the composer */
+"location.precise-hint" = "[Ţûŕñ öñ Þŕéçîšé Ļöçåţîöñ ƒöŕ Ķñîţ îñ Šéţţîñĝš ţö ñåŕŕöŵ îţ ðöŵñ. one two three four five six]";
+
+/* Chat: the composer's location once found; %1$@ is how accurate it is, %2$@ the time it was read */
+"location.as-of" = "[%1$@, åš öƒ %2$@ one]";
+
+/* Chat: the composer's location when none was found in time */
+"location.failed" = "[Çöûļðñ'ţ ƒîñð ýöûŕ ļöçåţîöñ. Ţŕý šöɱéŵĥéŕé ŵîţĥ å çļéåŕ ṽîéŵ öƒ ţĥé šķý. one two three four five six seven]";
+
+/* Chat: looks for your location again */
+"location.try-again" = "[Ţŕý Åĝåîñ one]";
+
+/* Chat: reads your location again */
+"location.refresh" = "[Ŕéƒŕéšĥ one]";
+
+/* Chat: the composer's location while Location Services are off */
+"location.services-off" = "[Ļöçåţîöñ Šéŕṽîçéš åŕé öƒƒ öñ ţĥîš îÞĥöñé. Ţûŕñ ţĥéɱ öñ îñ Šéţţîñĝš, ûñðéŕ Þŕîṽåçý & Šéçûŕîţý. one two three four five six seven eight]";
+
+/* Chat: under the composer's location in a DM or a group */
+"location.scope.chat" = "[Šéñţ öñļý ţö ţĥîš çĥåţ one two three]";
+
+/* Chat: under the composer's location in Nearby */
+"location.scope.room" = "[Éṽéŕýöñé ñéåŕƀý ŵîļļ šéé ýöûŕ éẋåçţ ļöçåţîöñ one two three four]";
+
+/* Chat: takes the location out of the message */
+"location.remove" = "[Ŕéɱöṽé Ļöçåţîöñ one two]";
+
+/* Chat: VoiceOver's name for the location in the composer; %@ lists its coordinates, state and who sees it */
+"location.staged" = "[Ýöûŕ ļöçåţîöñ: %@ one two]";
+
+/* Chat: alert when Send waits for a location */
+"location.not-ready.title" = "[Šţîļļ Ƒîñðîñĝ Ýöûŕ Ļöçåţîöñ one two three]";
+
+/* Chat: alert body when Send waits for a location */
+"location.not-ready.body" = "[Ýöûŕ ɱéššåĝé šţåýš îñ ţĥé çöɱþöšéŕ. Šéñð îţ öñçé ýöûŕ ļöçåţîöñ šĥöŵš, öŕ ŕéɱöṽé ţĥé ļöçåţîöñ ţö šéñð îţ ñöŵ. one two three four five six seven eight nine]";
+
+/* Chat: alert when Knit may not read the location */
+"location.refused.title" = "[Ļöçåţîöñ Åççéšš Îš Öƒƒ one two three]";
+
+/* Chat: alert body when Knit may not read the location; an Open Settings button follows */
+"location.refused.body" = "[Ţö šéñð ŵĥéŕé ýöû åŕé, åļļöŵ Ļöçåţîöñ ƒöŕ Ķñîţ îñ Šéţţîñĝš. Ķñîţ ŕéåðš îţ öñļý ŵĥéñ ýöû ţåþ Šéñð Ýöûŕ Ļöçåţîöñ. one two three four five six seven eight nine]";
+
+/* Chat: title of the first-use location disclosure */
+"location.consent.title" = "[Šéñð Ýöûŕ Ļöçåţîöñ? one two]";
+
+/* Location disclosure: heading */
+"location.consent.what.title" = "[Ŵĥåţ ĝöéš öûţ one two]";
+
+/* Location disclosure: what a shared location carries */
+"location.consent.what.body" = "[Ýöûŕ éẋåçţ þöšîţîöñ åñð ĥöŵ åççûŕåţé îţ îš, îñ öñé ɱéššåĝé. Ŵĥöéṽéŕ ĝéţš îţ çåñ öþéñ îţ îñ å ɱåþš åþþ. one two three four five six seven eight nine]";
+
+/* Location disclosure: heading */
+"location.consent.when.title" = "[Ŵĥéñ Ķñîţ ŕéåðš îţ one two]";
+
+/* Location disclosure: when Knit reads the location */
+"location.consent.when.body" = "[Öñļý åƒţéŕ ýöû ţåþ Šéñð Ýöûŕ Ļöçåţîöñ, ûñţîļ ýöû šéñð îţ öŕ ļéåṽé ţĥé çĥåţ. Ñéṽéŕ îñ ţĥé ƀåçķĝŕöûñð. one two three four five six seven eight]";
+
+/* Location disclosure in a DM or a group: who sees it */
+"location.consent.scope.chat" = "[Îţ ĝöéš öñļý ţö ţĥé þéöþļé îñ ţĥîš çĥåţ, éñð-ţö-éñð éñçŕýþţéð ļîķé éṽéŕý öţĥéŕ ɱéššåĝé ĥéŕé. îÖŠ ɱåý åšķ ƒöŕ þéŕɱîššîöñ ñéẋţ. one two three four five six seven eight nine ten eleven]";
+
+/* Location disclosure in Nearby: who sees it */
+"location.consent.scope.room" = "[Îñ Ñéåŕƀý, éṽéŕýöñé îñ Ɓļûéţööţĥ ŕåñĝé šééš îţ, ûñéñçŕýþţéð. Éåçĥ þĥöñé ţĥåţ ĝéţš îţ ķééþš îţ åñð þåššéš îţ öñ ţö þéöþļé ŵĥö åŕŕîṽé öṽéŕ ţĥé ñéẋţ 6 ĥöûŕš, åñð åñ Åñðŕöîð þĥöñé ŵîţĥ å ĻöŔå ŕåðîö çåñ çåŕŕý îţ ƒåŕţĥéŕ. Îţ'š šîĝñéð, šö îţ'š ţîéð ţö ýöû. îÖŠ ɱåý åšķ ƒöŕ þéŕɱîššîöñ ñéẋţ. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen one two three four five]";
+
+/* Location disclosure: goes on to send it */
+"location.consent.continue" = "[Çöñţîñûé one]";
+
+/* Location disclosure: closes it, sending nothing */
+"location.consent.not-now" = "[Ñöţ ñöŵ one]";
+
+/* Composer: VoiceOver label of the list of people an @ offers to mention */
+"mentions.picker" = "[Þéöþļé ţö ɱéñţîöñ one two]";
+
+/* Composer: the line under the @everyone row of the people an @ offers in a group */
+"mentions.everyone.note" = "[Ñöţîƒîéš éṽéŕýöñé éļšé îñ ţĥé ĝŕöûþ one two three]";
+
+/* Composer: VoiceOver label of the @everyone row of the people an @ offers in a group */
+"mentions.everyone" = "[Ṁéñţîöñ éṽéŕýöñé. Ñöţîƒîéš éṽéŕýöñé éļšé îñ ţĥé ĝŕöûþ one two three four five]";
+
+/* Settings: the toggle that hides explicit photos and abusive messages other people send */
+"moderation.filter" = "[Çöñţéñţ ƒîļţéŕîñĝ one two]";
+
+/* Settings: what Content filtering does */
+"moderation.filter.footer.short" = "[Éẋþļîçîţ þĥöţöš åñð åƀûšîṽé ɱéššåĝéš ƒŕöɱ öţĥéŕ þéöþļé šţåý ĥîððéñ ûñţîļ ýöû ţåþ ţĥéɱ. one two three four five six seven]";
+
+/* Settings: the info button beside Content filtering, and the title of the sheet it opens */
+"moderation.filter.info" = "[Åƀöûţ çöñţéñţ ƒîļţéŕîñĝ one two three]";
+
+/* Content filtering: the check runs on the phone */
+"moderation.filter.on-device" = "[Ķñîţ çĥéçķš þĥöţöš åñð ɱéššåĝéš öñ ţĥîš îÞĥöñé. one two three four]";
+
+/* Content filtering: an explicit profile photo is replaced by an initial, a group's by its members' faces */
+"moderation.filter.profile-photo" = "[Åñ éẋþļîçîţ þŕöƒîļé þĥöţö šĥöŵš åš ţĥé þéŕšöñ'š îñîţîåļ, åñð åñ éẋþļîçîţ ĝŕöûþ þĥöţö åš ţĥé ĝŕöûþ'š ɱéɱƀéŕš. one two three four five six seven eight nine]";
+
+/* Content filtering: it can miss explicit content or hide content that is fine */
+"moderation.filter.mistakes" = "[Ţĥé ƒîļţéŕ çåñ ɱîšš šöɱé, öŕ ĥîðé šöɱé ţĥåţ åŕé ƒîñé. one two three four five]";
+
+/* Chat: in place of a photo the content filter hides */
+"moderation.photo.hidden" = "[Šéñšîţîṽé þĥöţö. Ţåþ ţö šĥöŵ. one two three]";
+
+/* Chat: VoiceOver's description of a message whose photo the content filter hides */
+"moderation.photo.hidden.value" = "[Þĥöţö ĥîððéñ ƀý çöñţéñţ ƒîļţéŕîñĝ one two three]";
+
+/* Chat: VoiceOver's action that shows a photo the content filter hid */
+"moderation.photo.show" = "[Šĥöŵ þĥöţö one]";
+
+/* Chat: in place of a message's words that the content filter hides */
+"moderation.message.hidden" = "[Ṁéššåĝé ĥîððéñ. Ţåþ ţö šĥöŵ. one two three]";
+
+/* Chat list, notifications and VoiceOver: a message whose words the content filter hides */
+"moderation.message.hidden.line" = "[Ṁéššåĝé ĥîððéñ ƀý çöñţéñţ ƒîļţéŕîñĝ one two three]";
+
+/* Chat: VoiceOver's action that shows a message the content filter hid */
+"moderation.message.show" = "[Šĥöŵ ɱéššåĝé one two]";
+
+/* Chat: a message that just arrived, before the content filter has read it */
+"moderation.message.checking" = "[Çĥéçķîñĝ ɱéššåĝé… one two]";
+
+/* Chat: a message the content filter stopped from being sent */
+"moderation.refused.title" = "[Ṁéššåĝé ñöţ šéñţ one two]";
+
+/* Chat, in Nearby: a message with profanity or abuse was not posted */
+"moderation.refused.room" = "[Éṽéŕýöñé îñ ŕåñĝé çåñ šéé Ñéåŕƀý, šö Ķñîţ ŵöñ'ţ þöšţ þŕöƒåñîţý öŕ åƀûšé ţĥéŕé. Ýöûŕ ɱéššåĝé îš šţîļļ ţĥéŕé îƒ ýöû ŵåñţ ţö çĥåñĝé îţ. one two three four five six seven eight nine ten eleven]";
+
+/* Chat: a photo just picked looks explicit */
+"moderation.explicit.title" = "[Ţĥîš þĥöţö ļööķš éẋþļîçîţ one two three]";
+
+/* Own profile: an explicit-looking profile photo is refused */
+"moderation.explicit.profile" = "[Éṽéŕýöñé ñéåŕƀý šééš ýöûŕ þŕöƒîļé þĥöţö, šö Ķñîţ ŵöñ'ţ ûšé å þĥöţö ļîķé ţĥîš öñé. one two three four five six seven]";
+
+/* Own profile and onboarding: a name with a slur or profanity is refused */
+"moderation.refused.name" = "[Éṽéŕýöñé ñéåŕƀý šééš ýöûŕ ñåɱé, šö Ķñîţ ŵöñ'ţ ûšé öñé ŵîţĥ ŵöŕðš ţĥåţ ļööķ öƒƒéñšîṽé. one two three four five six seven]";
+
+/* Own profile: a status with a slur or profanity is refused */
+"moderation.refused.status" = "[Éṽéŕýöñé ñéåŕƀý šééš ýöûŕ šţåţûš, šö Ķñîţ ŵöñ'ţ ûšé öñé ŵîţĥ ŵöŕðš ţĥåţ ļööķ öƒƒéñšîṽé. one two three four five six seven eight]";
+
+/* Chat, in Nearby: an explicit-looking photo is refused */
+"moderation.explicit.room" = "[Éṽéŕýöñé îñ ŕåñĝé çåñ šéé Ñéåŕƀý, šö Ķñîţ ŵöñ'ţ þöšţ þĥöţöš ļîķé ţĥîš ţĥéŕé. Ýöû çåñ šţîļļ šéñð îţ îñ å ðîŕéçţ ɱéššåĝé öŕ å ĝŕöûþ. one two three four five six seven eight nine ten eleven]";
+
+/* Notification title: a post in the Nearby room */
+"notifications.nearby" = "[Ñéåŕƀý one]";
+
+/* Notification: a room post; %1$@ is the sender, %2$@ the message */
+"notifications.room.body" = "[%1$@: %2$@ one]";
+
+/* Notification title: a message request */
+"notifications.request" = "[Ñéŵ ɱéššåĝé ŕéǫûéšţ one two]";
+
+/* Onboarding: the first page's heading */
+"onboarding.welcome.title" = "[Ŵéļçöɱé ţö Ķñîţ one two]";
+
+/* Onboarding: the line under the welcome heading */
+"onboarding.welcome.tagline" = "[Ţåļķ ţö þéöþļé ñéåŕƀý ŵîţĥöûţ åñ åççöûñţ, îñţéŕñéţ öŕ çéļļ šéŕṽîçé. one two three four five six]";
+
+/* Onboarding: heading of how messages travel */
+"onboarding.hop.title" = "[Þĥöñé ţö þĥöñé one two]";
+
+/* Onboarding: how messages travel */
+"onboarding.hop.body" = "[Þĥöñéš îñ ŕåñĝé ļîñķ ûþ öṽéŕ Ɓļûéţööţĥ, åñð ɱéššåĝéš ĥöþ ƒŕöɱ öñé ţö ţĥé ñéẋţ ŵîţĥ ñö ñéţŵöŕķ îñ ƀéţŵééñ. one two three four five six seven eight nine]";
+
+/* Onboarding: heading of what is encrypted */
+"onboarding.sealed.title" = "[Šéåļéð éñð ţö éñð one two]";
+
+/* Onboarding: what is encrypted, and that the Nearby room is not */
+"onboarding.sealed.body" = "[Ðîŕéçţ ɱéššåĝéš åŕé éñð-ţö-éñð éñçŕýþţéð, šö ţĥé þĥöñéš ţĥåţ çåŕŕý ţĥéɱ çåñ'ţ ŕéåð ţĥéɱ. Ţĥé Ñéåŕƀý ŕööɱ îš öþéñ ţö éṽéŕýöñé îñ ŕåñĝé. one two three four five six seven eight nine ten eleven]";
+
+/* Onboarding: heading of store and forward */
+"onboarding.carry.title" = "[Çåŕŕîéð ƀý ţĥé çŕöŵð one two]";
+
+/* Onboarding: how phones carry messages for each other */
+"onboarding.carry.body" = "[Ýöûŕ þĥöñé ĥöļðš šéåļéð ɱéššåĝéš ƒöŕ öţĥéŕš åñð ĥåñðš ţĥéɱ öñ ŵĥéñ îţ ɱééţš ţĥé ŕîĝĥţ þĥöñé. Ţĥåţ'š ĥöŵ å ɱéššåĝé çŕöššéš å çŕöŵð ŵîţĥöûţ å šéŕṽéŕ. one two three four five six seven eight nine ten eleven twelve]";
+
+/* Onboarding: the welcome page's button */
+"onboarding.get-started" = "[Ĝéţ šţåŕţéð one]";
+
+/* Onboarding: progress; both are counts */
+"onboarding.step" = "[Šţéþ %1$lld öƒ %2$lld one]";
+
+/* Onboarding: the name page's heading */
+"onboarding.name.title" = "[Ŵĥåţ šĥöûļð þéöþļé çåļļ ýöû? one two three]";
+
+/* Onboarding: what the name is for; %@ is the user's alias, such as OptimallyArtfulFox */
+"onboarding.name.body" = "[Þéöþļé ñéåŕƀý šéé ţĥîš ñåɱé. Ļéåṽé îţ ƀļåñķ ţö ĝö ƀý ýöûŕ åļîåš, %@, ƒöŕ ñöŵ. Ýöû çåñ çĥåñĝé îţ åñý ţîɱé îñ ýöûŕ þŕöƒîļé. one two three four five six seven eight nine ten]";
+
+/* Onboarding: the name page's button once a name is typed */
+"onboarding.name.next" = "[Çöñţîñûé one]";
+
+/* Onboarding: the name page's button while it is blank */
+"onboarding.name.skip" = "[Šķîþ ƒöŕ ñöŵ one two]";
+
+/* Onboarding: the permissions page's heading */
+"onboarding.permissions.title" = "[Ļéţ Ķñîţ ƒîñð þĥöñéš ñéåŕƀý one two three]";
+
+/* Onboarding: the Bluetooth permission row */
+"onboarding.bluetooth.title" = "[Ɓļûéţööţĥ one]";
+
+/* Onboarding: what Bluetooth does, that new people are found only while Knit is open, and what waits */
+"onboarding.bluetooth.body" = "[Ƒîñðš þĥöñéš îñ ŕåñĝé åñð þåššéš ɱéššåĝéš ƀéţŵééñ ţĥéɱ. Ķñîţ ƒîñðš ñéŵ þéöþļé ŵĥîļé îţ'š öþéñ åñð šţåýš ļîñķéð ţö ţĥéɱ îñ ţĥé ƀåçķĝŕöûñð, ţĥöûĝĥ ɱéššåĝéš ƒŕöɱ šöɱé þĥöñéš ŵåîţ ûñţîļ ýöû öþéñ Ķñîţ åĝåîñ. one two three four five six seven eight nine ten eleven twelve thirteen fourteen]";
+
+/* Onboarding: the Bluetooth permission was refused */
+"onboarding.bluetooth.denied" = "[Ɓļûéţööţĥ îš ţûŕñéð öƒƒ ƒöŕ Ķñîţ. Åļļöŵ îţ îñ Šéţţîñĝš, ţĥéñ çöɱé ƀåçķ ĥéŕé. one two three four five six seven]";
+
+/* Onboarding: the notifications row */
+"onboarding.notifications.title" = "[Ñöţîƒîçåţîöñš one two]";
+
+/* Onboarding: what notifications are for */
+"onboarding.notifications.body" = "[Ţéļļš ýöû ŵĥéñ å ɱéššåĝé åŕŕîṽéš ŵĥîļé Ķñîţ îš îñ ţĥé ƀåçķĝŕöûñð. one two three four five six]";
+
+/* Onboarding: the tag on a permission the user may skip */
+"onboarding.optional" = "[Öþţîöñåļ one]";
+
+/* Onboarding: a row's button that goes on to the system's permission request; not Allow (guideline 5.1.1(iv)) */
+"onboarding.allow" = "[Çöñţîñûé one]";
+
+/* Onboarding: spoken button label; %@ is the row's title */
+"onboarding.allow.label" = "[Çöñţîñûé, %@ one]";
+
+/* Onboarding: a row whose permission is granted */
+"onboarding.allowed" = "[Åļļöŵéð one]";
+
+/* Onboarding: the device has no Bluetooth LE */
+"onboarding.unsupported" = "[Ţĥîš ðéṽîçé ĥåš ñö Ɓļûéţööţĥ ĻÉ, šö îţ çåñ'ţ ŕéåçĥ þĥöñéš ñéåŕƀý. Ýöû çåñ šţîļļ öþéñ Ķñîţ åñð ŕéåð ŵĥåţ'š åļŕéåðý ĥéŕé. one two three four five six seven eight nine ten]";
+
+/* Onboarding: the last page's button */
+"onboarding.start" = "[Šţåŕţ ɱéšĥîñĝ one two]";
+
+/* Photo cropper: how to place the photo in the circle */
+"photo.crop.hint" = "[Ðŕåĝ åñð þîñçĥ ţö åðĵûšţ one two three]";
+
+/* Photo cropper: keeps the photo as placed, for the profile's Save to publish */
+"photo.crop.choose" = "[Çĥööšé one]";
+
+/* Photo cropper: VoiceOver's name for the zoom */
+"photo.crop.zoom" = "[Žööɱ one]";
+
+/* Own profile: the picked image could not be read */
+"photo.unreadable" = "[Ķñîţ çöûļðñ'ţ öþéñ ţĥåţ þĥöţö. Ţŕý åñöţĥéŕ öñé. one two three four]";
+
+/* Chat: the picked image is too large to send, even made smaller */
+"photo.too-large" = "[Ţĥåţ þĥöţö îš ţöö ļåŕĝé ţö šéñð. Ţŕý å šɱåļļéŕ öñé. one two three four five]";
+
+/* Photo viewer: VoiceOver's name for the photo */
+"photo.viewer.profile-photo" = "[Þŕöƒîļé þĥöţö one two]";
+
+/* Own profile: the screen's title */
+"profile.title" = "[Þŕöƒîļé one]";
+
+/* Own profile: the section peers can read */
+"profile.section.public" = "[Ŵĥåţ þéöþļé šéé one two]";
+
+/* Own profile: picks a profile photo */
+"profile.photo.choose" = "[Çĥööšé þĥöţö one two]";
+
+/* Own profile: picks a new profile photo in place of the one set */
+"profile.photo.change" = "[Çĥåñĝé þĥöţö one two]";
+
+/* Own profile: removes the profile photo */
+"profile.photo.remove" = "[Ŕéɱöṽé þĥöţö one two]";
+
+/* Own profile: a profile photo is as public as the name */
+"profile.photo.footer" = "[Þéöþļé ñéåŕƀý šéé ýöûŕ þĥöţö, ļîķé ýöûŕ ñåɱé. one two three four]";
+
+/* Profile: VoiceOver's name for the person's photo, which opens it full screen */
+"profile.photo.view" = "[Ṽîéŵ þĥöţö one]";
+
+/* Own profile: the section about this device */
+"profile.section.device" = "[Ţĥîš ðéṽîçé one]";
+
+/* Own profile: the display name field */
+"profile.name" = "[Ðîšþļåý ñåɱé one two]";
+
+/* Profile: the status line */
+"profile.status" = "[Šţåţûš one]";
+
+/* Profile: the node id row */
+"profile.node-id" = "[Ñöðé ÎÐ one]";
+
+/* Profile: the alias row */
+"profile.alias" = "[Åļîåš one]";
+
+/* Own profile: what the alias is */
+"profile.alias.footer" = "[Ýöûŕ åļîåš çöɱéš ƒŕöɱ ýöûŕ ñöðé ÎÐ, šö éṽéŕý þĥöñé šĥöŵš ţĥé šåɱé öñé. Þéöþļé šéé îţ ûñţîļ ýöû šéţ å ñåɱé. one two three four five six seven eight nine]";
+
+/* Profile: the open-to-chat flag */
+"profile.open-to-chat" = "[Öþéñ ţö çĥåţ one two]";
+
+/* Own profile: what the open-to-chat flag tells peers */
+"profile.open-to-chat.footer" = "[Ļéţš þéöþļé ñéåŕƀý ķñöŵ ýöû'ŕé ûþ ƒöŕ å çöñṽéŕšåţîöñ. one two three four five]";
+
+/* Own profile: characters left; a count */
+"profile.remaining" = "[%lld ļéƒţ one]";
+
+/* Profile: the button that opens a DM */
+"profile.message" = "[Ṁéššåĝé one]";
+
+/* Profile: the person's phone is linked now */
+"profile.in-range" = "[Îñ ŕåñĝé one]";
+
+/* Profile: the person's phone is not linked now */
+"profile.out-of-range" = "[Ñöţ îñ ŕåñĝé one two]";
+
+/* Profile: the encryption section */
+"profile.encryption" = "[Éñçŕýþţîöñ one]";
+
+/* Profile: the user compared safety numbers */
+"profile.verified" = "[Ṽéŕîƒîéð one]";
+
+/* Profile: the user has not compared safety numbers */
+"profile.not-verified" = "[Ñöţ ṽéŕîƒîéð one two]";
+
+/* Profile: no key pinned yet */
+"profile.no-key" = "[Ýöûŕ þĥöñéš ĥåṽéñ'ţ éẋçĥåñĝéð éñçŕýþţîöñ ķéýš ýéţ. Ţĥåţ ĥåþþéñš öñ îţš öŵñ öñçé ţĥéîŕ þŕöƒîļé ŕéåçĥéš ýöû. one two three four five six seven eight nine]";
+
+/* Profile: the safety number */
+"profile.safety-number" = "[Šåƒéţý ñûɱƀéŕ one two]";
+
+/* Profile: how to use the safety number; %@ is the person's name */
+"profile.safety-number.caption" = "[Çöɱþåŕé ţĥîš ñûɱƀéŕ ŵîţĥ %@ îñ þéŕšöñ, öŕ šçåñ ţĥéîŕ çöðé. Å ɱåţçĥ ɱéåñš ñö öñé îš îñţéŕçéþţîñĝ ýöûŕ ðîŕéçţ ɱéššåĝéš. one two three four five six seven eight nine ten]";
+
+/* Profile: marks the person verified */
+"profile.mark-verified" = "[Ṁåŕķ åš ṽéŕîƒîéð one two]";
+
+/* Profile: clears the verification */
+"profile.clear-verification" = "[Çļéåŕ ṽéŕîƒîçåţîöñ one two]";
+
+/* Profile: under the user's own verify code; %@ is the other person's name */
+"profile.code.caption" = "[Ļéţ %@ šçåñ ţĥîš çöðé ţö ṽéŕîƒý ýöû. one two three]";
+
+/* Profile: opens the camera to scan a code */
+"profile.scan" = "[Šçåñ ţĥéîŕ çöðé one two]";
+
+/* Profile: a scanned code matched; %@ is the person's name */
+"profile.scan.match" = "[Ţĥé ķéýš ɱåţçĥ. %@ îš ñöŵ ṽéŕîƒîéð. one two three]";
+
+/* Profile: a scanned code is someone else's or a different key; %@ is the person's name */
+"profile.scan.mismatch" = "[Ţĥåţ çöðé ðöéšñ'ţ ɱåţçĥ ţĥé ķéý Ķñîţ ĥåš ƒöŕ %@. Ṁåķé šûŕé ýöû'ŕé šçåññîñĝ ţĥéîŕ þĥöñé. one two three four five six seven]";
+
+/* Profile: the user scanned their own code */
+"profile.scan.own-code" = "[Ţĥåţ'š ýöûŕ öŵñ çöðé. Šçåñ ţĥé öñé öñ ţĥéîŕ þĥöñé. one two three four five]";
+
+/* Profile: the scanned QR code is not a Knit code */
+"profile.scan.not-a-code" = "[Ţĥåţ îšñ'ţ å Ķñîţ çöðé. one two three]";
+
+/* Reactions: a VoiceOver action on a message; %@ is an emoji, which VoiceOver reads by name */
+"reactions.react" = "[Ŕéåçţ ŵîţĥ %@ one]";
+
+/* Reactions: a VoiceOver action that takes back the user's reaction; %@ is the emoji */
+"reactions.remove" = "[Ŕéɱöṽé ýöûŕ %@ ŕéåçţîöñ one two]";
+
+/* Reactions: only the user chose this emoji */
+"reactions.chip.you" = "[Ýöû one]";
+
+/* Reactions: a message's reactions for VoiceOver; %@ lists each emoji and who chose it */
+"reactions.summary" = "[Ŕéåçţîöñš: %@ one]";
+
+/* Consent sheet: the title of the sheet that turns Internet relays on */
+"relays.consent.title" = "[Ûšé Îñţéŕñéţ ŕéļåýš? one two]";
+
+/* Consent sheet: under a relay whose address can't be read right now, shown by its number */
+"relays.consent.later" = "[Ĵöîñš öñçé Ķñîţ çåñ ŕéåð îţš åððŕéšš one two three]";
+
+/* Alert: the consent to Internet relays couldn't be saved, so they stay off */
+"relays.refused.consent" = "[Ķñîţ çöûļðñ'ţ ţûŕñ ŕéļåýš öñ. Ţŕý åĝåîñ. one two three four]";
+
+/* Consent sheet: introduces the list of relays turning relays on connects to */
+"relays.consent.hosts" = "[Ķñîţ çöññéçţš ţö ţĥéšé ŕéļåýš: one two three]";
+
+/* Consent sheet: when turning relays on connects to no relay yet */
+"relays.consent.none" = "[Ýöûŕ ļîšţ ĥåš ñö ŕéļåýš ýéţ. Åðð öñé ƒŕöɱ îţš îñṽîţé ļîñķ. one two three four five]";
+
+/* Consent sheet: what a relay learns, and that it can't read messages */
+"relays.consent.learns" = "[Ŵĥöéṽéŕ ŕûñš å ŕéļåý šééš å çöðé ƒöŕ éåçĥ çöñṽéŕšåţîöñ ýöû ĥåṽé ŵîţĥ ýöûŕ çöñţåçţš, ŵĥéñ ɱéššåĝéš ɱöṽé, ŵĥéñ Ķñîţ îš öþéñ, åñð ýöûŕ þĥöñé'š ÎÞ åððŕéšš éåçĥ ţîɱé Ķñîţ çöññéçţš, éṽéñ ŵĥîļé îţ'š çļöšéð. Îţ çåñ'ţ ŕéåð ýöûŕ ɱéššåĝéš. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen one]";
+
+/* Consent sheet: what relays carry and what stays on Bluetooth */
+"relays.consent.text" = "[Ŕéļåýš çåŕŕý ţéẋţ ɱéššåĝéš ŵîţĥ ýöûŕ çöñţåçţš. Þĥöţöš, ṽöîçé ɱéššåĝéš, ĝŕöûþš åñð ţĥé Ñéåŕƀý ŕööɱ ţŕåṽéļ öṽéŕ Ɓļûéţööţĥ. one two three four five six seven eight nine ten]";
+
+/* Consent sheet: relays connect while Knit is open, and sometimes while it's closed, when iOS decides */
+"relays.consent.open" = "[Ŕéļåýš çöññéçţ ŵĥîļé Ķñîţ îš öþéñ, åñð ñöŵ åñð ţĥéñ ŵĥîļé îţ'š çļöšéð, šö å ɱéššåĝé çåñ ŕéåçĥ ýöû ƀéƒöŕé ýöû öþéñ Ķñîţ. îÖŠ ðéçîðéš ŵĥéñ, šö šöɱé ɱéššåĝéš šţîļļ ŵåîţ ûñţîļ ýöû ñéẋţ öþéñ îţ. one two three four five six seven eight nine ten eleven twelve thirteen fourteen]";
+
+/* Consent sheet: turns Internet relays on */
+"relays.consent.accept" = "[Ţûŕñ öñ one]";
+
+/* Consent sheet: closes the sheet without changing anything */
+"relays.consent.decline" = "[Ñöţ ñöŵ one]";
+
+/* Consent sheet: the title of the sheet a relay invite opens */
+"relays.invite.title" = "[Åðð ţĥîš ŕéļåý? one two]";
+
+/* Consent sheet: the invite's relay has an access key in its link */
+"relays.invite.private" = "[Ţĥîš ŕéļåý'š ļîñķ çåŕŕîéš îţš åççéšš ķéý, šö åñýöñé ŵîţĥ ţĥé ļîñķ çåñ ûšé îţ. one two three four five six seven]";
+
+/* Consent sheet: adding a relay while Internet relays are off */
+"relays.invite.off" = "[Îñţéŕñéţ ŕéļåýš åŕé öƒƒ. Ķñîţ åððš ţĥîš ŕéļåý ţö ýöûŕ ļîšţ åñð çöññéçţš öñçé ýöû ţûŕñ ŕéļåýš öñ îñ Šéţţîñĝš. one two three four five six seven eight nine]";
+
+/* Consent sheet: adds the invite's relay */
+"relays.invite.add" = "[Åðð ŕéļåý one]";
+
+/* Alert: the title over why a relay invite wasn't added */
+"relays.invite.alert" = "[Ŕéļåý îñṽîţé one two]";
+
+/* Alert: a link that is no relay invite Knit reads */
+"relays.refused.invite" = "[Ţĥîš ļîñķ îšñ'ţ å ŕéļåý îñṽîţé Ķñîţ çåñ ŕéåð. one two three four]";
+
+/* Alert: a relay invite for an address Knit won't connect to */
+"relays.refused.address" = "[Ţĥîš îñṽîţé þöîñţš ţö å ŕéļåý Ķñîţ çåñ'ţ çöññéçţ ţö. one two three four five]";
+
+/* Alert: a relay invite for a relay already listed */
+"relays.refused.duplicate" = "[Ţĥîš ŕéļåý îš åļŕéåðý îñ ýöûŕ ļîšţ. one two three]";
+
+/* Alert: the relay list couldn't be read yet */
+"relays.refused.unavailable" = "[Ķñîţ çåñ'ţ ŕéåð ýöûŕ ŕéļåý ļîšţ ŕîĝĥţ ñöŵ. Ţŕý åĝåîñ îñ å ɱöɱéñţ. one two three four five six]";
+
+/* Alert: a relay's address couldn't be kept */
+"relays.refused.save" = "[Ķñîţ çöûļðñ'ţ šåṽé ţĥîš ŕéļåý. Ţŕý åĝåîñ. one two three four]";
+
+/* Settings: the Internet relays section's header */
+"relays.title" = "[Îñţéŕñéţ ŕéļåýš one two]";
+
+/* Settings: the switch that turns Internet relays on */
+"relays.switch" = "[Ûšé Îñţéŕñéţ ŕéļåýš one two]";
+
+/* Settings: below the Internet relays switch; names what relays carry, and that they connect while Knit is open and sometimes while it's closed, when iOS decides */
+"relays.footer" = "[Šéñð ðîŕéçţ ɱéššåĝéš öṽéŕ ţĥé Îñţéŕñéţ ŵĥéñ ţĥé þéŕšöñ ýöû'ŕé ŵŕîţîñĝ ţö îš öûţ öƒ Ɓļûéţööţĥ ŕåñĝé. Ŕéļåýš çåŕŕý ţéẋţ ɱéššåĝéš ŵîţĥ ýöûŕ çöñţåçţš. Ţĥéý çöññéçţ ŵĥîļé Ķñîţ îš öþéñ, åñð ñöŵ åñð ţĥéñ ŵĥîļé îţ'š çļöšéð, šö å ɱéššåĝé çåñ ŕéåçĥ ýöû ƀéƒöŕé ýöû öþéñ Ķñîţ. îÖŠ ðéçîðéš ŵĥéñ, šö šöɱé ɱéššåĝéš šţîļļ ŵåîţ ûñţîļ ýöû ñéẋţ öþéñ îţ. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen one two three four five six seven eight nine]";
+
+/* Settings: marks the one relay the Knit project runs */
+"relays.owner.knit" = "[Ķñîţ'š ŕéļåý one two]";
+
+/* Settings: marks a relay someone other than the Knit project runs */
+"relays.owner.other" = "[Ñöţ ŕûñ ƀý Ķñîţ one two]";
+
+/* Settings: marks a relay whose link carries an access key; says nothing of relays without one */
+"relays.private" = "[Åççéšš ķéý îñ ļîñķ one two]";
+
+/* Settings: a relay's status, connected */
+"relays.status.connected" = "[Çöññéçţéð one]";
+
+/* Settings: a relay's status, connecting */
+"relays.status.connecting" = "[Çöññéçţîñĝ… one]";
+
+/* Settings: a relay's status, after tries that failed */
+"relays.status.waiting" = "[Ŵåîţîñĝ ţö ţŕý åĝåîñ one two]";
+
+/* Settings: a relay's status while Knit's mesh is stopped */
+"relays.status.paused" = "[Þåûšéð one]";
+
+/* Settings: a relay's status after Stop using */
+"relays.status.parked" = "[Ñöţ îñ ûšé one]";
+
+/* Settings: a relay's status while Internet relays are off */
+"relays.status.off" = "[Öƒƒ one]";
+
+/* Settings: a relay's status when its address can't be read for now */
+"relays.status.unreadable" = "[Çåñ'ţ ŕéåð ţĥîš ŕéļåý ŕîĝĥţ ñöŵ one two three]";
+
+/* Settings: a relay's status when its address is no longer on this phone */
+"relays.status.missing" = "[Îţš åððŕéšš îš ĝöñé. Ŕéɱöṽé îţ åñð åðð îţš îñṽîţé åĝåîñ. one two three four five]";
+
+/* Settings: a relay's status when this build refuses its address */
+"relays.status.unusable" = "[Ţĥîš ƀûîļð öƒ Ķñîţ çåñ'ţ ûšé ţĥîš ŕéļåý one two three four]";
+
+/* Settings: keeps a relay in the list without connecting to it */
+"relays.park" = "[Šţöþ ûšîñĝ one]";
+
+/* Settings: starts using a relay the person stopped using */
+"relays.unpark" = "[Ûšé åĝåîñ one]";
+
+/* Settings: removes a relay from the list */
+"relays.remove" = "[Ŕéɱöṽé one]";
+
+/* Settings: the header over the paste button that adds a relay */
+"relays.add.header" = "[Åðð å ŕéļåý one]";
+
+/* Settings: below the paste button that adds a relay */
+"relays.add.footer" = "[Þåšţé å ŕéļåý îñṽîţé ļîñķ šöɱéöñé šéñţ ýöû. one two three four]";
+
+/* Settings: the relay list when it is empty */
+"relays.empty" = "[Ñö ŕéļåýš îñ ýöûŕ ļîšţ. one two three]";
+
+/* Settings: a relay's status when the same relay is in the list under another row */
+"relays.status.duplicate" = "[Ţĥîš ŕéļåý îš ļîšţéð ţŵîçé. Ķñîţ çöññéçţš ţĥŕöûĝĥ ţĥé öţĥéŕ ŕöŵ. one two three four five six]";
+
+/* Settings: in place of the relay list when the kept list can't be read */
+"relays.list.unreadable" = "[Ķñîţ çåñ'ţ ŕéåð ýöûŕ ŕéļåý ļîšţ ŕîĝĥţ ñöŵ, šö ñö ŕéļåý îš îñ ûšé. Îţ ţŕîéš åĝåîñ éåçĥ ţîɱé ýöû çöɱé ƀåçķ ţö Ķñîţ. one two three four five six seven eight nine]";
+
+/* Settings: a relay whose address can't be read; %d is its number */
+"relays.numbered" = "[Ŕéļåý %d one]";
+
+/* Alert: the relay list is full; %d is the most relays it holds */
+"relays.refused.full" = "[Ýöûŕ ļîšţ åļŕéåðý ĥåš %d ŕéļåýš, ţĥé ɱöšţ îţ çåñ ĥöļð. Ŕéɱöṽé öñé ţö åðð åñöţĥéŕ. one two three four five six seven]";
+
+/* Message menu: starts a reply to this message */
+"replies.reply" = "[Ŕéþļý one]";
+
+/* Composer: the button on the reply bar that stops replying */
+"replies.cancel" = "[Çåñçéļ ŕéþļý one two]";
+
+/* Composer: VoiceOver label of the reply bar; %@ is who wrote the quoted message */
+"replies.composer.label.author" = "[Ŕéþļýîñĝ ţö %@ one two]";
+
+/* Composer: VoiceOver label of the reply bar; %1$@ is who wrote the quoted message, %2$@ its words */
+"replies.composer.label" = "[Ŕéþļýîñĝ ţö %1$@: %2$@ one two]";
+
+/* Thread: VoiceOver label of the quote above a reply; %@ is who wrote the quoted message */
+"replies.quote.label.author" = "[Îñ ŕéþļý ţö %@ one two]";
+
+/* Thread: VoiceOver label of the quote above a reply; %1$@ is who wrote the quoted message, %2$@ its words */
+"replies.quote.label" = "[Îñ ŕéþļý ţö %1$@: %2$@ one two]";
+
+/* Thread: VoiceOver action that scrolls to the message a reply quotes */
+"replies.quote.show" = "[Šĥöŵ öŕîĝîñåļ ɱéššåĝé one two]";
+
+/* Thread: under a quote whose original message this phone does not have, so it could not be checked */
+"replies.quote.unverified" = "[Ûñṽéŕîƒîéð — öŕîĝîñåļ ñöţ öñ ţĥîš þĥöñé one two three four]";
+
+/* Thread: in place of a quote that does not match the message it names */
+"replies.quote.unavailable" = "[Ǫûöţéð ɱéššåĝé ûñåṽåîļåƀļé one two three]";
+
+/* Thread: in a quote, in place of the words of someone the user blocked */
+"replies.quote.blocked" = "[Ĥîððéñ ƀéçåûšé ýöû ƀļöçķéð ţĥéɱ one two three]";
+
+/* Report email: under the words of a message that replied to another; %1$@ is who wrote that one, %2$@ its words */
+"report.email.quote" = "[Îţ ŵåš å ŕéþļý ţö %1$@: %2$@ one two]";
+
+/* Report: the button that reports someone */
+"report.report" = "[Ŕéþöŕţ one]";
+
+/* Profile: reports the person; %@ is their name */
+"report.report-person" = "[Ŕéþöŕţ %@ one]";
+
+/* Report: the confirmation's title; %@ is the person's name */
+"report.confirm.title" = "[Ŕéþöŕţ %@? one]";
+
+/* Report: what reporting a message does, in the confirmation; %@ is the person's name */
+"report.confirm.message" = "[Ķñîţ ðéļéţéš ţĥîš ɱéššåĝé ƒŕöɱ ýöûŕ þĥöñé åñð ƀļöçķš %@, åñð ðöéšñ'ţ ţéļļ ţĥéɱ. Éɱåîļ ţĥé ŕéþöŕţ ţöö, åñð ţĥé Ķñîţ ţéåɱ ŵîļļ ŕéåð îţ ŵîţĥîñ 24 ĥöûŕš. one two three four five six seven eight nine ten eleven twelve]";
+
+/* Report: what reporting a person does, in the confirmation; %@ is the person's name */
+"report.confirm.person" = "[Ķñîţ ƀļöçķš %@ öñ ýöûŕ þĥöñé åñð ðöéšñ'ţ ţéļļ ţĥéɱ. Éɱåîļ ţĥé ŕéþöŕţ ţöö, åñð ţĥé Ķñîţ ţéåɱ ŵîļļ ŕéåð îţ ŵîţĥîñ 24 ĥöûŕš. one two three four five six seven eight nine ten]";
+
+/* Report: the confirmation's button that reports, then opens an email to Knit */
+"report.report-and-email" = "[Ŕéþöŕţ åñð Éɱåîļ Ķñîţ one two]";
+
+/* Report: the alert's title when the phone has no way to send email */
+"report.no-mail.title" = "[Çåñ'ţ Öþéñ Éɱåîļ one two]";
+
+/* Report: when the phone cannot send email; %@ is Knit's report address */
+"report.no-mail.body" = "[Ýöûŕ ŕéþöŕţ îš ðöñé öñ ţĥîš þĥöñé. Ţö šéñð îţ ţö ţĥé Ķñîţ ţéåɱ, éɱåîļ %@ ƒŕöɱ åñý ðéṽîçé. one two three four five six seven eight]";
+
+/* Report: copies Knit's report address */
+"report.copy-address" = "[Çöþý Åððŕéšš one two]";
+
+/* Report email: the subject; %@ is the reported person's name */
+"report.email.subject" = "[Ķñîţ ŕéþöŕţ: %@ one two]";
+
+/* Report email: the first line; %1$@ is the app's version, %2$@ the time, in ISO 8601 */
+"report.email.intro" = "[Ŕéþöŕţéð ƒŕöɱ Ķñîţ %1$@ ƒöŕ îÞĥöñé åţ %2$@. one two three]";
+
+/* Report email: the person's name */
+"report.email.person" = "[Þéŕšöñ: %@ one]";
+
+/* Report email: the name the person set, which the content filter showed as their alias */
+"report.email.name" = "[Ñåɱé ţĥéý šéţ: %@ one two]";
+
+/* Report email: the person's node id */
+"report.email.node-id" = "[Ñöðé ÎÐ: %@ one]";
+
+/* Report email: where it happened; %@ is Nearby, a direct message, a group, a request or a profile */
+"report.email.place" = "[Ŵĥéŕé: %@ one]";
+
+/* Report email: when the message was sent, by the sender's clock, in ISO 8601 */
+"report.email.sent" = "[Šéñţ: %@ one]";
+
+/* Report email: the person's status line */
+"report.email.status" = "[Šţåţûš: %@ one]";
+
+/* Report email: over the message's words */
+"report.email.message" = "[Ṁéššåĝé: one]";
+
+/* Report email: in place of the message's words, for a photo with none */
+"report.email.no-words" = "[(Ñö ţéẋţ) one]";
+
+/* Report email: under the words of a message that carried a photo */
+"report.email.photo" = "[(Ţĥé ɱéššåĝé ĥåð å þĥöţö. Ķñîţ ðöéšñ'ţ åţţåçĥ þĥöţöš ţö ŕéþöŕţš.) one two three four five six]";
+
+/* Report email: under the words of a message that was a voice message */
+"report.email.voice" = "[(Ţĥîš ŵåš å ṽöîçé ɱéššåĝé. Ķñîţ ðöéšñ'ţ åţţåçĥ ŕéçöŕðîñĝš ţö ŕéþöŕţš.) one two three four five six]";
+
+/* Report email: over room for the reporter's own words */
+"report.email.add-more" = "[Åñýţĥîñĝ éļšé ŵé šĥöûļð ķñöŵ: one two three]";
+
+/* Report email: the Nearby room */
+"report.email.place.room" = "[Ñéåŕƀý one]";
+
+/* Report email: a DM */
+"report.email.place.direct" = "[Ðîŕéçţ ɱéššåĝé one two]";
+
+/* Report email: a group; %@ is its title */
+"report.email.place.group" = "[Ĝŕöûþ \"%@\" one]";
+
+/* Report email: a request */
+"report.email.place.request" = "[Ṁéššåĝé ŕéǫûéšţ one two]";
+
+/* Report email: their profile */
+"report.email.place.profile" = "[Þŕöƒîļé one]";
+
+/* Sample chats: the button that opens them, on the first-run card and in Settings */
+"sample.open" = "[Ţŕý šåɱþļé çĥåţš one two]";
+
+/* Sample chats: the banner that stays above them, so nobody takes them for real ones */
+"sample.banner" = "[Šåɱþļé çĥåţš. Ţĥé þéöþļé åŕé ɱåðé ûþ, åñð ñöţĥîñĝ ýöû šéñð ŕéåçĥéš åñýöñé. one two three four five six seven]";
+
+/* Sample chats: the banner's button, back to the real app */
+"sample.leave" = "[Ļéåṽé one]";
+
+/* Sample chats: VoiceOver's name for the banner's Leave button */
+"sample.leave.label" = "[Ļéåṽé šåɱþļé çĥåţš one two]";
+
+/* Settings: under Try sample chats, what they are and that the user's own chats aren't touched */
+"sample.settings.footer" = "[Ṁåðé-ûþ çĥåţš šĥöŵ ĥöŵ Ķñîţ ļööķš ŵîţĥ þéöþļé åŕöûñð. Ýöûŕ öŵñ çĥåţš šţåý åš ţĥéý åŕé. one two three four five six seven]";
+
+/* Scanner: over the camera, what to scan */
+"scan.hint" = "[Þöîñţ ţĥé çåɱéŕå åţ ţĥé çöðé öñ ţĥéîŕ þĥöñé. Ţĥéý'ļļ ƒîñð îţ îñ Ķñîţ, ûñðéŕ Åðð çöñţåçţ. one two three four five six seven eight]";
+
+/* Scanner: the camera permission is refused */
+"scan.denied" = "[Ķñîţ ñééðš ţĥé çåɱéŕå ţö šçåñ å çöðé. Åļļöŵ îţ îñ Šéţţîñĝš. one two three four five]";
+
+/* Scanner: the device cannot scan codes */
+"scan.unsupported" = "[Ţĥîš ðéṽîçé çåñ'ţ šçåñ çöðéš. Ýöû çåñ šţîļļ šĥöŵ ýöûŕš ƒöŕ ţĥé öţĥéŕ þéŕšöñ ţö šçåñ. one two three four five six seven]";
+
+/* Scanner: the camera failed to start */
+"scan.unavailable" = "[Ţĥé çåɱéŕå çöûļðñ'ţ šţåŕţ. Ţŕý åĝåîñ îñ å ɱöɱéñţ. one two three four five]";
+
+/* Settings: the screen's title */
+"settings.title" = "[Šéţţîñĝš one]";
+
+/* Settings: the section with Stop and Start */
+"settings.mesh" = "[Ṁéšĥ one]";
+
+/* Settings: stops the mesh */
+"settings.stop" = "[Šţöþ ɱéšĥ one]";
+
+/* Settings: starts the mesh */
+"settings.start" = "[Šţåŕţ ɱéšĥ one]";
+
+/* Settings: under Stop mesh, what happens to messages while it is stopped */
+"settings.stop.footer.short" = "[Ṁéššåĝéš ýöû ŵŕîţé ŵĥîļé ţĥé ɱéšĥ îš šţöþþéð ŵåîţ öñ ţĥîš îÞĥöñé. one two three four five six]";
+
+/* Settings: the info button beside Stop mesh, and the title of the sheet it opens */
+"settings.mesh.info" = "[Åƀöûţ ţĥé ɱéšĥ one two]";
+
+/* Settings: what stopping the mesh does */
+"settings.stop.footer" = "[Šţöþþîñĝ çļöšéš éṽéŕý ļîñķ åñð šţöþš ļööķîñĝ ƒöŕ þéöþļé. Ṁéššåĝéš ýöû ŵŕîţé ɱéåñŵĥîļé ŵåîţ öñ ţĥîš îÞĥöñé ûñţîļ ýöû šţåŕţ åĝåîñ. one two three four five six seven eight nine ten eleven]";
+
+/* Settings: the notifications row */
+"settings.notifications" = "[Ñöţîƒîçåţîöñš one two]";
+
+/* Settings: notifications are allowed */
+"settings.notifications.on" = "[Öñ one]";
+
+/* Settings: button that asks for notifications */
+"settings.notifications.ask" = "[Ţûŕñ Öñ one]";
+
+/* Settings: notifications are refused */
+"settings.notifications.off" = "[Öƒƒ one]";
+
+/* Settings: what notifications are for */
+"settings.notifications.footer.short" = "[Ĥéåŕ åƀöûţ ɱéššåĝéš ţĥåţ åŕŕîṽé ŵĥîļé Ķñîţ îš îñ ţĥé ƀåçķĝŕöûñð. one two three four five six]";
+
+/* Settings: the row that opens an email to Knit's report address */
+"settings.report-problem" = "[Ŕéþöŕţ å þŕöƀļéɱ one two]";
+
+/* Settings: under the safety rows; %@ is Knit's report address */
+"settings.safety.footer" = "[Ŕéþöŕţ šöɱéöñé ƒŕöɱ ţĥéîŕ ɱéššåĝé'š ɱéñû öŕ ţĥéîŕ þŕöƒîļé. Ţö ŕéåçĥ ţĥé Ķñîţ ţéåɱ, éɱåîļ %@. Ţĥé ţéåɱ ŕéåðš éṽéŕý éɱåîļéð ŕéþöŕţ ŵîţĥîñ 24 ĥöûŕš. one two three four five six seven eight nine ten eleven twelve]";
+
+/* Settings: the row that opens About */
+"settings.about" = "[Åƀöûţ one]";
+
+/* Settings: the row that opens Diagnostics */
+"settings.diagnostics" = "[Ðîåĝñöšţîçš one]";
+
+/* About: the screen's title */
+"about.title" = "[Åƀöûţ one]";
+
+/* About: %1$@ is the version, such as 0.1.0, and %2$@ the build number */
+"about.version" = "[Ṽéŕšîöñ %1$@ (%2$@) one]";
+
+/* About: the licence notice */
+"about.license" = "[Ķñîţ îš ƒŕéé šöƒţŵåŕé, ŕéļéåšéð ûñðéŕ ţĥé ĜÑÛ Ĝéñéŕåļ Þûƀļîç Ļîçéñšé, ṽéŕšîöñ 3 öŕ ļåţéŕ, ŵîţĥ åñ åððîţîöñåļ þéŕɱîššîöñ ƒöŕ åþþ šţöŕéš. Îţ çöɱéš ŵîţĥ ñö ŵåŕŕåñţý. one two three four five six seven eight nine ten eleven twelve thirteen]";
+
+/* About: the row that opens the source code */
+"about.source" = "[Šöûŕçé çöðé one]";
+
+/* About: the row that emails Knit */
+"about.contact" = "[Éɱåîļ Ķñîţ one]";
+
+/* About: the row that opens the privacy policy */
+"about.privacy" = "[Þŕîṽåçý þöļîçý one two]";
+
+/* About: the row listing bundled components */
+"about.notices" = "[Öþéñ-šöûŕçé ļîçéñšéš one two]";
+
+/* About: what encryption covers */
+"about.security" = "[Ðîŕéçţ ɱéššåĝéš åŕé éñð-ţö-éñð éñçŕýþţéð. Ţĥé Ñéåŕƀý ŕööɱ îš öþéñ ţö éṽéŕýöñé îñ ŕåñĝé. Ţĥé Ɓļûéţööţĥ ļîñķš ƀéţŵééñ þĥöñéš åŕéñ'ţ éñçŕýþţéð ţĥéɱšéļṽéš, šö åñýöñé ļîšţéñîñĝ çåñ šéé þûƀļîç þöšţš åñð ŵĥö éåçĥ ðîŕéçţ ɱéššåĝé îš ƒŕöɱ åñð ţö, ƀûţ ñöţ ŵĥåţ îţ šåýš. Å ƒûţûŕé ṽéŕšîöñ ŵîļļ ɱåķé ðîŕéçţ ɱéššåĝéš þöšţ-ǫûåñţûɱ ţöö, ƀéţŵééñ ûþ-ţö-ðåţé þĥöñéš åñð öñ îÞĥöñéš ŕûññîñĝ îÖŠ 26 öŕ ļåţéŕ. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen one two three four five six seven eight nine ten eleven twelve thirteen]";
+
+/* Notification: a shared message with profanity or abuse was not posted in Nearby */
+"share.held.words" = "[Ķñîţ ðîðñ'ţ þöšţ ýöûŕ šĥåŕé ţö Ñéåŕƀý, ŵĥîçĥ éṽéŕýöñé îñ ŕåñĝé çåñ šéé. Îţ'š ŵåîţîñĝ îñ ţĥé çĥåţ. one two three four five six seven eight]";
+
+/* Notification: a shared photo that looks explicit was not posted in Nearby */
+"share.held.explicit" = "[Ķñîţ ðîðñ'ţ þöšţ ýöûŕ þĥöţö ţö Ñéåŕƀý ƀéçåûšé îţ ļööķš éẋþļîçîţ. Îţ'š ŵåîţîñĝ îñ ţĥé çĥåţ. one two three four five six seven eight]";
+
+/* Notification: a shared photo could not be read, so the share did not go */
+"share.held.unreadable" = "[Ķñîţ çöûļðñ'ţ öþéñ ţĥé þĥöţö ýöû šĥåŕéð. Ýöûŕ ŵöŕðš åŕé ŵåîţîñĝ îñ ţĥé çĥåţ. one two three four five six seven]";
+
+/* Notification: a shared photo was too large to send, so the share did not go */
+"share.held.too-large" = "[Ţĥé þĥöţö ýöû šĥåŕéð îš ţöö ļåŕĝé ţö šéñð. Ýöûŕ ŵöŕðš åŕé ŵåîţîñĝ îñ ţĥé çĥåţ. one two three four five six seven]";
+
+/* Notification: a share went to a chat that is blocked, left or a request */
+"share.held.closed" = "[Ţĥîš çĥåţ çåñ'ţ ţåķé ɱéššåĝéš ŕîĝĥţ ñöŵ, šö ýöûŕ šĥåŕé îš ŵåîţîñĝ îñ îţ. one two three four five six seven]";
+
+/* Support: the screen's title and Settings' row */
+"support.title" = "[Šûþþöŕţ Ķñîţ one two]";
+
+/* Support: over the tip links, what tips pay for */
+"support.blurb.tips" = "[Ķñîţ îš ƒŕéé åñð þåîð ƒöŕ ƀý ţîþš. Îţ šĥöŵš ñö åðš åñð ðöéšñ'ţ ţŕåçķ ýöû. Îƒ îţ'š ûšéƒûļ ţö ýöû, å šɱåļļ ţîþ ķééþš ţĥé ŵöŕķ ĝöîñĝ. one two three four five six seven eight nine ten eleven]";
+
+/* Support: over Rate and Share, where no tip links show */
+"support.blurb" = "[Ķñîţ îš ƒŕéé, šĥöŵš ñö åðš åñð ðöéšñ'ţ ţŕåçķ ýöû. Îƒ îţ'š ûšéƒûļ ţö ýöû, å ŕåţîñĝ öŕ å ŵöŕð ţö å ƒŕîéñð ĥéļþš ɱöŕé þéöþļé ƒîñð îţ. one two three four five six seven eight nine ten eleven]";
+
+/* Support: the header over the tip links */
+"support.tips" = "[Ļéåṽé å ţîþ one]";
+
+/* Support: opens the App Store to rate Knit */
+"support.rate" = "[Ŕåţé Ķñîţ one]";
+
+/* Support: shares a link to Knit */
+"support.share" = "[Šĥåŕé Ķñîţ one]";
+
+/* Support: the message shared beside Knit's App Store link */
+"support.share.message" = "[Ķñîţ îš å ƒŕéé ɱéššéñĝéŕ ţĥåţ ŵöŕķš ŵîţĥöûţ ţĥé îñţéŕñéţ öŕ åñ åççöûñţ: þĥöñéš ţåļķ ţö éåçĥ öţĥéŕ ðîŕéçţļý. one two three four five six seven eight nine]";
+
+/* Terms: the page's heading and About's row */
+"terms.title" = "[Ţéŕɱš öƒ ûšé one two]";
+
+/* Terms: who may use Knit, over the rules */
+"terms.age" = "[Ýöû ɱûšţ ƀé 18 öŕ öļðéŕ ţö ûšé Ķñîţ. one two three]";
+
+/* Terms: over the list of rules */
+"terms.intro" = "[Ķñîţ ĥåš žéŕö ţöļéŕåñçé ƒöŕ öƀĵéçţîöñåƀļé çöñţéñţ åñð åƀûšîṽé þéöþļé. Ɓý ûšîñĝ Ķñîţ, ýöû åĝŕéé ñöţ ţö šéñð: one two three four five six seven eight nine]";
+
+/* Terms: a rule, what nobody may send */
+"terms.rule.harassment" = "[Ĥåŕåššɱéñţ, ţĥŕéåţš öŕ ĥåţé åîɱéð åţ åñýöñé one two three four]";
+
+/* Terms: a rule, what nobody may send */
+"terms.rule.sexual" = "[Šéẋûåļ çöñţéñţ îñṽöļṽîñĝ åñýöñé ûñðéŕ 18, öŕ šéẋûåļ çöñţéñţ šéñţ ţö šöɱéöñé ŵĥö ðîðñ'ţ ŵåñţ îţ one two three four five six seven eight]";
+
+/* Terms: a rule, what nobody may send */
+"terms.rule.illegal" = "[Åñýţĥîñĝ îļļéĝåļ, öŕ åñýţĥîñĝ ţĥåţ þŕöɱöţéš ṽîöļéñçé öŕ éẋþļöîţš þéöþļé one two three four five six]";
+
+/* Terms: a rule, what nobody may send */
+"terms.rule.spam" = "[Šþåɱ, šçåɱš öŕ ɱéššåĝéš þŕéţéñðîñĝ ţö ƀé šöɱéöñé éļšé one two three four five]";
+
+/* Terms: under the rules, what a report does */
+"terms.enforcement" = "[Îƒ šöɱéöñé ƀŕéåķš ţĥéšé ŕûļéš, ŕéþöŕţ ţĥéɱ. Ķñîţ ðéļéţéš ţĥéîŕ ɱéššåĝé ƒŕöɱ ýöûŕ þĥöñé åñð ƀļöçķš ţĥéɱ. Éɱåîļ ţĥé ŕéþöŕţ ţöö, åñð ţĥé Ķñîţ ţéåɱ ŵîļļ ŕéåð îţ ŵîţĥîñ 24 ĥöûŕš. one two three four five six seven eight nine ten eleven twelve thirteen]";
+
+/* Terms: the button that agrees to them */
+"terms.agree" = "[Åĝŕéé åñð çöñţîñûé one two]";
+
+/* Typing: the spoken label of the row that shows someone typing; %@ is their name */
+"typing.one" = "[%@ îš ţýþîñĝ one]";
+
+/* Typing: the spoken label of the row while several people type; %@ is the first one's name */
+"typing.many" = "[%@ åñð öţĥéŕš åŕé ţýþîñĝ one two three]";
+
+/* Chat: the play button on a voice message */
+"voice.play" = "[Þļåý ṽöîçé ɱéššåĝé one two]";
+
+/* Chat: the pause button on a playing voice message */
+"voice.pause" = "[Þåûšé ṽöîçé ɱéššåĝé one two]";
+
+/* Chat: VoiceOver's name for a voice message; %@ is its length, such as 0:42 */
+"voice.described" = "[Ṽöîçé ɱéššåĝé, %@ one two]";
+
+/* Chat: VoiceOver's name for a voice message part played; %1$@ is its length, %2$@ how far it has played */
+"voice.playing" = "[Ṽöîçé ɱéššåĝé, %1$@, åţ %2$@ one two]";
+
+/* Chat: a voice message in a message request, which downloads and plays only once the request is accepted */
+"voice.awaits-accept" = "[Åççéþţ ţö ðöŵñļöåð ţĥîš ṽöîçé ɱéššåĝé one two three four]";
+
+/* Chat: a voice message whose sound has not arrived yet */
+"voice.waiting" = "[Ṽöîçé ɱéššåĝé åþþéåŕš öñçé å þĥöñé ţĥåţ ĥåš îţ îš îñ ŕåñĝé one two three four five]";
+
+/* Chat: a voice message whose sound arrived and could not be played */
+"voice.unplayable" = "[Çåñ'ţ þļåý ţĥîš ṽöîçé ɱéššåĝé one two three]";
+
+/* Chat: under a voice message someone posted in the Nearby room, which Knit doesn't play there */
+"voice.not-in-nearby" = "[Ṽöîçé ɱéššåĝéš þļåý îñ ðîŕéçţ ɱéššåĝéš åñð ĝŕöûþš, ñöţ îñ Ñéåŕƀý one two three four five six]";
+
+/* Chat: VoiceOver's action on the microphone button, which records until Stop */
+"voice.record-start" = "[Ŕéçöŕð å ṽöîçé ɱéššåĝé one two three]";
+
+/* Chat: the button that ends a recording and keeps it */
+"voice.stop" = "[Šţöþ ŕéçöŕðîñĝ one two]";
+
+/* Chat: the recording bar's red dot, for VoiceOver */
+"voice.recording" = "[Ŕéçöŕðîñĝ one]";
+
+/* Chat: the recording bar while the microphone button is held; sliding away cancels */
+"voice.slide-to-cancel" = "[Šļîðé ţö çåñçéļ one two]";
+
+/* Chat: the button that throws a recording away */
+"voice.cancel" = "[Çåñçéļ ŕéçöŕðîñĝ one two]";
+
+/* Chat: the button that takes the recorded voice message out of the composer */
+"voice.remove" = "[Ŕéɱöṽé ṽöîçé ɱéššåĝé one two]";
+
+/* Chat: after a tap on the microphone button too short to record anything */
+"voice.too-short" = "[Ĥöļð ţĥé ɱîç ƀûţţöñ ţö ŕéçöŕð one two three]";
+
+/* Chat: the microphone was busy, or the recording didn't come out */
+"voice.unrecorded" = "[Çöûļðñ'ţ ŕéçöŕð ţĥåţ ṽöîçé ɱéššåĝé. Ţŕý åĝåîñ. one two three four]";
+
+/* Chat: the alert's title when Knit may not use the microphone */
+"voice.microphone-off.title" = "[Ṁîçŕöþĥöñé åççéšš îš öƒƒ one two three]";
+
+/* Chat: the alert when Knit may not use the microphone, over a button that opens Settings */
+"voice.microphone-off.message" = "[Ţûŕñ öñ ţĥé ɱîçŕöþĥöñé ƒöŕ Ķñîţ îñ Šéţţîñĝš ţö ŕéçöŕð ṽöîçé ɱéššåĝéš. Ķñîţ ûšéš îţ öñļý ŵĥîļé ýöû'ŕé ŕéçöŕðîñĝ. one two three four five six seven eight nine]";
+
+/* Encryption sheet: a future version switches a DM between up-to-date phones to post-quantum keys, except where an iPhone runs an iOS before 26 */
+"chat.encryption.post-quantum" = "[Å ƒûţûŕé ṽéŕšîöñ öƒ Ķñîţ ŵîļļ šŵîţçĥ ţĥîš çĥåţ ţö þöšţ-ǫûåñţûɱ ķéýš öñçé ƀöţĥ þĥöñéš åŕé ûþ ţö ðåţé åñð éṽéŕý îÞĥöñé åɱöñĝ ţĥéɱ ŕûñš îÖŠ 26 öŕ ļåţéŕ. Ƒŕöɱ ţĥéñ öñ, šöɱéöñé ŵĥö ŕéçöŕðš îţ çåñ'ţ ŕéåð îţ ļåţéŕ ŵîţĥ å ǫûåñţûɱ çöɱþûţéŕ. Åñ îÞĥöñé öñ åñ éåŕļîéŕ îÖŠ ŵîļļ ķééþ ţöðåý'š éñçŕýþţîöñ. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen one two three four five six]";
+
+/* Button: close without changing anything */
+"common.cancel" = "[Çåñçéļ one]";
+
+/* Button: save an edit */
+"common.save" = "[Šåṽé one]";
+
+/* Button: close a finished sheet */
+"common.done" = "[Ðöñé one]";
+
+/* Button: open Knit's page in the Settings app */
+"common.open-settings" = "[Öþéñ Šéţţîñĝš one two]";
+
+/* Stands for the user in a message preview or sender line */
+"common.you" = "[Ýöû one]";
+
+/* Launch: the keys are locked */
+"launch.waiting.title" = "[Ûñļöçķ ţö šţåŕţ Ķñîţ one two]";
+
+/* Launch: why Knit waits for the first unlock */
+"launch.waiting.body" = "[Ķñîţ ķééþš îţš ķéýš ļöçķéð ûñţîļ ţĥîš þĥöñé ĥåš ƀééñ ûñļöçķéð öñçé šîñçé îţ ŵåš ţûŕñéð öñ. Îţ šţåŕţš öñ îţš öŵñ åƒţéŕ ţĥåţ. one two three four five six seven eight nine ten]";
+
+/* Launch: button that tries to start again */
+"launch.retry" = "[Ţŕý Åĝåîñ one]";

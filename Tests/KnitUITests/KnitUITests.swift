@@ -37,6 +37,8 @@ final class KnitUITests: XCTestCase {
     private var size = TextSize.standard
     /// Whether the walk runs in dark mode.
     private var dark = false
+    /// The language the walk runs Knit in.
+    private var language = Language.english
 
     func testOnboardingWalksWelcomeTermsNameAndPermissions() throws {
         try walkOnboarding()
@@ -137,6 +139,21 @@ final class KnitUITests: XCTestCase {
         try walkEveryScreen()
     }
 
+    /// Every walk again in en-XA, each string about 40 % longer, keeping every screen's picture to read for cut-off text
+    /// (ADR 2026-12.48ge). Only when `KNIT_UI_LANGUAGES` names en-XA: CI's walk is at its time limit (ADR 2026-11.aykf).
+    func testEveryScreenInLongText() throws {
+        try XCTSkipUnless(Language.named("KNIT_UI_LANGUAGES").contains(.longText), "KNIT_UI_LANGUAGES does not name en-XA")
+        language = .longText
+        try walkEveryScreen()
+    }
+
+    /// Every walk again in ar-XB, right to left, keeping every screen's picture to read for what fails to mirror.
+    func testEveryScreenRightToLeft() throws {
+        try XCTSkipUnless(Language.named("KNIT_UI_LANGUAGES").contains(.rightToLeft), "KNIT_UI_LANGUAGES does not name ar-XB")
+        language = .rightToLeft
+        try walkEveryScreen()
+    }
+
     // MARK: Walks
 
     /// Every walk but the notification's, whose banner is the system's.
@@ -191,9 +208,9 @@ final class KnitUITests: XCTestCase {
         try audit(app, AccessibilityID.chatThread)
 
         try app.appear(AccessibilityID.chatVerified).tap()
-        settle(try app.buttons["Done"].appear("the encryption sheet"))
+        settle(try app.buttons[word("common.done")].appear("the encryption sheet"))
         audit(app, screen: "the encryption sheet")
-        app.buttons["Done"].tap()
+        app.buttons[word("common.done")].tap()
 
         try app.appear(AccessibilityID.chatProfile).tap()
         try audit(app, AccessibilityID.profileDetailsScreen)
@@ -226,9 +243,9 @@ final class KnitUITests: XCTestCase {
         try audit(app, AccessibilityID.chatThread)
 
         try app.appear(AccessibilityID.chatEncryption).tap()
-        settle(try app.buttons["Done"].appear("the encryption sheet"))
+        settle(try app.buttons[word("common.done")].appear("the encryption sheet"))
         audit(app, screen: "the group's encryption sheet")
-        app.buttons["Done"].tap()
+        app.buttons[word("common.done")].tap()
 
         try app.appear(AccessibilityID.chatGroupInfo).tap()
         try audit(app, AccessibilityID.groupInfoScreen)
@@ -236,7 +253,7 @@ final class KnitUITests: XCTestCase {
         try app.reveal(AccessibilityID.groupRename).tap()
         settle(try app.textFields.firstMatch.appear("the rename sheet"))
         audit(app, screen: "the rename sheet")
-        app.buttons["Cancel"].tap()
+        app.buttons[word("common.cancel")].tap()
         // Leave sits below the fold at the largest sizes, where the list has not built it yet.
         try app.reveal(AccessibilityID.groupLeave)
         app.terminate()
@@ -258,8 +275,25 @@ final class KnitUITests: XCTestCase {
 
 // Out of the class, where SwiftLint asks every member to be private, so the walks in other files can launch and audit.
 extension KnitUITests {
-    /// The text size this walk runs at, as a screenshot's name gives it.
-    var sizeName: String { "\(size)" }
+    /// The text size this walk runs at, and its language unless English, as a screenshot's name gives them.
+    var sizeName: String { language == .english ? "\(size)" : "\(size), \(language.rawValue)" }
+
+    /// Whether this walk checks what labels say: only in English, since a walk in another language checks the layout, and
+    /// the English walks have checked the words.
+    var checksWords: Bool { language == .english }
+
+    /// Whether this walk lays Knit out right to left, where a row's or a bar's trailing end is on the left.
+    var rightToLeft: Bool { language == .rightToLeft }
+
+    /// `dx` from an element's leading side as an offset from its left, mirrored when the walk runs right to left.
+    func mirrored(_ dx: CGFloat) -> CGFloat {
+        rightToLeft ? 1 - dx : dx
+    }
+
+    /// Knit's words for `key` in the language this walk runs in: a control's label, to find it by.
+    func word(_ key: String) -> String {
+        language.word(key)
+    }
 
     /// Opens the first direct thread in the chat list: Sam's, whose key the demo pinned.
     func openDirect(in app: XCUIApplication) throws {
@@ -283,7 +317,7 @@ extension KnitUITests {
         // appears throws ``Missing`` instead.
         continueAfterFailure = true
         let app = XCUIApplication()
-        app.launchArguments = ["-seedDemo"] + arguments + size.arguments
+        app.launchArguments = ["-seedDemo"] + arguments + size.arguments + language.arguments
         // Set on every launch, so a dark walk that stopped short leaves no later walk dark.
         XCUIDevice.shared.appearance = dark ? .dark : .light
         app.launch()
@@ -320,7 +354,7 @@ extension KnitUITests {
         }
         var issues: [String] = []
         var shots: [XCTAttachment] = []
-        let label = "\(screen) (\(size)\(dark ? ", dark" : ""))"
+        let label = "\(screen) (\(sizeName)\(dark ? ", dark" : ""))"
         let bars = app.navigationBars.allElementsBoundByIndex.map(\.frame)
         let window = app.windows.firstMatch.frame
         do {
@@ -334,7 +368,7 @@ extension KnitUITests {
                 }
             }
             try app.performAccessibilityAudit(for: AuditPolicy.checks) { issue in
-                if AuditPolicy.exempt(issue, in: app, bars: bars, window: window) {
+                if AuditPolicy.exempt(issue, in: app, bars: bars, window: window, mirroredText: self.rightToLeft) {
                     return true
                 }
                 let element =
@@ -352,7 +386,7 @@ extension KnitUITests {
             issues.append("the audit failed: \(error)")
         }
         shots.forEach(add)
-        if !issues.isEmpty || size == .largest || dark {
+        if !issues.isEmpty || size == .largest || dark || language != .english {
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = label
             shot.lifetime = .keepAlways

@@ -8,7 +8,8 @@ topics: [copy, app]
 
 # ADR 2026-09.ycza — user-facing copy lives in one catalog in KnitAppCore
 
-Status: Accepted (2026-09-26)
+Status: Accepted (2026-09-26). Its tables and counts are amended by ADR 2026-12.48ge (2026-12-09): a script writes
+the tables from the catalog, since Xcode cannot, and counts read a stringsdict rule.
 
 **Context:** Knit's words carry claims that must stay true: what encryption covers, what the Nearby room
 exposes, and that an iPhone finds new people only while Knit is open (`.agents/rules/copy.md`). Scattered

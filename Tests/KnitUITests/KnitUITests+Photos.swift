@@ -32,7 +32,7 @@ extension KnitUITests {
         try app.reveal(AccessibilityID.profileDetailsPhoto).tap()
         settle(try app.appear(AccessibilityID.photoViewerScreen))
         audit(app, screen: AccessibilityID.photoViewerScreen)
-        app.buttons["Done"].tap()
+        app.buttons[word("common.done")].tap()
         XCTAssert(app.element(AccessibilityID.photoViewerScreen).waitForNonExistence(timeout: Walking.appears), "Done left the photo up")
         app.terminate()
     }
@@ -49,7 +49,7 @@ extension KnitUITests {
         try app.reveal(AccessibilityID.groupPhoto).tap()
         settle(try app.appear(AccessibilityID.photoViewerScreen))
         audit(app, screen: "the group's photo")
-        app.buttons["Done"].tap()
+        app.buttons[word("common.done")].tap()
         XCTAssert(app.element(AccessibilityID.photoViewerScreen).waitForNonExistence(timeout: Walking.appears), "Done left the photo up")
     }
 
@@ -88,7 +88,7 @@ extension KnitUITests {
         settle(try app.appear(AccessibilityID.photoViewerScreen))
         audit(app, screen: AccessibilityID.photoViewerScreen)
         wait(for: try app.appear(AccessibilityID.photoViewerSave), until: "isEnabled == true")
-        app.buttons["Done"].tap()
+        app.buttons[word("common.done")].tap()
         XCTAssert(app.element(AccessibilityID.photoViewerScreen).waitForNonExistence(timeout: Walking.appears), "Done left the photo up")
         app.terminate()
     }
@@ -117,7 +117,7 @@ extension KnitUITests {
         settle(viewer)
         plays(viewer, "our GIF full screen")
         audit(app, screen: AccessibilityID.photoViewerScreen)
-        app.buttons["Done"].tap()
+        app.buttons[word("common.done")].tap()
         app.terminate()
     }
 
@@ -137,6 +137,11 @@ extension KnitUITests {
 
     /// Waits for `element` to match `predicate`, and fails the walk if it never does.
     func wait(for element: XCUIElement, until predicate: String) {
+        // A label predicate reads English, which a walk in another language does not show.
+        if !checksWords, predicate.contains("label") {
+            XCTAssert(element.waitForExistence(timeout: Walking.appears), "\(element) never appeared")
+            return
+        }
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: predicate), object: element)
         XCTAssertEqual(
             XCTWaiter.wait(for: [expectation], timeout: Walking.appears),

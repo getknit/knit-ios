@@ -83,6 +83,7 @@ extension Copy {
         public static func remaining(_ count: Int) -> String {
             Copy.count(
                 count,
+                key: "chat.remaining",
                 one: NSLocalizedString(
                     "chat.remaining.one",
                     bundle: .main,

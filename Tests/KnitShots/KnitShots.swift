@@ -22,6 +22,12 @@ final class KnitShots: XCTestCase {
         ProcessInfo.processInfo.environment["KNIT_SHOT_MODE"] ?? "light"
     }
 
+    /// The language the gate runs Knit in, `KNIT_SHOT_LANGUAGE`: English, or a pseudolocale for checking each store screen
+    /// in long text or right to left (ADR 2026-12.48ge). Another language's shot is named `<mode>_<language>_<shot>`.
+    private static var language: Language {
+        Language(rawValue: ProcessInfo.processInfo.environment["KNIT_SHOT_LANGUAGE"] ?? "") ?? .english
+    }
+
     func testOnboarding() throws {
         try shoot("onboarding", "-demoOnboarding") { app in
             try app.appear(AccessibilityID.onboardingWelcome)
@@ -64,7 +70,7 @@ final class KnitShots: XCTestCase {
         try shoot("encryption") { app in
             try open(Self.dani, in: app)
             try app.appear(AccessibilityID.chatVerified).tap()
-            return try app.buttons["Done"].appear("the encryption sheet")
+            return try app.buttons[Self.language.word("common.done")].appear("the encryption sheet")
         }
     }
 
@@ -136,12 +142,12 @@ extension KnitShots {
     /// included, once the element `reach` returns holds still.
     private func shoot(_ name: String, _ arguments: String..., reach: (XCUIApplication) throws -> XCUIElement) throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-seedDemo", "-demoScene", "marketing"] + arguments
+        app.launchArguments = ["-seedDemo", "-demoScene", "marketing"] + arguments + Self.language.arguments
         app.launch()
         settle(try reach(app))
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "a still screen")], timeout: Self.still)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "\(Self.mode)_\(name)"
+        shot.name = Self.language == .english ? "\(Self.mode)_\(name)" : "\(Self.mode)_\(Self.language.rawValue)_\(name)"
         shot.lifetime = .keepAlways
         add(shot)
         app.terminate()

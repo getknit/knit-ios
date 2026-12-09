@@ -17,6 +17,7 @@ extension Copy {
         public static func linked(_ count: Int) -> String {
             Copy.count(
                 count,
+                key: "status.linked",
                 one: NSLocalizedString(
                     "status.linked.one",
                     bundle: .main,
@@ -192,14 +193,15 @@ extension Copy {
         public static func requestCount(_ count: Int) -> String {
             Copy.count(
                 count,
+                key: "chat-list.request-count",
                 one: NSLocalizedString(
-                    "chat-list.requests.one",
+                    "chat-list.request-count.one",
                     bundle: .main,
                     value: "%lld request waiting",
                     comment: "Chat list: one request waits"
                 ),
                 other: NSLocalizedString(
-                    "chat-list.requests.other",
+                    "chat-list.request-count.other",
                     bundle: .main,
                     value: "%lld requests waiting",
                     comment: "Chat list: several requests wait; %lld is the count"
@@ -212,6 +214,7 @@ extension Copy {
         public static func unreadCount(_ count: Int) -> String {
             Copy.count(
                 count,
+                key: "chat-list.unread",
                 one: NSLocalizedString(
                     "chat-list.unread.one",
                     bundle: .main,

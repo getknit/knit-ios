@@ -40,7 +40,7 @@ extension KnitUITests {
         input.tap()
         try keyboard.appear("the keyboard, before the encryption sheet")
         try app.appear(AccessibilityID.chatVerified).tap()
-        try app.buttons["Done"].appear("the encryption sheet").tap()
+        try app.buttons[word("common.done")].appear("the encryption sheet").tap()
         settle(input)
         if keyboard.exists {
             XCTAssertLessThanOrEqual(input.frame.maxY, keyboard.frame.minY, "the keyboard came back over the composer")

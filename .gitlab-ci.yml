@@ -100,6 +100,12 @@ lint:adr-index:
   script:
     - python3 scripts/adr.py index --check
 
+lint:strings:
+  stage: lint
+  image: python:3.13-alpine
+  script:
+    - python3 -I scripts/strings.py --check
+
 lint:scripts:
   stage: lint
   image: python:3.13-alpine

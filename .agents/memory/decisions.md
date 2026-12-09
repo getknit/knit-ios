@@ -138,3 +138,4 @@ the same number. Cite an ADR by its id, exactly as its heading spells it.
 | [2026-11.j45a](decisions/2026-11-j45a-link-previews-and-sending-a.md) | Link previews and sending a location ship in the store build | store, privacy, network, ui |
 | [2026-12.a4f2](decisions/2026-12-a4f2-a-tick-to-someone-who.md) | No tick, seed ack or key request answers someone we haven't accepted | contacts, crypto |
 | [2026-12.w2fp](decisions/2026-12-w2fp-post-quantum-key-agreement-ships.md) | post-quantum key agreement ships on iPhones running iOS 26 or later, through CryptoKit alone | crypto, security, identity, interop, wire, platform |
+| [2026-12.48ge](decisions/2026-12-48ge-translations-flow-from-the-copy.md) | Translations flow from the copy catalog through generated Apple string files to Weblate | copy, app, i18n |

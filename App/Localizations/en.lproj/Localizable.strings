@@ -1,0 +1,1664 @@
+/* Screen title and button: add a contact */
+"add-contact.title" = "Add contact";
+
+/* Add contact: what showing and scanning a code does */
+"add-contact.in-person" = "Show your code to someone nearby, or scan theirs to add them as a verified contact, even if you've never chatted. Scanning sends them a request to add you back.";
+
+/* Add contact: under the user's own code */
+"add-contact.code.caption" = "Let them scan this code.";
+
+/* Add contact: shares the user's contact link */
+"add-contact.share-link" = "Share link";
+
+/* Add contact: copies the user's contact link */
+"add-contact.copy-link" = "Copy link";
+
+/* Add contact: the link was copied */
+"add-contact.link-copied" = "Link copied";
+
+/* Add contact: what sharing the user's link does */
+"add-contact.link.caption" = "If you're too far apart to scan, send your link instead. Once they add you from it, you get a request to add them back when your phones can reach each other over Bluetooth. If you won't be near each other, add them from their link too.";
+
+/* Add contact: the message the user's link is shared in; %@ is the link */
+"add-contact.share-text" = "Add me on Knit: %@";
+
+/* Add contact: the section that takes a link */
+"add-contact.by-link" = "Add by link";
+
+/* Add contact: how to add someone from a link */
+"add-contact.by-link.caption" = "Paste a contact link someone sent you. Once your phones can reach each other over Bluetooth, directly or through other phones, they get a request to add you back. If you're far apart, send them your link too.";
+
+/* Add contact: the link field's label */
+"add-contact.input.label" = "Contact link";
+
+/* Add contact: the link field's placeholder, the shape of a contact link */
+"add-contact.input.prompt" = "https://getknit.app/c#…";
+
+/* Add contact: reads the link in the field */
+"add-contact.lookup" = "Continue";
+
+/* Add contact: the preview's title; %@ is the person's name */
+"add-contact.preview.title" = "Add %@?";
+
+/* Add contact: under the safety number in the preview; %@ is the person's name */
+"add-contact.preview.safety" = "Compare this number with %@ over a call to be sure the link really came from them. You can also do that later from their profile.";
+
+/* Add contact: the person is already a contact; %@ is their name */
+"add-contact.preview.already" = "%@ is already in your contacts.";
+
+/* Add contact: the person in the preview is blocked */
+"add-contact.preview.blocked" = "You've blocked this person.";
+
+/* Add contact: adds the person in the preview */
+"add-contact.confirm" = "Add contact";
+
+/* Add contact: unblocks the blocked person in the preview and adds them */
+"add-contact.confirm.unblock" = "Unblock and add";
+
+/* Add contact: a scanned code added the person as a verified contact */
+"add-contact.scan.added" = "Verified and added to your contacts. Knit sends them a request to add you back.";
+
+/* Add contact: a scanned code carries a different key than the one Knit holds for that person */
+"add-contact.scan.mismatch" = "That code doesn't match the key Knit already has for this person. Make sure you're scanning the right phone.";
+
+/* Add contact: the pasted or opened text is not a contact link */
+"add-contact.link.invalid" = "That isn't a Knit contact link.";
+
+/* Add contact: the user opened or pasted their own link */
+"add-contact.link.own" = "That's your own link. Send it to the other person, and add theirs.";
+
+/* Add contact: a link carries a different key than the one Knit holds; %@ is the person's name */
+"add-contact.link.mismatch" = "This link's key doesn't match the one Knit already has for %@. Ask them to compare safety numbers with you.";
+
+/* Add contact: the phone's storage refused the new contact */
+"add-contact.failed" = "Knit couldn't save this contact. Try again.";
+
+/* Chat list and notifications: a message that is a photo and no words */
+"attachments.preview.photo" = "📷 Photo";
+
+/* Chat list and notifications: a message that is a GIF and no words */
+"attachments.preview.gif" = "🎞️ GIF";
+
+/* Chat list and notifications: a voice message and no words */
+"attachments.preview.voice" = "🎤 Voice message";
+
+/* Chat list and notifications: a file sent from Android; %@ is its name */
+"attachments.preview.file" = "📎 %@";
+
+/* Chat list and notifications: a link's preview card with no words */
+"attachments.preview.link" = "🔗 Link";
+
+/* Chat list, notifications and reply quotes: in place of a location someone shared in a message */
+"attachments.preview.location" = "📍 Location";
+
+/* Chat: VoiceOver's name for a photo in a message */
+"attachments.photo" = "Photo";
+
+/* Chat: a voice message sent from Android, in place of the player this build lacks */
+"attachments.voice" = "Voice message";
+
+/* Chat: a file sent from Android with no name */
+"attachments.file" = "File";
+
+/* Chat: a photo whose bytes have not arrived yet */
+"attachments.photo.waiting" = "Photo appears once a phone that has it is in range";
+
+/* Chat: a photo in a message request, which downloads only once the request is accepted */
+"attachments.photo.awaitsAccept" = "Accept to download this photo";
+
+/* Chat: a Nearby photo from someone the user doesn't know, older than their newest, which is not downloaded */
+"attachments.photo.pastRoomBound" = "Knit downloads only the newest photos from people you don't know";
+
+/* Chat: under an arriving photo's progress ring; %1$@ received so far, %2$@ its full size */
+"attachments.photo.arriving" = "%1$@ of %2$@";
+
+/* Chat: under an arriving photo whose sender gave no full size; %@ received so far */
+"attachments.photo.arrivingBytes" = "%@ received";
+
+/* Chat: a photo whose bytes arrived and could not be opened */
+"attachments.photo.unreadable" = "Can't show this photo";
+
+/* Chat: under a voice message, which Knit for iPhone cannot play */
+"attachments.voice.unsupported" = "Knit for iPhone can't play voice messages yet";
+
+/* Chat: under a file, which Knit for iPhone cannot open */
+"attachments.file.unsupported" = "Knit for iPhone can't open files yet";
+
+/* Chat: opens a photo full screen */
+"attachments.photo.view" = "View photo";
+
+/* Chat: the composer's photo button */
+"attachments.add-photo" = "Add photo";
+
+/* Chat: VoiceOver's name for the photo the composer holds */
+"attachments.staged" = "Photo to send";
+
+/* Chat: VoiceOver's name for the spinner while a picked photo is made smaller to send */
+"attachments.preparing" = "Preparing photo";
+
+/* Chat: takes the picked photo out of the composer */
+"attachments.remove-photo" = "Remove photo";
+
+/* Photo viewer: saves the photo */
+"attachments.save" = "Save to Photos";
+
+/* Photo viewer: the photo was saved */
+"attachments.saved" = "Saved to Photos";
+
+/* Photo viewer: the photo could not be saved, though Knit may add to Photos */
+"attachments.save-failed" = "Couldn't save this photo.";
+
+/* Photo viewer: the photo could not be saved because adding to Photos is off for Knit */
+"attachments.save-denied" = "Knit isn't allowed to add to Photos. You can change that in Settings.";
+
+/* Block: the button that blocks someone */
+"block.block" = "Block";
+
+/* Block: the button that unblocks someone */
+"block.unblock" = "Unblock";
+
+/* Profile: blocks the person; %@ is their name */
+"block.block-person" = "Block %@";
+
+/* Profile: unblocks the person; %@ is their name */
+"block.unblock-person" = "Unblock %@";
+
+/* Profile: says the person is blocked */
+"block.badge" = "Blocked";
+
+/* Block: the confirmation's title; %@ is the person's name */
+"block.confirm.title" = "Block %@?";
+
+/* Block: what blocking does, in the confirmation */
+"block.confirm.body" = "You won't see their messages or get their notifications, and Knit doesn't tell them. Your phone still passes their messages on to others.";
+
+/* Chat: in place of the composer in a blocked person's DM; %@ is their name */
+"block.bar.title" = "You blocked %@";
+
+/* Chat: under the blocked bar's title, over Unblock */
+"block.bar.body" = "Their messages are hidden. Unblock them to send a message.";
+
+/* Settings: the row and the screen listing everyone blocked */
+"block.list.title" = "Blocked people";
+
+/* Blocked people: nobody is blocked */
+"block.list.empty" = "You haven't blocked anyone";
+
+/* Blocked people: what unblocking does */
+"block.list.footer" = "Unblocking someone brings back the messages they sent before you blocked them. Knit never tells anyone you've blocked them.";
+
+/* Chat: the empty room */
+"chat.room.empty" = "No messages yet. Say hello to people nearby.";
+
+/* Chat: the bubble menu's action that copies the message's words */
+"chat.copy" = "Copy";
+
+/* Chat: VoiceOver action that opens a web address in a message; %@ is the address as written */
+"chat.link.open" = "Open %@";
+
+/* Chat: an empty DM; %@ is the other person's name */
+"chat.direct.empty" = "Messages and photos between you and %@ are end-to-end encrypted.";
+
+/* Chat: the room's notice; 6 hours is how long phones carry room posts */
+"chat.room.notice" = "Posts and photos here are public. Everyone in range can see them, and phones pass them on to newcomers for up to 6 hours.";
+
+/* Chat: the composer's placeholder */
+"chat.composer.placeholder" = "Message";
+
+/* Chat: the send button */
+"chat.send" = "Send";
+
+/* Chat: the send button while a message is on its way */
+"chat.sending" = "Sending…";
+
+/* Chat: the header button that opens the other person's profile */
+"chat.profile" = "Profile";
+
+/* Chat header: the other person's phone is linked now */
+"chat.in-range" = "In range";
+
+/* Chat header: the other person's phone is not linked now */
+"chat.out-of-range" = "Not in range. Messages travel through phones in between.";
+
+/* Chat: spoken label of the round button that jumps back to the newest message */
+"chat.scroll-to-newest" = "Scroll to newest message";
+
+/* Chat: spoken label of the lock badge */
+"chat.encrypted" = "End-to-end encrypted";
+
+/* Encryption sheet: who can read a DM; %@ is the other person's name */
+"chat.encryption.who" = "Only you and %@ can read this chat or see its photos.";
+
+/* Encryption sheet: relaying phones cannot open messages or photos; a Nearby photo shared here stays public */
+"chat.encryption.sealed" = "Messages and photos are sealed before they leave your phone, so the phones that carry them can't open them. A photo first posted in Nearby stays public, so phones that have it can tell when it's shared here, though never what's said.";
+
+/* Encryption sheet: reactions are sealed except toward older phones; typing indicators are not encrypted */
+"chat.encryption.reactions" = "Reactions are usually sealed too, but not with phones running an older version of Knit. Typing indicators travel unencrypted.";
+
+/* Encryption sheet: DMs have forward secrecy, except with phones running an older version, and messages sent to someone added by link or code before their profile arrives */
+"chat.encryption.secrecy" = "Knit keeps replacing the keys that open this chat and deletes the old ones. That's forward secrecy: anyone who later gets either phone's keys can't open what they recorded before those keys were replaced. A phone running an older version of Knit doesn't have it. Neither do messages you send someone you added by link or code until their profile reaches your phone.";
+
+/* Chat: a message request; %@ is a name */
+"chat.request.title" = "%@ wants to message you";
+
+/* Chat: what accepting a message request does */
+"chat.request.body" = "Accept to move this chat to your list and get notified when they write.";
+
+/* Chat: the button that accepts a message request */
+"chat.accept" = "Accept";
+
+/* Chat: someone added the user and waits to be added back; %@ is a name */
+"chat.added-you.title" = "%@ added you";
+
+/* Chat: what adding back someone who added the user does */
+"chat.added-you.body" = "Add them back to move this chat to your list and get notified when they write.";
+
+/* Chat: adds back someone who added the user */
+"chat.add" = "Add";
+
+/* A message's status: sent, no receipt yet */
+"delivery.sent" = "Sent";
+
+/* A message's status: a receipt came back */
+"delivery.delivered" = "Delivered";
+
+/* A message's status: its receipt came back over an Internet relay (the last hop only) */
+"delivery.delivered-over-internet" = "Delivered over the Internet";
+
+/* A received message's mark: its copy reached this phone over an Internet relay (the last hop only) */
+"delivery.arrived-over-internet" = "Arrived over the Internet";
+
+/* A DM's status: waiting for the recipient's encryption key */
+"delivery.waiting-for-key" = "Waiting for their key. It sends as soon as the key arrives.";
+
+/* Requests: the screen's title */
+"requests.title" = "Message requests";
+
+/* Requests: what the screen holds */
+"requests.explanation" = "Messages from people you haven't chatted with wait here, along with groups they add you to and people who added you. Accept or add one to move it to your chats.";
+
+/* Requests: nothing waits */
+"requests.empty" = "No message requests";
+
+/* Requests: a row's accept button */
+"requests.accept" = "Accept";
+
+/* Requests: adds back someone who added the user */
+"requests.add" = "Add";
+
+/* Requests: VoiceOver's label for the button that adds back someone who added the user; %@ is a name */
+"requests.add.label" = "Add %@ back";
+
+/* Requests: under a name, this person added the user by link or by scanning their code */
+"requests.added-you" = "Added you";
+
+/* Requests: removes someone's request to be added back, without blocking them */
+"requests.dismiss" = "Dismiss";
+
+/* Chat list status: running, nobody linked */
+"status.looking" = "Looking for people nearby";
+
+/* Chat list status: the radio has not reported yet */
+"status.starting" = "Starting Bluetooth…";
+
+/* Chat list status: Bluetooth is switched off */
+"status.bluetooth-off" = "Bluetooth is off. Turn it on to reach people nearby.";
+
+/* Chat list status: the Bluetooth permission is refused */
+"status.not-allowed" = "Knit needs Bluetooth to reach people nearby. Allow it in Settings.";
+
+/* Chat list status: the device has no Bluetooth LE */
+"status.unsupported" = "This device has no Bluetooth LE, so it can't reach phones nearby.";
+
+/* Chat list status: the user stopped the mesh */
+"status.stopped" = "Mesh stopped. What you write waits here until you start it again.";
+
+/* Chat list status: button that starts a stopped mesh */
+"status.start" = "Start";
+
+/* How Knit connects: new people are found only while the app is open */
+"status.boundary.open" = "Knit finds new people while it's open.";
+
+/* How Knit connects: in the background links stay up, and some phones can wake the app */
+"status.boundary.background" = "In the background it stays linked to them, and some phones can wake it to deliver a message.";
+
+/* How Knit connects: messages from phones that cannot wake the app wait until it is next open */
+"status.boundary.later" = "Messages from the rest arrive when you next open Knit.";
+
+/* Chat list status: the info button that shows where Knit finds people and what reaches it in the background */
+"status.boundary-button" = "How Knit connects";
+
+/* Chat list: the screen's title */
+"chat-list.title" = "Chats";
+
+/* The public room everyone in range shares */
+"chat-list.nearby" = "Nearby";
+
+/* Chat list: a message sent under a minute ago */
+"chat-list.now" = "Now";
+
+/* Chat list: preview of an empty thread */
+"chat-list.no-messages" = "No messages yet";
+
+/* Chat list: a preview naming its speaker; %1$@ is the name, %2$@ the message */
+"chat-list.preview" = "%1$@: %2$@";
+
+/* Chat list: the row that opens message requests */
+"chat-list.requests" = "Message requests";
+
+/* Chat list: the first-run card's heading */
+"chat-list.getting-started.title" = "Get started";
+
+/* Chat list: the first-run card */
+"chat-list.getting-started.body" = "Say hello in Nearby to reach everyone in range. To message one person, tap their name there and choose Message.";
+
+/* Chat list: the first-run card's button */
+"chat-list.getting-started.action" = "Say hello";
+
+/* Chat list: the button that opens Settings */
+"chat-list.settings" = "Settings";
+
+/* Chat list: spoken; the DM's peer is linked now */
+"chat-list.in-range" = "In range";
+
+/* Button and screen title: start a chat or a group */
+"new-message.title" = "New message";
+
+/* New message: what one pick and several picks do, and who can be picked */
+"new-message.explanation" = "Pick one person for a direct message, or 2 to 7 people for a group. The list shows everyone you've chatted with, verified or added.";
+
+/* New message: the heading when nobody can be picked yet */
+"new-message.empty.title" = "No one to message yet";
+
+/* New message: who appears in the list, and where to meet people */
+"new-message.empty.body" = "People you've chatted with, verified or added show up here. To meet someone, say hello in Nearby, or add them with their code or link.";
+
+/* New message: the group cap was reached; %lld is the most people a group holds, the user included */
+"new-message.full" = "A group can hold up to %lld people, including you.";
+
+/* New message: the button that opens the chat or group */
+"new-message.start" = "Start chat";
+
+/* Diagnostics: the section holding the saved reports */
+"crash.section" = "Problem reports";
+
+/* Diagnostics: the newest saved crash report */
+"crash.last-crash" = "Last crash";
+
+/* Diagnostics: the newest saved report of Knit not responding */
+"crash.last-hang" = "Last hang";
+
+/* Saved report: when it was saved; the argument is a relative time */
+"crash.saved" = "Saved %@";
+
+/* Saved report: what a crash report is, and that it stays on the phone */
+"crash.explanation" = "Knit saved this the last time it closed unexpectedly. Nothing leaves this iPhone unless you copy, share or report it.";
+
+/* Saved report: what a hang report is, and that it stays on the phone */
+"crash.explanation.hang" = "Knit saved this the last time it stopped responding. Nothing leaves this iPhone unless you copy, share or report it.";
+
+/* Saved report: the failures it cannot capture */
+"crash.limits" = "Some problems leave no report, such as iOS closing Knit to free memory. If Knit closed and nothing new appears here, describe what you were doing in a bug report instead.";
+
+/* Saved report: none left */
+"crash.empty" = "No crash or hang reports are saved on this iPhone.";
+
+/* Saved report: opens GitHub's bug form */
+"crash.report" = "Report on GitHub";
+
+/* Saved report: copies the report's text */
+"crash.copy" = "Copy";
+
+/* Saved report: the copy button once it has copied */
+"crash.copied" = "Copied";
+
+/* Saved report: shares the report as a text file */
+"crash.share" = "Share";
+
+/* Saved report: the section holding its text */
+"crash.details" = "Details";
+
+/* Saved report: deletes every saved report */
+"crash.delete" = "Delete all";
+
+/* Saved report: asks before opening the bug form */
+"crash.report.title" = "Report this on GitHub?";
+
+/* Saved report: what Report on GitHub does, and that the issue is public */
+"crash.report.body" = "Your browser opens a bug form with the details filled in, and the full report goes on your clipboard to paste in. GitHub issues are public, so read it over first. The report holds no names or messages, and Knit has taken IDs out of it.";
+
+/* Saved report: opens the bug form */
+"crash.report.open" = "Open the form";
+
+/* Saved report: asks before deleting every report */
+"crash.delete.title" = "Delete saved reports?";
+
+/* Saved report: what Delete all does */
+"crash.delete.body" = "This deletes every crash and hang report saved on this iPhone. You can't undo it.";
+
+/* Saved report: the shared file's title */
+"crash.share.title" = "Knit crash report";
+
+/* Saved report: the shared file's title */
+"crash.share.title.hang" = "Knit hang report";
+
+/* Delete: the button that deletes a message, chat or request */
+"delete.delete" = "Delete";
+
+/* Delete: the button that clears the Nearby room's messages */
+"delete.clear" = "Clear";
+
+/* Delete: the confirmation's title for one message */
+"delete.message.title" = "Delete message?";
+
+/* Delete: what deleting one message does */
+"delete.message.body" = "Knit deletes it from this iPhone. Other phones keep their copies.";
+
+/* Delete: the confirmation's title for a whole chat */
+"delete.chat.title" = "Delete chat?";
+
+/* Delete: what deleting a chat with one person does */
+"delete.chat.direct.body" = "Knit deletes every message in this chat from this iPhone. Other phones keep their copies.";
+
+/* Delete: what deleting a group's chat does */
+"delete.chat.group.body" = "Knit deletes the group's messages from this iPhone. You stay in the group, and the chat comes back with its next message.";
+
+/* Delete: the confirmation's title for clearing the Nearby room */
+"delete.room.title" = "Clear Nearby?";
+
+/* Delete: what clearing the Nearby room does */
+"delete.room.body" = "Knit deletes every Nearby message from this iPhone. The room stays in your chat list.";
+
+/* Delete: the confirmation's title for a message request */
+"delete.request.title" = "Delete request?";
+
+/* Delete: what deleting a message request does */
+"delete.request.body" = "Knit deletes it from this iPhone. If they write again, you'll get a new request.";
+
+/* Diagnostics: the screen's title */
+"diagnostics.title" = "Diagnostics";
+
+/* Diagnostics: this device's section */
+"diagnostics.this-device" = "This device";
+
+/* Diagnostics: the radio's row */
+"diagnostics.bluetooth" = "Bluetooth";
+
+/* Diagnostics: radio not reported yet */
+"diagnostics.radio.starting" = "Starting";
+
+/* Diagnostics: radio on */
+"diagnostics.radio.on" = "On";
+
+/* Diagnostics: radio off */
+"diagnostics.radio.off" = "Off";
+
+/* Diagnostics: radio refused */
+"diagnostics.radio.not-allowed" = "Not allowed";
+
+/* Diagnostics: no radio */
+"diagnostics.radio.unsupported" = "No Bluetooth LE";
+
+/* Diagnostics: the mesh's row */
+"diagnostics.mesh" = "Mesh";
+
+/* Diagnostics: the mesh is running */
+"diagnostics.running" = "Running";
+
+/* Diagnostics: the mesh is stopped */
+"diagnostics.stopped" = "Stopped";
+
+/* Diagnostics: linked peers; a count */
+"diagnostics.linked" = "Linked (%lld)";
+
+/* Diagnostics: nothing linked */
+"diagnostics.linked.none" = "No links";
+
+/* Diagnostics: sighted peers; a count */
+"diagnostics.sighted" = "Sighted (%lld)";
+
+/* Diagnostics: nothing sighted */
+"diagnostics.sighted.none" = "Nothing sighted";
+
+/* Diagnostics: pinned peers; a count */
+"diagnostics.known" = "Known, out of range (%lld)";
+
+/* Diagnostics: under a capped list of pinned peers; how many are listed */
+"diagnostics.known.newest" = "Showing the %lld with the newest profiles.";
+
+/* Diagnostics: %1$lld is signal strength, %2$lld the seconds since it was heard */
+"diagnostics.sighting" = "%1$lld dBm, %2$lld s ago";
+
+/* Diagnostics: %1$lld is the peer's protocol version, %2$@ its capability bits in hex */
+"diagnostics.link" = "v%1$lld, caps %2$@";
+
+/* Diagnostics: the peer's clock agrees */
+"diagnostics.clock.in-step" = "Clock in step";
+
+/* Diagnostics: the peer's clock is ahead */
+"diagnostics.clock.ahead" = "Clock %lld s ahead";
+
+/* Diagnostics: the peer's clock is behind, by at most this */
+"diagnostics.clock.behind" = "Clock up to %lld s behind";
+
+/* Diagnostics: the counters' section */
+"diagnostics.counters" = "Counters";
+
+/* Diagnostics: a counter */
+"diagnostics.files-received" = "Files received";
+
+/* Diagnostics: a counter */
+"diagnostics.files-refused" = "Files not kept";
+
+/* Diagnostics: a counter */
+"diagnostics.files-sent" = "Files sent";
+
+/* A drop counter */
+"diagnostics.drop.no-key" = "Dropped: no sender key";
+
+/* A drop counter */
+"diagnostics.drop.key-mismatch" = "Dropped: key mismatch";
+
+/* A drop counter */
+"diagnostics.drop.bad-signature" = "Dropped: bad signature";
+
+/* A drop counter */
+"diagnostics.drop.unsigned" = "Dropped: unsigned";
+
+/* A drop counter */
+"diagnostics.drop.undecodable" = "Dropped: undecodable";
+
+/* A drop counter */
+"diagnostics.drop.cannot-open" = "Dropped: couldn't open";
+
+/* A drop counter */
+"diagnostics.drop.cleartext" = "Dropped: unencrypted DM";
+
+/* A drop counter */
+"diagnostics.drop.pin-change" = "Dropped: key change refused";
+
+/* A drop counter: an encryption session reset within a minute of the last, opened once the minute is up */
+"diagnostics.drop.ratchet-reset-floored" = "Dropped: session reset too soon, retried after a minute";
+
+/* A drop counter: a DM sealed with older, weaker encryption by a contact whose post-quantum key this phone pinned */
+"diagnostics.drop.ratchet-downgrade-refused" = "Dropped: weaker encryption refused";
+
+/* A drop counter: a forward-secret DM from someone this phone holds no encryption session with */
+"diagnostics.drop.ratchet-no-session" = "Dropped: no session with sender";
+
+/* A drop counter: a forward-secret DM that needs a key this phone has already deleted, or never had */
+"diagnostics.drop.ratchet-epoch-gone" = "Dropped: key no longer kept";
+
+/* A drop counter: another copy of a forward-secret DM this phone already opened */
+"diagnostics.drop.ratchet-duplicate" = "Dropped: duplicate";
+
+/* A drop counter: a forward-secret DM whose encryption header is malformed */
+"diagnostics.drop.ratchet-bad-header" = "Dropped: bad session header";
+
+/* A drop counter: a forward-secret DM that failed to decrypt because the two phones' sessions disagree */
+"diagnostics.drop.ratchet-aead-fail" = "Dropped: sessions out of step";
+
+/* A drop counter: a message the phone's storage failed to save; it is opened again from the phone's own copy */
+"diagnostics.drop.store-refused" = "Dropped: couldn't be saved";
+
+/* A drop counter: a forward-secret group message whose key this phone hasn't received or no longer keeps */
+"diagnostics.drop.group-ratchet-no-key" = "Dropped: missing group key";
+
+/* A drop counter: another copy of a forward-secret group message this phone already opened */
+"diagnostics.drop.group-ratchet-duplicate" = "Dropped: duplicate group message";
+
+/* A drop counter: a forward-secret group message whose encryption header is malformed */
+"diagnostics.drop.group-ratchet-bad-header" = "Dropped: bad group header";
+
+/* A drop counter: a forward-secret group message that failed to decrypt because the sender's keys disagree */
+"diagnostics.drop.group-ratchet-aead-fail" = "Dropped: group keys out of step";
+
+/* A drop counter */
+"diagnostics.drop.cleartext-group" = "Dropped: unencrypted group message";
+
+/* A drop counter: frames from someone the user blocked, still passed on for others but not shown */
+"diagnostics.drop.blocked" = "Dropped: blocked sender";
+
+/* A drop counter: a reaction whose text is not a single emoji, still passed on for others but not shown */
+"diagnostics.drop.reaction-refused" = "Dropped: reaction that isn't an emoji";
+
+/* A drop counter: a key a phone sent to be recognised nearby, refused as malformed, unknown or out of order */
+"diagnostics.drop.presence-key-refused" = "Dropped: presence key refused";
+
+/* A drop counter: an attachment request, query, reply, progress or withdrawal not sent directly by its sender */
+"diagnostics.drop.blob-control-not-from-link" = "Dropped: attachment transfer message not sent directly";
+
+/* A drop counter: a group message whose member list fails the checks */
+"diagnostics.drop.roster-refused" = "Dropped: group member list refused";
+
+/* Diagnostics (debug): the section */
+"diagnostics.test-identity" = "Test identity";
+
+/* Diagnostics (debug): what minting an identity does */
+"diagnostics.test-identity.footer" = "Makes a new identity whose node ID sorts between the bounds you enter, and uses it from the next launch. The chats stay, and belong to the old identity.";
+
+/* Diagnostics (debug): the lower bound */
+"diagnostics.above" = "Above node ID";
+
+/* Diagnostics (debug): the upper bound */
+"diagnostics.below" = "Below node ID";
+
+/* Diagnostics (debug): mints an identity */
+"diagnostics.mint" = "Make identity";
+
+/* Diagnostics (debug): bad input */
+"diagnostics.invalid" = "That isn't a node ID.";
+
+/* Diagnostics (debug): the window is empty */
+"diagnostics.no-room" = "No node ID fits between those. Widen the bounds and try again.";
+
+/* Diagnostics (debug): %@ is the new node id */
+"diagnostics.minted" = "Made %@. Quit and reopen Knit to use it.";
+
+/* The title of a group with no name and no other members */
+"groups.unnamed" = "Group";
+
+/* Joins names in an unnamed group's title; %1$@ is the names so far, %2$@ the next */
+"groups.names.list" = "%1$@, %2$@";
+
+/* Joins the last name in an unnamed group's title; %1$@ is the names before it, %2$@ the last */
+"groups.names.last" = "%1$@ & %2$@";
+
+/* Screen title and button: a group's members and settings */
+"groups.info" = "Group info";
+
+/* Group info: the member list's heading */
+"groups.info.members" = "Members";
+
+/* Group info: the action that renames the group */
+"groups.rename" = "Rename group";
+
+/* Group info: the rename field's label */
+"groups.rename.label" = "Group name";
+
+/* Group info: the button that saves a new name */
+"groups.rename.action" = "Rename";
+
+/* Group info: the action that leaves the group */
+"groups.leave" = "Leave group";
+
+/* Group info: the leave confirmation's title */
+"groups.leave.title" = "Leave group?";
+
+/* Group info: what leaving the group does */
+"groups.leave.body" = "You'll stop getting its messages, and Knit will remove the chat from this iPhone. The other members will see that you left.";
+
+/* Group info: the button that confirms leaving */
+"groups.leave.action" = "Leave";
+
+/* Encryption sheet: who can read a group */
+"groups.encryption.who" = "Only the group's members can read its messages or see the photos sent in it.";
+
+/* Encryption sheet: a group's name, photo and members are not encrypted */
+"groups.encryption.roster" = "The group's name, photo and member list travel unencrypted, so phones that carry its messages can see them.";
+
+/* Encryption sheet: groups have forward secrecy, except while a member's phone runs an older version */
+"groups.encryption.secrecy" = "Knit keeps replacing the group's keys and deletes the old ones. That's forward secrecy: anyone who later gets a member's keys can't open what they recorded before those keys were replaced. The group goes without it while any member's phone runs an older version of Knit.";
+
+/* Chat: shown instead of the composer once nobody else is in the group */
+"groups.nobody-left" = "Everyone else has left this group.";
+
+/* A group message's status: no member's encryption key has arrived yet */
+"groups.waiting-for-keys" = "Waiting for a member's key. It sends as soon as one arrives.";
+
+/* Chat: a group request; %@ is who started the group */
+"groups.request.title" = "%@ added you to this group";
+
+/* Chat: what accepting a group request does */
+"groups.request.body" = "Accept to move this group to your chats and get notified when its members write.";
+
+/* A group thread's status line; %@ is who created the group */
+"groups.notice.created" = "%@ created this group";
+
+/* A group thread's status line: the user created the group */
+"groups.notice.created-you" = "You created this group";
+
+/* A group thread's status line; %@ is who left */
+"groups.notice.left" = "%@ left the group";
+
+/* A group thread's status line; %@ is who came back */
+"groups.notice.rejoined" = "%@ rejoined the group";
+
+/* A group thread's status line; %1$@ is who renamed it, %2$@ the new name */
+"groups.notice.renamed" = "%1$@ renamed the group to %2$@";
+
+/* A group thread's status line; %@ is the member the change is credited to */
+"groups.notice.photo" = "%@ changed the group photo";
+
+/* Group info: picks a photo for the group */
+"groups.photo.set" = "Set group photo";
+
+/* Group info: picks a new photo for the group in place of the one it shows */
+"groups.photo.change" = "Change group photo";
+
+/* Photo cropper, for a group: sets the photo as placed and sends it to the group's members */
+"groups.photo.crop-set" = "Set photo";
+
+/* Group info: an explicit-looking group photo is refused */
+"groups.photo.refused" = "Everyone in this group sees its photo, so Knit won't use a photo like this one.";
+
+/* Chat: VoiceOver's name for a link's preview card; %1$@ is the page's title, %2$@ the site's address */
+"linkPreviews.card" = "Link preview: %1$@, %2$@";
+
+/* Chat: in place of a link's preview card that the content filter hides */
+"linkPreviews.hidden" = "Sensitive preview. Tap to show.";
+
+/* Chat: VoiceOver's description of a message whose link preview the content filter hides */
+"linkPreviews.hidden.value" = "Link preview hidden by content filtering";
+
+/* Chat composer: shown while Knit fetches a preview card for the link in the draft */
+"linkPreviews.loading" = "Loading preview…";
+
+/* Chat composer: VoiceOver's name for the preview card held for Send; %1$@ is the page's title, %2$@ the site */
+"linkPreviews.staged" = "Link preview: %1$@, %2$@. Sends with your message.";
+
+/* Chat composer: removes the preview card so the message goes with the link alone */
+"linkPreviews.remove" = "Send without preview";
+
+/* Settings: the link previews toggle */
+"linkPreviews.setting.title" = "Link previews";
+
+/* Settings: below the link previews toggle; the fetch runs before Send, and the site sees the IP address */
+"linkPreviews.setting.footer" = "The people you send a link to see its title, description and picture without contacting the site. Knit fetches them over the Internet as soon as you type or paste the link, before you tap Send, so the site sees your IP address.";
+
+/* Chat: VoiceOver's action that shows a link's preview card the content filter hid */
+"linkPreviews.show" = "Show link preview";
+
+/* Chat: the title of a shared location's card */
+"location.card.title" = "Location";
+
+/* Chat: under a shared location's coordinates; %@ is a distance such as 12 m or 1.2 km */
+"location.card.accuracy" = "Accurate to %@";
+
+/* Chat: a distance in metres, under a shared location; %d is the number of metres */
+"location.distance.metres" = "%d m";
+
+/* Chat: a distance in kilometres, under a shared location; %.1f is the number of kilometres */
+"location.distance.kilometres" = "%.1f km";
+
+/* Chat: VoiceOver's name for a shared location's card; %@ is its coordinates */
+"location.card" = "Location: %@";
+
+/* Chat: opens a shared location in Apple Maps; the card's tap and its VoiceOver action */
+"location.open-maps" = "Open in Maps";
+
+/* Chat: menu item and VoiceOver action that copies a shared location's coordinates */
+"location.copy" = "Copy Coordinates";
+
+/* Apple Maps: the name of the pin for a location someone shared in a chat */
+"location.pin" = "Shared Location";
+
+/* Chat: alert title when tapping a shared location could not open Apple Maps */
+"location.maps-failed.title" = "Maps Didn't Open";
+
+/* Chat: alert body when Apple Maps could not open a shared location; a Copy Coordinates button follows */
+"location.maps-failed.body" = "You can copy the coordinates and paste them into another maps app.";
+
+/* Chat: VoiceOver's name for the thread's ⋯ menu */
+"location.more" = "More";
+
+/* Chat: the ⋯ menu's item that adds your location to the message */
+"location.send" = "Send Your Location";
+
+/* Chat: the composer's location before it has one */
+"location.finding" = "Finding your location…";
+
+/* Chat: under the composer's location when Knit may read only an approximate one; %@ is a distance */
+"location.approximate" = "Approximate, to about %@";
+
+/* Chat: under an approximate location in the composer */
+"location.precise-hint" = "Turn on Precise Location for Knit in Settings to narrow it down.";
+
+/* Chat: the composer's location once found; %1$@ is how accurate it is, %2$@ the time it was read */
+"location.as-of" = "%1$@, as of %2$@";
+
+/* Chat: the composer's location when none was found in time */
+"location.failed" = "Couldn't find your location. Try somewhere with a clear view of the sky.";
+
+/* Chat: looks for your location again */
+"location.try-again" = "Try Again";
+
+/* Chat: reads your location again */
+"location.refresh" = "Refresh";
+
+/* Chat: the composer's location while Location Services are off */
+"location.services-off" = "Location Services are off on this iPhone. Turn them on in Settings, under Privacy & Security.";
+
+/* Chat: under the composer's location in a DM or a group */
+"location.scope.chat" = "Sent only to this chat";
+
+/* Chat: under the composer's location in Nearby */
+"location.scope.room" = "Everyone nearby will see your exact location";
+
+/* Chat: takes the location out of the message */
+"location.remove" = "Remove Location";
+
+/* Chat: VoiceOver's name for the location in the composer; %@ lists its coordinates, state and who sees it */
+"location.staged" = "Your location: %@";
+
+/* Chat: alert when Send waits for a location */
+"location.not-ready.title" = "Still Finding Your Location";
+
+/* Chat: alert body when Send waits for a location */
+"location.not-ready.body" = "Your message stays in the composer. Send it once your location shows, or remove the location to send it now.";
+
+/* Chat: alert when Knit may not read the location */
+"location.refused.title" = "Location Access Is Off";
+
+/* Chat: alert body when Knit may not read the location; an Open Settings button follows */
+"location.refused.body" = "To send where you are, allow Location for Knit in Settings. Knit reads it only when you tap Send Your Location.";
+
+/* Chat: title of the first-use location disclosure */
+"location.consent.title" = "Send Your Location?";
+
+/* Location disclosure: heading */
+"location.consent.what.title" = "What goes out";
+
+/* Location disclosure: what a shared location carries */
+"location.consent.what.body" = "Your exact position and how accurate it is, in one message. Whoever gets it can open it in a maps app.";
+
+/* Location disclosure: heading */
+"location.consent.when.title" = "When Knit reads it";
+
+/* Location disclosure: when Knit reads the location */
+"location.consent.when.body" = "Only after you tap Send Your Location, until you send it or leave the chat. Never in the background.";
+
+/* Location disclosure in a DM or a group: who sees it */
+"location.consent.scope.chat" = "It goes only to the people in this chat, end-to-end encrypted like every other message here. iOS may ask for permission next.";
+
+/* Location disclosure in Nearby: who sees it */
+"location.consent.scope.room" = "In Nearby, everyone in Bluetooth range sees it, unencrypted. Each phone that gets it keeps it and passes it on to people who arrive over the next 6 hours, and an Android phone with a LoRa radio can carry it farther. It's signed, so it's tied to you. iOS may ask for permission next.";
+
+/* Location disclosure: goes on to send it */
+"location.consent.continue" = "Continue";
+
+/* Location disclosure: closes it, sending nothing */
+"location.consent.not-now" = "Not now";
+
+/* Composer: VoiceOver label of the list of people an @ offers to mention */
+"mentions.picker" = "People to mention";
+
+/* Composer: the line under the @everyone row of the people an @ offers in a group */
+"mentions.everyone.note" = "Notifies everyone else in the group";
+
+/* Composer: VoiceOver label of the @everyone row of the people an @ offers in a group */
+"mentions.everyone" = "Mention everyone. Notifies everyone else in the group";
+
+/* Settings: the toggle that hides explicit photos and abusive messages other people send */
+"moderation.filter" = "Content filtering";
+
+/* Settings: what Content filtering does */
+"moderation.filter.footer.short" = "Explicit photos and abusive messages from other people stay hidden until you tap them.";
+
+/* Settings: the info button beside Content filtering, and the title of the sheet it opens */
+"moderation.filter.info" = "About content filtering";
+
+/* Content filtering: the check runs on the phone */
+"moderation.filter.on-device" = "Knit checks photos and messages on this iPhone.";
+
+/* Content filtering: an explicit profile photo is replaced by an initial, a group's by its members' faces */
+"moderation.filter.profile-photo" = "An explicit profile photo shows as the person's initial, and an explicit group photo as the group's members.";
+
+/* Content filtering: it can miss explicit content or hide content that is fine */
+"moderation.filter.mistakes" = "The filter can miss some, or hide some that are fine.";
+
+/* Chat: in place of a photo the content filter hides */
+"moderation.photo.hidden" = "Sensitive photo. Tap to show.";
+
+/* Chat: VoiceOver's description of a message whose photo the content filter hides */
+"moderation.photo.hidden.value" = "Photo hidden by content filtering";
+
+/* Chat: VoiceOver's action that shows a photo the content filter hid */
+"moderation.photo.show" = "Show photo";
+
+/* Chat: in place of a message's words that the content filter hides */
+"moderation.message.hidden" = "Message hidden. Tap to show.";
+
+/* Chat list, notifications and VoiceOver: a message whose words the content filter hides */
+"moderation.message.hidden.line" = "Message hidden by content filtering";
+
+/* Chat: VoiceOver's action that shows a message the content filter hid */
+"moderation.message.show" = "Show message";
+
+/* Chat: a message that just arrived, before the content filter has read it */
+"moderation.message.checking" = "Checking message…";
+
+/* Chat: a message the content filter stopped from being sent */
+"moderation.refused.title" = "Message not sent";
+
+/* Chat, in Nearby: a message with profanity or abuse was not posted */
+"moderation.refused.room" = "Everyone in range can see Nearby, so Knit won't post profanity or abuse there. Your message is still there if you want to change it.";
+
+/* Chat: a photo just picked looks explicit */
+"moderation.explicit.title" = "This photo looks explicit";
+
+/* Own profile: an explicit-looking profile photo is refused */
+"moderation.explicit.profile" = "Everyone nearby sees your profile photo, so Knit won't use a photo like this one.";
+
+/* Own profile and onboarding: a name with a slur or profanity is refused */
+"moderation.refused.name" = "Everyone nearby sees your name, so Knit won't use one with words that look offensive.";
+
+/* Own profile: a status with a slur or profanity is refused */
+"moderation.refused.status" = "Everyone nearby sees your status, so Knit won't use one with words that look offensive.";
+
+/* Chat, in Nearby: an explicit-looking photo is refused */
+"moderation.explicit.room" = "Everyone in range can see Nearby, so Knit won't post photos like this there. You can still send it in a direct message or a group.";
+
+/* Notification title: a post in the Nearby room */
+"notifications.nearby" = "Nearby";
+
+/* Notification: a room post; %1$@ is the sender, %2$@ the message */
+"notifications.room.body" = "%1$@: %2$@";
+
+/* Notification title: a message request */
+"notifications.request" = "New message request";
+
+/* Onboarding: the first page's heading */
+"onboarding.welcome.title" = "Welcome to Knit";
+
+/* Onboarding: the line under the welcome heading */
+"onboarding.welcome.tagline" = "Talk to people nearby without an account, internet or cell service.";
+
+/* Onboarding: heading of how messages travel */
+"onboarding.hop.title" = "Phone to phone";
+
+/* Onboarding: how messages travel */
+"onboarding.hop.body" = "Phones in range link up over Bluetooth, and messages hop from one to the next with no network in between.";
+
+/* Onboarding: heading of what is encrypted */
+"onboarding.sealed.title" = "Sealed end to end";
+
+/* Onboarding: what is encrypted, and that the Nearby room is not */
+"onboarding.sealed.body" = "Direct messages are end-to-end encrypted, so the phones that carry them can't read them. The Nearby room is open to everyone in range.";
+
+/* Onboarding: heading of store and forward */
+"onboarding.carry.title" = "Carried by the crowd";
+
+/* Onboarding: how phones carry messages for each other */
+"onboarding.carry.body" = "Your phone holds sealed messages for others and hands them on when it meets the right phone. That's how a message crosses a crowd without a server.";
+
+/* Onboarding: the welcome page's button */
+"onboarding.get-started" = "Get started";
+
+/* Onboarding: progress; both are counts */
+"onboarding.step" = "Step %1$lld of %2$lld";
+
+/* Onboarding: the name page's heading */
+"onboarding.name.title" = "What should people call you?";
+
+/* Onboarding: what the name is for; %@ is the user's alias, such as OptimallyArtfulFox */
+"onboarding.name.body" = "People nearby see this name. Leave it blank to go by your alias, %@, for now. You can change it any time in your profile.";
+
+/* Onboarding: the name page's button once a name is typed */
+"onboarding.name.next" = "Continue";
+
+/* Onboarding: the name page's button while it is blank */
+"onboarding.name.skip" = "Skip for now";
+
+/* Onboarding: the permissions page's heading */
+"onboarding.permissions.title" = "Let Knit find phones nearby";
+
+/* Onboarding: the Bluetooth permission row */
+"onboarding.bluetooth.title" = "Bluetooth";
+
+/* Onboarding: what Bluetooth does, that new people are found only while Knit is open, and what waits */
+"onboarding.bluetooth.body" = "Finds phones in range and passes messages between them. Knit finds new people while it's open and stays linked to them in the background, though messages from some phones wait until you open Knit again.";
+
+/* Onboarding: the Bluetooth permission was refused */
+"onboarding.bluetooth.denied" = "Bluetooth is turned off for Knit. Allow it in Settings, then come back here.";
+
+/* Onboarding: the notifications row */
+"onboarding.notifications.title" = "Notifications";
+
+/* Onboarding: what notifications are for */
+"onboarding.notifications.body" = "Tells you when a message arrives while Knit is in the background.";
+
+/* Onboarding: the tag on a permission the user may skip */
+"onboarding.optional" = "Optional";
+
+/* Onboarding: a row's button that goes on to the system's permission request; not Allow (guideline 5.1.1(iv)) */
+"onboarding.allow" = "Continue";
+
+/* Onboarding: spoken button label; %@ is the row's title */
+"onboarding.allow.label" = "Continue, %@";
+
+/* Onboarding: a row whose permission is granted */
+"onboarding.allowed" = "Allowed";
+
+/* Onboarding: the device has no Bluetooth LE */
+"onboarding.unsupported" = "This device has no Bluetooth LE, so it can't reach phones nearby. You can still open Knit and read what's already here.";
+
+/* Onboarding: the last page's button */
+"onboarding.start" = "Start meshing";
+
+/* Photo cropper: how to place the photo in the circle */
+"photo.crop.hint" = "Drag and pinch to adjust";
+
+/* Photo cropper: keeps the photo as placed, for the profile's Save to publish */
+"photo.crop.choose" = "Choose";
+
+/* Photo cropper: VoiceOver's name for the zoom */
+"photo.crop.zoom" = "Zoom";
+
+/* Own profile: the picked image could not be read */
+"photo.unreadable" = "Knit couldn't open that photo. Try another one.";
+
+/* Chat: the picked image is too large to send, even made smaller */
+"photo.too-large" = "That photo is too large to send. Try a smaller one.";
+
+/* Photo viewer: VoiceOver's name for the photo */
+"photo.viewer.profile-photo" = "Profile photo";
+
+/* Own profile: the screen's title */
+"profile.title" = "Profile";
+
+/* Own profile: the section peers can read */
+"profile.section.public" = "What people see";
+
+/* Own profile: picks a profile photo */
+"profile.photo.choose" = "Choose photo";
+
+/* Own profile: picks a new profile photo in place of the one set */
+"profile.photo.change" = "Change photo";
+
+/* Own profile: removes the profile photo */
+"profile.photo.remove" = "Remove photo";
+
+/* Own profile: a profile photo is as public as the name */
+"profile.photo.footer" = "People nearby see your photo, like your name.";
+
+/* Profile: VoiceOver's name for the person's photo, which opens it full screen */
+"profile.photo.view" = "View photo";
+
+/* Own profile: the section about this device */
+"profile.section.device" = "This device";
+
+/* Own profile: the display name field */
+"profile.name" = "Display name";
+
+/* Profile: the status line */
+"profile.status" = "Status";
+
+/* Profile: the node id row */
+"profile.node-id" = "Node ID";
+
+/* Profile: the alias row */
+"profile.alias" = "Alias";
+
+/* Own profile: what the alias is */
+"profile.alias.footer" = "Your alias comes from your node ID, so every phone shows the same one. People see it until you set a name.";
+
+/* Profile: the open-to-chat flag */
+"profile.open-to-chat" = "Open to chat";
+
+/* Own profile: what the open-to-chat flag tells peers */
+"profile.open-to-chat.footer" = "Lets people nearby know you're up for a conversation.";
+
+/* Own profile: characters left; a count */
+"profile.remaining" = "%lld left";
+
+/* Profile: the button that opens a DM */
+"profile.message" = "Message";
+
+/* Profile: the person's phone is linked now */
+"profile.in-range" = "In range";
+
+/* Profile: the person's phone is not linked now */
+"profile.out-of-range" = "Not in range";
+
+/* Profile: the encryption section */
+"profile.encryption" = "Encryption";
+
+/* Profile: the user compared safety numbers */
+"profile.verified" = "Verified";
+
+/* Profile: the user has not compared safety numbers */
+"profile.not-verified" = "Not verified";
+
+/* Profile: no key pinned yet */
+"profile.no-key" = "Your phones haven't exchanged encryption keys yet. That happens on its own once their profile reaches you.";
+
+/* Profile: the safety number */
+"profile.safety-number" = "Safety number";
+
+/* Profile: how to use the safety number; %@ is the person's name */
+"profile.safety-number.caption" = "Compare this number with %@ in person, or scan their code. A match means no one is intercepting your direct messages.";
+
+/* Profile: marks the person verified */
+"profile.mark-verified" = "Mark as verified";
+
+/* Profile: clears the verification */
+"profile.clear-verification" = "Clear verification";
+
+/* Profile: under the user's own verify code; %@ is the other person's name */
+"profile.code.caption" = "Let %@ scan this code to verify you.";
+
+/* Profile: opens the camera to scan a code */
+"profile.scan" = "Scan their code";
+
+/* Profile: a scanned code matched; %@ is the person's name */
+"profile.scan.match" = "The keys match. %@ is now verified.";
+
+/* Profile: a scanned code is someone else's or a different key; %@ is the person's name */
+"profile.scan.mismatch" = "That code doesn't match the key Knit has for %@. Make sure you're scanning their phone.";
+
+/* Profile: the user scanned their own code */
+"profile.scan.own-code" = "That's your own code. Scan the one on their phone.";
+
+/* Profile: the scanned QR code is not a Knit code */
+"profile.scan.not-a-code" = "That isn't a Knit code.";
+
+/* Reactions: a VoiceOver action on a message; %@ is an emoji, which VoiceOver reads by name */
+"reactions.react" = "React with %@";
+
+/* Reactions: a VoiceOver action that takes back the user's reaction; %@ is the emoji */
+"reactions.remove" = "Remove your %@ reaction";
+
+/* Reactions: only the user chose this emoji */
+"reactions.chip.you" = "You";
+
+/* Reactions: a message's reactions for VoiceOver; %@ lists each emoji and who chose it */
+"reactions.summary" = "Reactions: %@";
+
+/* Consent sheet: the title of the sheet that turns Internet relays on */
+"relays.consent.title" = "Use Internet relays?";
+
+/* Consent sheet: under a relay whose address can't be read right now, shown by its number */
+"relays.consent.later" = "Joins once Knit can read its address";
+
+/* Alert: the consent to Internet relays couldn't be saved, so they stay off */
+"relays.refused.consent" = "Knit couldn't turn relays on. Try again.";
+
+/* Consent sheet: introduces the list of relays turning relays on connects to */
+"relays.consent.hosts" = "Knit connects to these relays:";
+
+/* Consent sheet: when turning relays on connects to no relay yet */
+"relays.consent.none" = "Your list has no relays yet. Add one from its invite link.";
+
+/* Consent sheet: what a relay learns, and that it can't read messages */
+"relays.consent.learns" = "Whoever runs a relay sees a code for each conversation you have with your contacts, when messages move, when Knit is open, and your phone's IP address each time Knit connects, even while it's closed. It can't read your messages.";
+
+/* Consent sheet: what relays carry and what stays on Bluetooth */
+"relays.consent.text" = "Relays carry text messages with your contacts. Photos, voice messages, groups and the Nearby room travel over Bluetooth.";
+
+/* Consent sheet: relays connect while Knit is open, and sometimes while it's closed, when iOS decides */
+"relays.consent.open" = "Relays connect while Knit is open, and now and then while it's closed, so a message can reach you before you open Knit. iOS decides when, so some messages still wait until you next open it.";
+
+/* Consent sheet: turns Internet relays on */
+"relays.consent.accept" = "Turn on";
+
+/* Consent sheet: closes the sheet without changing anything */
+"relays.consent.decline" = "Not now";
+
+/* Consent sheet: the title of the sheet a relay invite opens */
+"relays.invite.title" = "Add this relay?";
+
+/* Consent sheet: the invite's relay has an access key in its link */
+"relays.invite.private" = "This relay's link carries its access key, so anyone with the link can use it.";
+
+/* Consent sheet: adding a relay while Internet relays are off */
+"relays.invite.off" = "Internet relays are off. Knit adds this relay to your list and connects once you turn relays on in Settings.";
+
+/* Consent sheet: adds the invite's relay */
+"relays.invite.add" = "Add relay";
+
+/* Alert: the title over why a relay invite wasn't added */
+"relays.invite.alert" = "Relay invite";
+
+/* Alert: a link that is no relay invite Knit reads */
+"relays.refused.invite" = "This link isn't a relay invite Knit can read.";
+
+/* Alert: a relay invite for an address Knit won't connect to */
+"relays.refused.address" = "This invite points to a relay Knit can't connect to.";
+
+/* Alert: a relay invite for a relay already listed */
+"relays.refused.duplicate" = "This relay is already in your list.";
+
+/* Alert: the relay list couldn't be read yet */
+"relays.refused.unavailable" = "Knit can't read your relay list right now. Try again in a moment.";
+
+/* Alert: a relay's address couldn't be kept */
+"relays.refused.save" = "Knit couldn't save this relay. Try again.";
+
+/* Settings: the Internet relays section's header */
+"relays.title" = "Internet relays";
+
+/* Settings: the switch that turns Internet relays on */
+"relays.switch" = "Use Internet relays";
+
+/* Settings: below the Internet relays switch; names what relays carry, and that they connect while Knit is open and sometimes while it's closed, when iOS decides */
+"relays.footer" = "Send direct messages over the Internet when the person you're writing to is out of Bluetooth range. Relays carry text messages with your contacts. They connect while Knit is open, and now and then while it's closed, so a message can reach you before you open Knit. iOS decides when, so some messages still wait until you next open it.";
+
+/* Settings: marks the one relay the Knit project runs */
+"relays.owner.knit" = "Knit's relay";
+
+/* Settings: marks a relay someone other than the Knit project runs */
+"relays.owner.other" = "Not run by Knit";
+
+/* Settings: marks a relay whose link carries an access key; says nothing of relays without one */
+"relays.private" = "Access key in link";
+
+/* Settings: a relay's status, connected */
+"relays.status.connected" = "Connected";
+
+/* Settings: a relay's status, connecting */
+"relays.status.connecting" = "Connecting…";
+
+/* Settings: a relay's status, after tries that failed */
+"relays.status.waiting" = "Waiting to try again";
+
+/* Settings: a relay's status while Knit's mesh is stopped */
+"relays.status.paused" = "Paused";
+
+/* Settings: a relay's status after Stop using */
+"relays.status.parked" = "Not in use";
+
+/* Settings: a relay's status while Internet relays are off */
+"relays.status.off" = "Off";
+
+/* Settings: a relay's status when its address can't be read for now */
+"relays.status.unreadable" = "Can't read this relay right now";
+
+/* Settings: a relay's status when its address is no longer on this phone */
+"relays.status.missing" = "Its address is gone. Remove it and add its invite again.";
+
+/* Settings: a relay's status when this build refuses its address */
+"relays.status.unusable" = "This build of Knit can't use this relay";
+
+/* Settings: keeps a relay in the list without connecting to it */
+"relays.park" = "Stop using";
+
+/* Settings: starts using a relay the person stopped using */
+"relays.unpark" = "Use again";
+
+/* Settings: removes a relay from the list */
+"relays.remove" = "Remove";
+
+/* Settings: the header over the paste button that adds a relay */
+"relays.add.header" = "Add a relay";
+
+/* Settings: below the paste button that adds a relay */
+"relays.add.footer" = "Paste a relay invite link someone sent you.";
+
+/* Settings: the relay list when it is empty */
+"relays.empty" = "No relays in your list.";
+
+/* Settings: a relay's status when the same relay is in the list under another row */
+"relays.status.duplicate" = "This relay is listed twice. Knit connects through the other row.";
+
+/* Settings: in place of the relay list when the kept list can't be read */
+"relays.list.unreadable" = "Knit can't read your relay list right now, so no relay is in use. It tries again each time you come back to Knit.";
+
+/* Settings: a relay whose address can't be read; %d is its number */
+"relays.numbered" = "Relay %d";
+
+/* Alert: the relay list is full; %d is the most relays it holds */
+"relays.refused.full" = "Your list already has %d relays, the most it can hold. Remove one to add another.";
+
+/* Message menu: starts a reply to this message */
+"replies.reply" = "Reply";
+
+/* Composer: the button on the reply bar that stops replying */
+"replies.cancel" = "Cancel reply";
+
+/* Composer: VoiceOver label of the reply bar; %@ is who wrote the quoted message */
+"replies.composer.label.author" = "Replying to %@";
+
+/* Composer: VoiceOver label of the reply bar; %1$@ is who wrote the quoted message, %2$@ its words */
+"replies.composer.label" = "Replying to %1$@: %2$@";
+
+/* Thread: VoiceOver label of the quote above a reply; %@ is who wrote the quoted message */
+"replies.quote.label.author" = "In reply to %@";
+
+/* Thread: VoiceOver label of the quote above a reply; %1$@ is who wrote the quoted message, %2$@ its words */
+"replies.quote.label" = "In reply to %1$@: %2$@";
+
+/* Thread: VoiceOver action that scrolls to the message a reply quotes */
+"replies.quote.show" = "Show original message";
+
+/* Thread: under a quote whose original message this phone does not have, so it could not be checked */
+"replies.quote.unverified" = "Unverified — original not on this phone";
+
+/* Thread: in place of a quote that does not match the message it names */
+"replies.quote.unavailable" = "Quoted message unavailable";
+
+/* Thread: in a quote, in place of the words of someone the user blocked */
+"replies.quote.blocked" = "Hidden because you blocked them";
+
+/* Report email: under the words of a message that replied to another; %1$@ is who wrote that one, %2$@ its words */
+"report.email.quote" = "It was a reply to %1$@: %2$@";
+
+/* Report: the button that reports someone */
+"report.report" = "Report";
+
+/* Profile: reports the person; %@ is their name */
+"report.report-person" = "Report %@";
+
+/* Report: the confirmation's title; %@ is the person's name */
+"report.confirm.title" = "Report %@?";
+
+/* Report: what reporting a message does, in the confirmation; %@ is the person's name */
+"report.confirm.message" = "Knit deletes this message from your phone and blocks %@, and doesn't tell them. Email the report too, and the Knit team will read it within 24 hours.";
+
+/* Report: what reporting a person does, in the confirmation; %@ is the person's name */
+"report.confirm.person" = "Knit blocks %@ on your phone and doesn't tell them. Email the report too, and the Knit team will read it within 24 hours.";
+
+/* Report: the confirmation's button that reports, then opens an email to Knit */
+"report.report-and-email" = "Report and Email Knit";
+
+/* Report: the alert's title when the phone has no way to send email */
+"report.no-mail.title" = "Can't Open Email";
+
+/* Report: when the phone cannot send email; %@ is Knit's report address */
+"report.no-mail.body" = "Your report is done on this phone. To send it to the Knit team, email %@ from any device.";
+
+/* Report: copies Knit's report address */
+"report.copy-address" = "Copy Address";
+
+/* Report email: the subject; %@ is the reported person's name */
+"report.email.subject" = "Knit report: %@";
+
+/* Report email: the first line; %1$@ is the app's version, %2$@ the time, in ISO 8601 */
+"report.email.intro" = "Reported from Knit %1$@ for iPhone at %2$@.";
+
+/* Report email: the person's name */
+"report.email.person" = "Person: %@";
+
+/* Report email: the name the person set, which the content filter showed as their alias */
+"report.email.name" = "Name they set: %@";
+
+/* Report email: the person's node id */
+"report.email.node-id" = "Node ID: %@";
+
+/* Report email: where it happened; %@ is Nearby, a direct message, a group, a request or a profile */
+"report.email.place" = "Where: %@";
+
+/* Report email: when the message was sent, by the sender's clock, in ISO 8601 */
+"report.email.sent" = "Sent: %@";
+
+/* Report email: the person's status line */
+"report.email.status" = "Status: %@";
+
+/* Report email: over the message's words */
+"report.email.message" = "Message:";
+
+/* Report email: in place of the message's words, for a photo with none */
+"report.email.no-words" = "(No text)";
+
+/* Report email: under the words of a message that carried a photo */
+"report.email.photo" = "(The message had a photo. Knit doesn't attach photos to reports.)";
+
+/* Report email: under the words of a message that was a voice message */
+"report.email.voice" = "(This was a voice message. Knit doesn't attach recordings to reports.)";
+
+/* Report email: over room for the reporter's own words */
+"report.email.add-more" = "Anything else we should know:";
+
+/* Report email: the Nearby room */
+"report.email.place.room" = "Nearby";
+
+/* Report email: a DM */
+"report.email.place.direct" = "Direct message";
+
+/* Report email: a group; %@ is its title */
+"report.email.place.group" = "Group \"%@\"";
+
+/* Report email: a request */
+"report.email.place.request" = "Message request";
+
+/* Report email: their profile */
+"report.email.place.profile" = "Profile";
+
+/* Sample chats: the button that opens them, on the first-run card and in Settings */
+"sample.open" = "Try sample chats";
+
+/* Sample chats: the banner that stays above them, so nobody takes them for real ones */
+"sample.banner" = "Sample chats. The people are made up, and nothing you send reaches anyone.";
+
+/* Sample chats: the banner's button, back to the real app */
+"sample.leave" = "Leave";
+
+/* Sample chats: VoiceOver's name for the banner's Leave button */
+"sample.leave.label" = "Leave sample chats";
+
+/* Settings: under Try sample chats, what they are and that the user's own chats aren't touched */
+"sample.settings.footer" = "Made-up chats show how Knit looks with people around. Your own chats stay as they are.";
+
+/* Scanner: over the camera, what to scan */
+"scan.hint" = "Point the camera at the code on their phone. They'll find it in Knit, under Add contact.";
+
+/* Scanner: the camera permission is refused */
+"scan.denied" = "Knit needs the camera to scan a code. Allow it in Settings.";
+
+/* Scanner: the device cannot scan codes */
+"scan.unsupported" = "This device can't scan codes. You can still show yours for the other person to scan.";
+
+/* Scanner: the camera failed to start */
+"scan.unavailable" = "The camera couldn't start. Try again in a moment.";
+
+/* Settings: the screen's title */
+"settings.title" = "Settings";
+
+/* Settings: the section with Stop and Start */
+"settings.mesh" = "Mesh";
+
+/* Settings: stops the mesh */
+"settings.stop" = "Stop mesh";
+
+/* Settings: starts the mesh */
+"settings.start" = "Start mesh";
+
+/* Settings: under Stop mesh, what happens to messages while it is stopped */
+"settings.stop.footer.short" = "Messages you write while the mesh is stopped wait on this iPhone.";
+
+/* Settings: the info button beside Stop mesh, and the title of the sheet it opens */
+"settings.mesh.info" = "About the mesh";
+
+/* Settings: what stopping the mesh does */
+"settings.stop.footer" = "Stopping closes every link and stops looking for people. Messages you write meanwhile wait on this iPhone until you start again.";
+
+/* Settings: the notifications row */
+"settings.notifications" = "Notifications";
+
+/* Settings: notifications are allowed */
+"settings.notifications.on" = "On";
+
+/* Settings: button that asks for notifications */
+"settings.notifications.ask" = "Turn On";
+
+/* Settings: notifications are refused */
+"settings.notifications.off" = "Off";
+
+/* Settings: what notifications are for */
+"settings.notifications.footer.short" = "Hear about messages that arrive while Knit is in the background.";
+
+/* Settings: the row that opens an email to Knit's report address */
+"settings.report-problem" = "Report a problem";
+
+/* Settings: under the safety rows; %@ is Knit's report address */
+"settings.safety.footer" = "Report someone from their message's menu or their profile. To reach the Knit team, email %@. The team reads every emailed report within 24 hours.";
+
+/* Settings: the row that opens About */
+"settings.about" = "About";
+
+/* Settings: the row that opens Diagnostics */
+"settings.diagnostics" = "Diagnostics";
+
+/* About: the screen's title */
+"about.title" = "About";
+
+/* About: %1$@ is the version, such as 0.1.0, and %2$@ the build number */
+"about.version" = "Version %1$@ (%2$@)";
+
+/* About: the licence notice */
+"about.license" = "Knit is free software, released under the GNU General Public License, version 3 or later, with an additional permission for app stores. It comes with no warranty.";
+
+/* About: the row that opens the source code */
+"about.source" = "Source code";
+
+/* About: the row that emails Knit */
+"about.contact" = "Email Knit";
+
+/* About: the row that opens the privacy policy */
+"about.privacy" = "Privacy policy";
+
+/* About: the row listing bundled components */
+"about.notices" = "Open-source licenses";
+
+/* About: what encryption covers */
+"about.security" = "Direct messages are end-to-end encrypted. The Nearby room is open to everyone in range. The Bluetooth links between phones aren't encrypted themselves, so anyone listening can see public posts and who each direct message is from and to, but not what it says. A future version will make direct messages post-quantum too, between up-to-date phones and on iPhones running iOS 26 or later.";
+
+/* Notification: a shared message with profanity or abuse was not posted in Nearby */
+"share.held.words" = "Knit didn't post your share to Nearby, which everyone in range can see. It's waiting in the chat.";
+
+/* Notification: a shared photo that looks explicit was not posted in Nearby */
+"share.held.explicit" = "Knit didn't post your photo to Nearby because it looks explicit. It's waiting in the chat.";
+
+/* Notification: a shared photo could not be read, so the share did not go */
+"share.held.unreadable" = "Knit couldn't open the photo you shared. Your words are waiting in the chat.";
+
+/* Notification: a shared photo was too large to send, so the share did not go */
+"share.held.too-large" = "The photo you shared is too large to send. Your words are waiting in the chat.";
+
+/* Notification: a share went to a chat that is blocked, left or a request */
+"share.held.closed" = "This chat can't take messages right now, so your share is waiting in it.";
+
+/* Support: the screen's title and Settings' row */
+"support.title" = "Support Knit";
+
+/* Support: over the tip links, what tips pay for */
+"support.blurb.tips" = "Knit is free and paid for by tips. It shows no ads and doesn't track you. If it's useful to you, a small tip keeps the work going.";
+
+/* Support: over Rate and Share, where no tip links show */
+"support.blurb" = "Knit is free, shows no ads and doesn't track you. If it's useful to you, a rating or a word to a friend helps more people find it.";
+
+/* Support: the header over the tip links */
+"support.tips" = "Leave a tip";
+
+/* Support: opens the App Store to rate Knit */
+"support.rate" = "Rate Knit";
+
+/* Support: shares a link to Knit */
+"support.share" = "Share Knit";
+
+/* Support: the message shared beside Knit's App Store link */
+"support.share.message" = "Knit is a free messenger that works without the internet or an account: phones talk to each other directly.";
+
+/* Terms: the page's heading and About's row */
+"terms.title" = "Terms of use";
+
+/* Terms: who may use Knit, over the rules */
+"terms.age" = "You must be 18 or older to use Knit.";
+
+/* Terms: over the list of rules */
+"terms.intro" = "Knit has zero tolerance for objectionable content and abusive people. By using Knit, you agree not to send:";
+
+/* Terms: a rule, what nobody may send */
+"terms.rule.harassment" = "Harassment, threats or hate aimed at anyone";
+
+/* Terms: a rule, what nobody may send */
+"terms.rule.sexual" = "Sexual content involving anyone under 18, or sexual content sent to someone who didn't want it";
+
+/* Terms: a rule, what nobody may send */
+"terms.rule.illegal" = "Anything illegal, or anything that promotes violence or exploits people";
+
+/* Terms: a rule, what nobody may send */
+"terms.rule.spam" = "Spam, scams or messages pretending to be someone else";
+
+/* Terms: under the rules, what a report does */
+"terms.enforcement" = "If someone breaks these rules, report them. Knit deletes their message from your phone and blocks them. Email the report too, and the Knit team will read it within 24 hours.";
+
+/* Terms: the button that agrees to them */
+"terms.agree" = "Agree and continue";
+
+/* Typing: the spoken label of the row that shows someone typing; %@ is their name */
+"typing.one" = "%@ is typing";
+
+/* Typing: the spoken label of the row while several people type; %@ is the first one's name */
+"typing.many" = "%@ and others are typing";
+
+/* Chat: the play button on a voice message */
+"voice.play" = "Play voice message";
+
+/* Chat: the pause button on a playing voice message */
+"voice.pause" = "Pause voice message";
+
+/* Chat: VoiceOver's name for a voice message; %@ is its length, such as 0:42 */
+"voice.described" = "Voice message, %@";
+
+/* Chat: VoiceOver's name for a voice message part played; %1$@ is its length, %2$@ how far it has played */
+"voice.playing" = "Voice message, %1$@, at %2$@";
+
+/* Chat: a voice message in a message request, which downloads and plays only once the request is accepted */
+"voice.awaits-accept" = "Accept to download this voice message";
+
+/* Chat: a voice message whose sound has not arrived yet */
+"voice.waiting" = "Voice message appears once a phone that has it is in range";
+
+/* Chat: a voice message whose sound arrived and could not be played */
+"voice.unplayable" = "Can't play this voice message";
+
+/* Chat: under a voice message someone posted in the Nearby room, which Knit doesn't play there */
+"voice.not-in-nearby" = "Voice messages play in direct messages and groups, not in Nearby";
+
+/* Chat: VoiceOver's action on the microphone button, which records until Stop */
+"voice.record-start" = "Record a voice message";
+
+/* Chat: the button that ends a recording and keeps it */
+"voice.stop" = "Stop recording";
+
+/* Chat: the recording bar's red dot, for VoiceOver */
+"voice.recording" = "Recording";
+
+/* Chat: the recording bar while the microphone button is held; sliding away cancels */
+"voice.slide-to-cancel" = "Slide to cancel";
+
+/* Chat: the button that throws a recording away */
+"voice.cancel" = "Cancel recording";
+
+/* Chat: the button that takes the recorded voice message out of the composer */
+"voice.remove" = "Remove voice message";
+
+/* Chat: after a tap on the microphone button too short to record anything */
+"voice.too-short" = "Hold the mic button to record";
+
+/* Chat: the microphone was busy, or the recording didn't come out */
+"voice.unrecorded" = "Couldn't record that voice message. Try again.";
+
+/* Chat: the alert's title when Knit may not use the microphone */
+"voice.microphone-off.title" = "Microphone access is off";
+
+/* Chat: the alert when Knit may not use the microphone, over a button that opens Settings */
+"voice.microphone-off.message" = "Turn on the microphone for Knit in Settings to record voice messages. Knit uses it only while you're recording.";
+
+/* Encryption sheet: a future version switches a DM between up-to-date phones to post-quantum keys, except where an iPhone runs an iOS before 26 */
+"chat.encryption.post-quantum" = "A future version of Knit will switch this chat to post-quantum keys once both phones are up to date and every iPhone among them runs iOS 26 or later. From then on, someone who records it can't read it later with a quantum computer. An iPhone on an earlier iOS will keep today's encryption.";
+
+/* Button: close without changing anything */
+"common.cancel" = "Cancel";
+
+/* Button: save an edit */
+"common.save" = "Save";
+
+/* Button: close a finished sheet */
+"common.done" = "Done";
+
+/* Button: open Knit's page in the Settings app */
+"common.open-settings" = "Open Settings";
+
+/* Stands for the user in a message preview or sender line */
+"common.you" = "You";
+
+/* Launch: the keys are locked */
+"launch.waiting.title" = "Unlock to start Knit";
+
+/* Launch: why Knit waits for the first unlock */
+"launch.waiting.body" = "Knit keeps its keys locked until this phone has been unlocked once since it was turned on. It starts on its own after that.";
+
+/* Launch: button that tries to start again */
+"launch.retry" = "Try Again";

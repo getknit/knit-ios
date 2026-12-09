@@ -35,6 +35,7 @@ extension Copy {
             guard mine else {
                 return Copy.count(
                     count,
+                    key: "reactions.chip.people",
                     one: NSLocalizedString(
                         "reactions.chip.people.one",
                         bundle: .main,
@@ -55,6 +56,7 @@ extension Copy {
             }
             return Copy.count(
                 count - 1,
+                key: "reactions.chip.you-and",
                 one: NSLocalizedString(
                     "reactions.chip.you-and.one",
                     bundle: .main,

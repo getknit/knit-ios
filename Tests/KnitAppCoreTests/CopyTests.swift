@@ -142,6 +142,29 @@ import Testing
         #expect(Copy.ChatList.requestCount(1) == "1 request waiting")
     }
 
+    /// With no table, as on Linux, a count reads English's pair; `scripts/strings.py` files the same pair in the app's
+    /// `Localizable.stringsdict`, where a translation adds its own forms.
+    @Test func aCountWithNoTableReadsEnglishsPair() {
+        #expect(Copy.pluralRule("status.linked", in: .main) == nil)
+        #expect(Copy.count(1, rule: nil, one: "%lld thing", other: "%lld things") == "1 thing")
+        #expect(Copy.count(2, rule: nil, one: "%lld thing", other: "%lld things") == "2 things")
+    }
+
+    /// Where a table ships a rule, it wins over English's pair, whatever the count.
+    @Test func aCountReadsTheTablesRuleWhereOneShips() throws {
+        let bundle = try FileManager.default.url(
+            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: Self.root, create: true)
+        defer { try? FileManager.default.removeItem(at: bundle) }
+        let english = bundle.appendingPathComponent("en.lproj")
+        try FileManager.default.createDirectory(at: english, withIntermediateDirectories: true)
+        try Data(#""test.widgets" = "%lld Widgets";"#.utf8).write(to: english.appendingPathComponent("Localizable.strings"))
+        let table = try #require(Bundle(url: bundle))
+
+        let rule = try #require(Copy.pluralRule("test.widgets", in: table))
+        #expect(Copy.pluralRule("test.absent", in: table) == nil)
+        #expect(Copy.count(1, rule: rule, one: "%lld widget", other: "%lld widgets") == "1 Widgets")
+    }
+
     @Test func formatsFillEveryPlaceholderInOrder() {
         #expect(Copy.ChatList.preview(speaker: "Sam", body: "hi") == "Sam: hi")
         #expect(Copy.Notifications.roomBody(sender: "Sam", body: "hi") == "Sam: hi")

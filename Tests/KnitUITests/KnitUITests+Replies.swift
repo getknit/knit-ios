@@ -49,9 +49,10 @@ extension KnitUITests {
         try app.appear(AccessibilityID.chatThread)
         // A long post, so the swipe lands on its bubble rather than the space beside it.
         let shown = try app.reveal(AccessibilityID.chatMessage("room-1"))
-        // A drag of a set length, where `swipeRight` goes as far as XCUITest likes.
-        let start = shown.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: Self.swipe, dy: 0)))
+        // A drag of a set length, where `swipeRight` goes as far as XCUITest likes, toward the trailing side: right to
+        // left, that is a drag to the left.
+        let start = shown.coordinate(withNormalizedOffset: CGVector(dx: mirrored(0.3), dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: rightToLeft ? -Self.swipe : Self.swipe, dy: 0)))
         let bar = try app.element(AccessibilityID.chatReplyBar).appear("the reply bar, after a swipe")
         let input = try app.appear(AccessibilityID.chatInput)
         input.tap()
@@ -66,7 +67,7 @@ extension KnitUITests {
         try app.appear(AccessibilityID.chatThread)
         // Our own reply has no name over it, so its quote is the top of its column, at its trailing side.
         let reply = try app.reveal(AccessibilityID.chatMessage("group-2"))
-        reply.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.15)).tap()
+        reply.coordinate(withNormalizedOffset: CGVector(dx: mirrored(0.85), dy: 0.15)).tap()
         wait(for: try app.element(AccessibilityID.chatMessage("group-1")).appear("Priya's message"), until: "isHittable == true")
         app.terminate()
     }

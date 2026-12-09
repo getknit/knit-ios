@@ -44,8 +44,10 @@ extension KnitUITests {
         XCTAssertFalse(way.exists, "a thread that opens on its newest post offered the way back to it")
 
         // The room has no lock, so the bar's trailing end holds nothing for a tap to land on: iOS scrolls to the top.
+        // Right to left, that end is the bar's left, and its right holds the way back.
         let bar = app.navigationBars.firstMatch.frame
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: bar.maxX - bar.height, dy: bar.midY)).tap()
+        let trailing = rightToLeft ? bar.minX + bar.height : bar.maxX - bar.height
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: trailing, dy: bar.midY)).tap()
         let first = app.element(AccessibilityID.chatMessage("room-1"))
         wait(for: first, until: "isHittable == true")
         settle(first)

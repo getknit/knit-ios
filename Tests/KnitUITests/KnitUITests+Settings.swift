@@ -53,7 +53,7 @@ extension KnitUITests {
         try app.reveal(AccessibilityID.crashLogReport).tap()
         try app.alerts.firstMatch.appear("Report on GitHub's question")
         audit(app, screen: "Report on GitHub's question")
-        app.alerts.buttons["Cancel"].tap()
+        app.alerts.buttons[word("common.cancel")].tap()
         app.back()
         app.back()
 
@@ -96,14 +96,14 @@ extension KnitUITests {
 
         try app.appear(AccessibilityID.chatAddPhoto).tap()
         try app.alerts.firstMatch.appear("the room's refusal")
-        app.alerts.buttons["Done"].tap()
+        app.alerts.buttons[word("common.done")].tap()
         XCTAssertFalse(app.element(AccessibilityID.chatStagedPhoto).exists, "the room held an explicit photo")
         let input = try app.appear(AccessibilityID.chatInput)
         input.tap()
         input.typeText(Self.refusedWords)
         try app.appear(AccessibilityID.chatSend).tap()
         try app.alerts.firstMatch.appear("the room's refusal of words")
-        app.alerts.buttons["Done"].tap()
+        app.alerts.buttons[word("common.done")].tap()
         XCTAssertEqual(input.value as? String, Self.refusedWords, "the refused words left the composer")
         XCTAssertFalse(app.staticTexts[Self.refusedWords].exists, "the refused words were posted")
         app.back()
@@ -128,7 +128,8 @@ extension KnitUITests {
         audit(app, screen: AccessibilityID.settingsScreen)
         // A toggle's element spans its row, and a tap on the middle lands on its words: the switch sits at the end. The
         // audit may have scrolled the row away at the largest sizes, so it is found afresh.
-        try app.reveal(AccessibilityID.settingsContentFiltering).coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        try app.reveal(AccessibilityID.settingsContentFiltering).coordinate(withNormalizedOffset: CGVector(dx: mirrored(0.95), dy: 0.5))
+            .tap()
         let off = NSPredicate(format: "identifier == %@ AND value == '0'", AccessibilityID.settingsContentFiltering)
         try app.reveal(app.descendants(matching: .any).matching(off).firstMatch, "Content filtering, off")
         app.back()

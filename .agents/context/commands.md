@@ -7,10 +7,11 @@ tree, so switching between them never rebuilds the plain debug tree.
 
 | Command | Runs | When |
 | --- | --- | --- |
-| `scripts/check.sh fast` | format, lint, build, unit tests, script tests | before every push (the `pre-push` hook) |
+| `scripts/check.sh fast` | format, lint, string tables, build, unit tests, script tests | before every push (the `pre-push` hook) |
 | `scripts/check.sh all` | fast, plus the ADR router check, coverage floors, TSan, ASan, analyze and lintorama | before a merge request, and after touching `KnitWire`, `KnitCrypto` or `KnitMesh` |
 | `scripts/check.sh scripts` | the scripts' own Python tests (`scripts/test_*.py`), with the Mac's tools stubbed | after touching a script that has them |
 | `scripts/check.sh format` / `lint` | `swift format lint --strict`, `swiftlint lint --strict` | while editing |
+| `scripts/check.sh strings` | the app's string tables (`App/Localizations/en.lproj`, `App/Pseudo/`) match the copy catalog, through `scripts/strings.py --check` (`translations.md`) | after editing `Copy`, once `python3 -I scripts/strings.py` has rewritten them |
 | `scripts/check.sh build` / `test` | the strict build; Swift Testing with xUnit output | while editing |
 | `scripts/check.sh coverage` | tests in `.build-cov`, then `scripts/coverage-gate.py`, on half the cores the run may use, a container's CPU quota included; `KNIT_COVERAGE_CORES` sets another number | before a phase closes |
 | `scripts/check.sh tsan` / `asan` | tests under a sanitizer, in `.build-tsan` / `.build-asan` | after touching actors, locks or unsafe code |
@@ -19,13 +20,13 @@ tree, so switching between them never rebuilds the plain debug tree.
 | `scripts/check.sh adr` / `lintorama` | the ADR router check; markdown, YAML, shell and editorconfig | after touching docs |
 | `scripts/check.sh spool` | the spool plane against the reference daemon (`SpoolDaemon*` suites), only when `KNIT_SPOOL_URL` names a daemon on this machine's loopback; never in `fast` or `all` | after touching the spool plane or `KnitSpoolNet`, with the daemons `scripts/spool-daemons.sh` starts |
 | `scripts/check.sh xcode` | on the Mac: XcodeGen, then `xcodebuild` for the iPhone and the Simulator, unsigned, and the delegate check | after touching `Knit`, `KnitBLE` or `App/`, through `scripts/mac.sh run` |
-| `scripts/check.sh uitest` | on the Mac: `KnitUITests` in the Simulator, every MVP screen through the accessibility audit at the default and the largest text size, into `.build-xcode/uitest.xcresult`; `KNIT_UI_TESTS` narrows the run | after touching a view, `Palette` or `App/`, through `scripts/mac.sh run` |
+| `scripts/check.sh uitest` | on the Mac: `KnitUITests` in the Simulator, every MVP screen through the accessibility audit at the default and the largest text size, into `.build-xcode/uitest.xcresult`; `KNIT_UI_TESTS` narrows the run, and `KNIT_UI_LANGUAGES="en-XA ar-XB"` also walks every screen in the pseudolocales, keeping each screen's picture (`translations.md`) | after touching a view, `Palette` or `App/`, through `scripts/mac.sh run` |
 | `scripts/check.sh device` | on the Mac: the signed iPhone build, in the desktop session; renews the profile, with the App Store Connect API key when `KNIT_ASC_KEY_ID` and `KNIT_ASC_ISSUER_ID` name one, and prints its expiry | before installing on the iPhone |
 | `scripts/check.sh devicetest` | on the Mac: `KnitDeviceTests` on the iPhone, signed in the desktop session, into `.build-xcode/devicetest.xcresult`; `KNIT_DEVICE` picks the phone, `KNIT_DEVICE_TESTS` narrows the run | after touching the radio, permissions, onboarding or the status line, with the go-ahead |
 | `scripts/check.sh release` | on the Mac: the Release build for the iPhone, unsigned, checked for debug-only code, the privacy manifests, the export answer and the iPhone alone (ADR 2026-10.8cy5) | after touching `#if DEBUG`, the demo, `App/` or a dependency, through `scripts/mac.sh run` |
 | `scripts/check.sh archive` | on the Mac: the App Store build, archived and checked as `release` checks, then signed for distribution in the desktop session and exported to `.build-xcode/export/Knit.ipa`; nothing leaves the Mac | before an upload, and after touching signing |
 | `scripts/check.sh upload` | on the Mac: the same archive, uploaded to App Store Connect for TestFlight; raise `CURRENT_PROJECT_VERSION` first | to ship a build, with the go-ahead |
-| `scripts/check.sh shots` | on the Mac: `KnitShots` in the "Knit shots" Simulator, an iPhone 18 Pro Max with its status bar frozen, every screen the store listing shows on the marketing scene in light and dark, into `.build-xcode/shots/<light\|dark>_<shot>.png` (ADR 2026-10.5u39); `KNIT_SHOTS` names some tests, `KNIT_SHOT_MODES` one appearance | for store screenshots, through `scripts/mac.sh run` |
+| `scripts/check.sh shots` | on the Mac: `KnitShots` in the "Knit shots" Simulator, an iPhone 18 Pro Max with its status bar frozen, every screen the store listing shows on the marketing scene in light and dark, into `.build-xcode/shots/<light\|dark>_<shot>.png` (ADR 2026-10.5u39); `KNIT_SHOTS` names some tests, `KNIT_SHOT_MODES` one appearance, `KNIT_SHOT_LANGUAGES` adds the pseudolocales as `<mode>_<language>_<shot>.png` | for store screenshots, through `scripts/mac.sh run` |
 | `scripts/check.sh trailer` | on the Mac: films the "Knit shots" Simulator while `-demoScene trailer` plays in the Nearby room, opened by `KnitTrailer`, into `.build-xcode/trailer/<mode>_trailer.mov` with its `.marks` (ADR 2026-10.g3k9); dark unless `KNIT_SHOT_MODES` names others | for the store's video, through `scripts/mac.sh run` |
 | `scripts/check.sh clips` | on the Mac: films each of App Review's clips, a `KnitClips` test on its own `-demoScene`, into `.build-xcode/clips/<mode>_<clip>.mov` with its `.marks` (ADR 2026-10.yddp); `KNIT_CLIPS` names them (`block`), dark unless `KNIT_SHOT_MODES` names others | for App Review's video, through `scripts/mac.sh run` |
 
@@ -187,6 +188,9 @@ scripts/mac.sh run xcrun simctl launch --terminate-running-process booted app.ge
 scripts/mac.sh run xcrun simctl io booted screenshot .build-xcode/shot.png   # then: scripts/mac.sh pull .build-xcode/shot.png
 scripts/mac.sh run scripts/check.sh shots                         # the store's screenshots, then: scripts/mac.sh pull .build-xcode/shots
 scripts/mac.sh run env KNIT_SHOTS="testChatList testNearby" KNIT_SHOT_MODES=dark scripts/check.sh shots   # some, in one appearance
+scripts/mac.sh run env KNIT_SHOT_LANGUAGES="en-XA ar-XB" KNIT_SHOT_MODES=light scripts/check.sh shots   # the store's screens in long text and right to left
+scripts/mac.sh run env KNIT_UI_LANGUAGES=ar-XB KNIT_UI_TESTS=KnitUITests/KnitUITests/testEveryScreenRightToLeft scripts/check.sh uitest   # every screen right to left
+scripts/mac.sh run xcrun simctl launch --terminate-running-process booted app.getknit.knit.dev -seedDemo -AppleLanguages '(ar-XB)' -AppleLocale ar_XB   # or (en-XA) and en_XA
 scripts/mac.sh run scripts/check.sh trailer                       # the store's video, then: scripts/mac.sh pull .build-xcode/trailer
 scripts/mac.sh run scripts/check.sh clips                         # App Review's clips, then: scripts/mac.sh pull .build-xcode/clips
 xcrun devicectl list devices                                      # at the Mac, once the iPhone is paired (toolchain.md)

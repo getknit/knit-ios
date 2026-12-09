@@ -21,7 +21,7 @@ extension KnitUITests {
         try app.reveal(AccessibilityID.diagnosticsLastHang).tap()
         try app.appear(AccessibilityID.crashLogScreen)
         try app.reveal(AccessibilityID.crashLogCopy).tap()
-        try app.buttons["Copied"].appear("Copy, once it copied")
+        try app.buttons[word("crash.copied")].appear("Copy, once it copied")
         try app.reveal(AccessibilityID.crashLogDelete).tap()
         let confirm = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == %@", "Delete all", "")).firstMatch
         settle(try confirm.appear("Delete all's question"))

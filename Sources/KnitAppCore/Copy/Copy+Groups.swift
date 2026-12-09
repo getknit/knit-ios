@@ -47,6 +47,7 @@ extension Copy {
         public static func memberCount(_ count: Int) -> String {
             Copy.count(
                 count,
+                key: "groups.members",
                 one: NSLocalizedString("groups.members.one", bundle: .main, value: "%lld member", comment: "A group's size: one member"),
                 other: NSLocalizedString(
                     "groups.members.other",

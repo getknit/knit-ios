@@ -13,7 +13,7 @@ extension KnitUITests {
         try app.appear(AccessibilityID.chatListNewMessage).tap()
         settle(try app.appear(AccessibilityID.newMessageScreen))
         audit(app, screen: AccessibilityID.newMessageScreen)
-        app.buttons["Cancel"].tap()
+        app.buttons[word("common.cancel")].tap()
         XCTAssert(app.element(AccessibilityID.newMessageScreen).waitForNonExistence(timeout: Walking.appears), "Cancel left the sheet up")
 
         try app.appear(AccessibilityID.chatListNewMessage).tap()

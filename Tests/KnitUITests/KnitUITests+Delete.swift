@@ -35,7 +35,7 @@ extension KnitUITests {
         post.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.6)).press(forDuration: 1)
         try app.appear(AccessibilityID.chatMessageCopy)
         try app.appear(AccessibilityID.chatMessageDelete).tap()
-        let delete = try confirmation("Delete", in: app)
+        let delete = try confirmation(word("delete.delete"), in: app)
         audit(app, screen: "the message's delete confirmation")
         delete.tap()
         XCTAssert(app.element(AccessibilityID.chatMessage("room-1")).waitForNonExistence(timeout: Walking.appears), "the post stayed")
@@ -48,16 +48,16 @@ extension KnitUITests {
         let app = launch()
         let group = try app.reveal(app.matching(prefix: AccessibilityID.chatRow("g-")), "a group")
         let row = group.identifier
-        group.swipeLeft()
+        swipeToTrailing(group)
         try app.appear(prefix: AccessibilityID.chatRowDelete("g-"), "the group's Delete").tap()
-        let delete = try confirmation("Delete", in: app)
+        let delete = try confirmation(word("delete.delete"), in: app)
         audit(app, screen: "the chat's delete confirmation")
         delete.tap()
         XCTAssert(app.element(row).waitForNonExistence(timeout: Walking.appears), "the group's row stayed")
 
-        try app.reveal(AccessibilityID.chatRow("nearby")).swipeLeft()
+        swipeToTrailing(try app.reveal(AccessibilityID.chatRow("nearby")))
         try app.appear(AccessibilityID.chatRowDelete("nearby")).tap()
-        let clear = try confirmation("Clear", in: app)
+        let clear = try confirmation(word("delete.clear"), in: app)
         audit(app, screen: "the room's clear confirmation")
         clear.tap()
         try app.appear(AccessibilityID.chatRow("nearby"))
@@ -65,11 +65,20 @@ extension KnitUITests {
         try app.reveal(AccessibilityID.chatListRequests).tap()
         let request = try app.appear(prefix: "request_row_", "a request")
         let asked = request.identifier
-        request.swipeLeft()
+        swipeToTrailing(request)
         try app.appear(prefix: AccessibilityID.requestDelete(""), "the request's Delete").tap()
-        try confirmation("Delete", in: app).tap()
+        try confirmation(word("delete.delete"), in: app).tap()
         XCTAssert(app.element(asked).waitForNonExistence(timeout: Walking.appears), "the request stayed")
         app.terminate()
+    }
+
+    /// Opens `row`'s trailing actions: a swipe toward its leading side, which right to left is a swipe to the right.
+    private func swipeToTrailing(_ row: XCUIElement) {
+        if rightToLeft {
+            row.swipeRight()
+        } else {
+            row.swipeLeft()
+        }
     }
 
     /// The confirmation's `action`, once it has stopped moving. Its buttons carry no identifier, which tells it from the

@@ -41,14 +41,15 @@ extension Copy {
         public static func requestBody(_ count: Int) -> String {
             Copy.count(
                 count,
+                key: "notifications.request-body",
                 one: NSLocalizedString(
-                    "notifications.request.one",
+                    "notifications.request-body.one",
                     bundle: .main,
                     value: "%lld person wants to message you",
                     comment: "Notification"
                 ),
                 other: NSLocalizedString(
-                    "notifications.request.other",
+                    "notifications.request-body.other",
                     bundle: .main,
                     value: "%lld people want to message you",
                     comment: "Notification: requests; a count"

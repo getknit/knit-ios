@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>chat.remaining</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>[%lld çĥåŕåçţéŕ ļéƒţ one two]</string>
+			<key>other</key>
+			<string>[%lld çĥåŕåçţéŕš ļéƒţ one two]</string>
+		</dict>
+	</dict>
+	<key>status.linked</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>[Çöññéçţéð ţö %lld ñéåŕƀý ðéṽîçé one two three]</string>
+			<key>other</key>
+			<string>[Çöññéçţéð ţö %lld ñéåŕƀý ðéṽîçéš one two three]</string>
+		</dict>
+	</dict>
+	<key>chat-list.request-count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>[%lld ŕéǫûéšţ ŵåîţîñĝ one two]</string>
+			<key>other</key>
+			<string>[%lld ŕéǫûéšţš ŵåîţîñĝ one two]</string>
+		</dict>
+	</dict>
+	<key>chat-list.unread</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>[%lld ûñŕéåð ɱéššåĝé one two]</string>
+			<key>other</key>
+			<string>[%lld ûñŕéåð ɱéššåĝéš one two]</string>
+		</dict>
+	</dict>
+	<key>groups.members</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>[%lld ɱéɱƀéŕ one]</string>
+			<key>other</key>
+			<string>[%lld ɱéɱƀéŕš one]</string>
+		</dict>
+	</dict>
+	<key>mentions.offered</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>[%lld þéŕšöñ ţö ɱéñţîöñ one two]</string>
+			<key>other</key>
+			<string>[%lld þéöþļé ţö ɱéñţîöñ one two]</string>
+		</dict>
+	</dict>
+	<key>notifications.request-body</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>[%lld þéŕšöñ ŵåñţš ţö ɱéššåĝé ýöû one two three]</string>
+			<key>other</key>
+			<string>[%lld þéöþļé ŵåñţ ţö ɱéššåĝé ýöû one two three]</string>
+		</dict>
+	</dict>
+	<key>reactions.chip.people</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>[%lld þéŕšöñ one]</string>
+			<key>other</key>
+			<string>[%lld þéöþļé one]</string>
+		</dict>
+	</dict>
+	<key>reactions.chip.you-and</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>[Ýöû åñð %lld öţĥéŕ one two]</string>
+			<key>other</key>
+			<string>[Ýöû åñð %lld öţĥéŕš one two]</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

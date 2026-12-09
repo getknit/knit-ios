@@ -65,7 +65,11 @@ ladder, not the first.
    the address check and the stub's own tests, and drives the plane against the reference daemon through a test socket
    with `scripts/check.sh spool`. `KnitUITests` walks every MVP screen in the Simulator on `-seedDemo` (`scripts/check.sh uitest`,
    `test:ios:simulator`), each through `performAccessibilityAudit`, once at the default text size and once at the
-   largest, where it keeps a screenshot of every screen. The Simulator has no scanner, so the scan walk reaches the
+   largest, where it keeps a screenshot of every screen. With `KNIT_UI_LANGUAGES="en-XA ar-XB"` it walks every screen
+   again in Android's pseudolocales, long text and right to left, and keeps each screen's picture to read by eye: the
+   audit's clipping check stays off (`AuditPolicy`), so nothing else catches a cut-off label. Those walks find
+   controls by the label the app's own table gives (`Language.word`), and skip what a label says, which the English
+   walks check (ADR 2026-12.48ge, `translations.md`). The Simulator has no scanner, so the scan walk reaches the
    scanner's refused and failed states through `-demoCamera` (ADR 2026-10.65xx). The Simulator has no microphone to speak
    into, so the voice walk records through `-demoVoice`, whose mic hands over a clip a debug build bundles, on the
    `voice` scene's DM with Sam (ADR 2026-10.ue3y). The system's photo picker runs

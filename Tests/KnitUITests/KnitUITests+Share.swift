@@ -25,7 +25,7 @@ extension KnitUITests {
         let app = launch("-demoShare", Self.sharedWords, "-demoSensitive")
         try app.reveal(AccessibilityID.chatRow("nearby")).tap()
         try app.alerts.firstMatch.appear("the room's refusal of the shared words")
-        app.alerts.buttons["Done"].tap()
+        app.alerts.buttons[word("common.done")].tap()
         let input = try app.appear(AccessibilityID.chatInput)
         XCTAssertEqual(input.value as? String, Self.sharedWords, "the held share is not in the composer")
         XCTAssertFalse(app.staticTexts[Self.sharedWords].exists, "the refused share was posted")

@@ -53,7 +53,7 @@ extension KnitUITests {
     /// The confirmation's Block, once it has stopped moving. Its buttons carry no identifier, which tells it from the
     /// Block that opened it.
     private func confirmation(in app: XCUIApplication) throws -> XCUIElement {
-        let block = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == %@", "Block", "")).firstMatch
+        let block = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == %@", word("block.block"), "")).firstMatch
         settle(try block.appear("the block confirmation"))
         return block
     }

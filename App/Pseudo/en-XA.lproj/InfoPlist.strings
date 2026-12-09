@@ -1,0 +1,14 @@
+/* The system's Bluetooth permission prompt */
+"NSBluetoothAlwaysUsageDescription" = "[Ķñîţ ûšéš Ɓļûéţööţĥ ţö ƒîñð þéöþļé ñéåŕƀý åñð þåšš ɱéššåĝéš ƒŕöɱ þĥöñé ţö þĥöñé, šö ýöû çåñ çĥåţ ŵîţĥöûţ îñţéŕñéţ öŕ çéļļ šéŕṽîçé. one two three four five six seven eight nine ten eleven]";
+
+/* The system's camera permission prompt */
+"NSCameraUsageDescription" = "[Ķñîţ ûšéš ţĥé çåɱéŕå ţö šçåñ ţĥé çöðé öñ šöɱéöñé'š þĥöñé, šö ýöû çåñ åðð ţĥéɱ åš å çöñţåçţ öŕ çĥéçķ ţĥåţ ñö öñé îš îñţéŕçéþţîñĝ ýöûŕ ðîŕéçţ ɱéššåĝéš ŵîţĥ ţĥéɱ. one two three four five six seven eight nine ten eleven twelve thirteen]";
+
+/* The system's microphone permission prompt */
+"NSMicrophoneUsageDescription" = "[Ķñîţ ûšéš ţĥé ɱîçŕöþĥöñé ţö ŕéçöŕð ṽöîçé ɱéššåĝéš. Îţ ļîšţéñš öñļý ŵĥîļé ýöû'ŕé ŕéçöŕðîñĝ öñé. one two three four five six seven eight]";
+
+/* The system's location permission prompt */
+"NSLocationWhenInUseUsageDescription" = "[Ķñîţ ŕéåðš ýöûŕ ļöçåţîöñ öñļý ŵĥéñ ýöû çĥööšé ţö šéñð îţ îñ å çĥåţ, åñð ñéṽéŕ îñ ţĥé ƀåçķĝŕöûñð. one two three four five six seven eight]";
+
+/* The system's prompt to let Knit add to Photos */
+"NSPhotoLibraryAddUsageDescription" = "[Ķñîţ šåṽéš å þĥöţö ƒŕöɱ å çĥåţ ţö ýöûŕ ļîƀŕåŕý ŵĥéñ ýöû ţåþ Šåṽé. Îţ çåñ'ţ šéé ýöûŕ þĥöţöš. one two three four five six seven eight]";

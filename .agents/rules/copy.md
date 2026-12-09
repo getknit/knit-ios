@@ -28,4 +28,13 @@ Rules for any text a person reads.
   only, no Wi-Fi Aware. `App/Info.plist`'s usage strings keep a copy that `CopyTests` holds equal.
 - **Use `NSLocalizedString(_:bundle:value:comment:)`, not `String(localized:)`.** Linux Foundation has no
   `LocalizationValue` (checked against the Swift 6.4 toolchain), so `KnitAppCore` would stop building on
-  Linux. Xcode extracts `NSLocalizedString` calls into a String Catalog just the same.
+  Linux. Each call is one literal key, value and comment, which `scripts/strings.py` reads.
+- **Write every string for a translator** (ADR 2026-12.48ge, `.agents/context/translations.md`):
+  - Placeholders are positional wherever a string holds more than one (`%1$@ … %2$@`), so a language can reorder
+    them.
+  - A count goes through `Copy.count(_:key:one:other:)`, under a stem no other string uses.
+  - The comment says what each placeholder holds.
+  - Never build a sentence from pieces in code or change a string's case.
+- **After editing `Copy`, run `python3 -I scripts/strings.py`** and commit the tables it writes. `check.sh strings`
+  fails while they differ, because the phone reads the table's English, not the code's.
+- **Never rename a key Weblate has.** The rename orphans every translation of it. Change the value and keep the key.

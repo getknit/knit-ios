@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The gates, one subcommand each. CI calls the same subcommands, so a green local run means a green pipeline.
 #
-#     scripts/check.sh fast        # format, lint, build, unit tests, script tests (the pre-push hook)
+#     scripts/check.sh fast        # format, lint, string tables, build, unit tests, script tests (the pre-push hook)
 #     scripts/check.sh all         # every gate that runs on Linux
-#     scripts/check.sh <gate> ...  # format lint build test scripts coverage tsan asan analyze periphery adr lintorama spool xcode uitest device
-#                                  # devicetest release archive upload shots trailer clips
+#     scripts/check.sh <gate> ...  # format lint strings build test scripts coverage tsan asan analyze periphery adr lintorama spool xcode uitest
+#                                  # device devicetest release archive upload shots trailer clips
 #
 # Each build variant (coverage, TSan, ASan, analyze) gets its own --scratch-path, so switching between them never
 # rebuilds the plain debug tree. `.agents/context/commands.md` explains when to run which.
@@ -213,6 +213,12 @@ gate_adr() {
 	python3 scripts/adr.py index --check
 }
 
+# The app's string tables match the copy catalog (scripts/strings.py): a stale table would show old English on the phone.
+gate_strings() {
+	step "string tables match the copy catalog"
+	python3 -I scripts/strings.py --check
+}
+
 # The scripts' own tests: symbolicate.py's, with the Mac's tools stubbed, so they run here.
 gate_scripts() {
 	step "script tests"
@@ -310,9 +316,20 @@ if modes != ["bluetooth-central", "bluetooth-peripheral", "fetch"]:
 if info.get("BGTaskSchedulerPermittedIdentifiers") != [identifier]:
 	sys.exit(f"{sys.argv[1]} lists {info.get('BGTaskSchedulerPermittedIdentifiers')!r}, not [{identifier!r}]: BGTaskScheduler would trap (ADR 2026-11.adrq, G3a)")
 PY
+	check_string_tables "$app"
 	# A Debug build keeps the app's code in Knit.debug.dylib, and Knit is a launcher for it.
 	if [ -f "$app/Knit.debug.dylib" ]; then
 		check_delegates "$app/Knit.debug.dylib"
+		# And the pseudolocales, for checking a layout in long text and right to left (scripts/strings.py).
+		local locale table
+		for locale in en-XA ar-XB; do
+			for table in Localizable.strings Localizable.stringsdict InfoPlist.strings; do
+				if [ ! -s "$app/$locale.lproj/$table" ]; then
+					echo "$app lacks $locale.lproj/$table: a debug build carries the pseudolocales (App/Pseudo)" >&2
+					return 1
+				fi
+			done
+		done
 		# A debug build carries the demo's faces and voice notes, every one App/DemoMedia holds (ADR 2026-10.2acj).
 		if [ "$(find "$app/DemoMedia" \( -name '*.jpg' -o -name '*.aac' \) 2>/dev/null | wc -l)" -ne \
 			"$(find App/DemoMedia \( -name '*.jpg' -o -name '*.aac' \) | wc -l)" ]; then
@@ -414,6 +431,12 @@ check_release_app() {
 		echo "$app/Knit does not default post-quantum off: a store build must, until releases turn it on (pqxdh, revision 43)" >&2
 		return 1
 	fi
+	check_string_tables "$app"
+	# The pseudolocales are a debug build's alone: a store build offers only real languages.
+	if [ -n "$(find "$app" -maxdepth 1 \( -name '*-XA.lproj' -o -name '*-XB.lproj' \) -print -quit)" ]; then
+		echo "$app holds a pseudolocale (App/Pseudo), which only a debug build bundles" >&2
+		return 1
+	fi
 	# The demo's faces are a debug build's alone (ADR 2026-10.2acj): their licence doesn't reach a store build.
 	if [ -e "$app/DemoMedia" ]; then
 		echo "$app holds DemoMedia, the demo's faces, which only a debug build bundles" >&2
@@ -476,6 +499,21 @@ PY
 	return "$status"
 }
 
+# The app's English tables, which scripts/strings.py writes from the copy catalog, land in every build, current: iOS shows a
+# table's English over the code's, so a stale table would show old words.
+check_string_tables() {
+	local app=$1 table
+	# On the Mac, every translation is also read with CoreFoundation, the phone's own parser, so the placeholder check
+	# judges what the phone will read (ADR 2026-12.48ge).
+	python3 -I scripts/strings.py --check --phone
+	for table in Localizable.strings Localizable.stringsdict InfoPlist.strings; do
+		if [ ! -s "$app/en.lproj/$table" ]; then
+			echo "$app lacks en.lproj/$table: the app's words would come only from the code, and Weblate's from nowhere" >&2
+			return 1
+		fi
+	done
+}
+
 # The unsigned build any Mac can run: the iPhone and the Simulator, into .build-xcode.
 gate_xcode() {
 	step "xcodebuild App/Knit.xcodeproj (iOS and Simulator, unsigned)"
@@ -535,7 +573,10 @@ gate_uitest() {
 	fi
 	local results=.build-xcode/uitest.xcresult
 	rm -rf "$results"
-	xcodebuild "${xcode_build[@]}" -scheme Knit -destination "platform=iOS Simulator,name=$simulator" "${only[@]}" \
+	# KNIT_UI_LANGUAGES (`en-XA ar-XB`) also walks every screen in Android's pseudolocales, keeping each screen's picture
+	# (ADR 2026-12.48ge). It is off unless named: CI's walk is at its time limit (ADR 2026-11.aykf).
+	TEST_RUNNER_KNIT_UI_LANGUAGES=${KNIT_UI_LANGUAGES:-} xcodebuild "${xcode_build[@]}" -scheme Knit \
+		-destination "platform=iOS Simulator,name=$simulator" "${only[@]}" \
 		-resultBundlePath "$results" -collect-test-diagnostics never test | "${xcode_pretty[@]}"
 }
 
@@ -580,18 +621,22 @@ gate_shots() {
 			only+=("-only-testing:KnitShots/KnitShots/$test")
 		done
 	fi
-	local destination="platform=iOS Simulator,name=$simulator" out=.build-xcode/shots status=0 mode results
+	local destination="platform=iOS Simulator,name=$simulator" out=.build-xcode/shots status=0 mode language results
 	rm -rf "$out" .build-xcode/shots-*.xcresult
 	xcodebuild "${xcode_build[@]}" -scheme KnitShots -destination "$destination" build-for-testing | "${xcode_pretty[@]}"
-	for mode in ${KNIT_SHOT_MODES:-light dark}; do
-		xcrun simctl ui "$simulator" appearance "$mode"
-		results=.build-xcode/shots-$mode.xcresult
-		# xcodebuild hands a TEST_RUNNER_ variable to the test runner without its prefix. A shot whose screen never
-		# appeared fails its test, and the rest are still worth keeping, so the run goes on to export them.
-		TEST_RUNNER_KNIT_SHOT_MODE=$mode xcodebuild "${xcode_build[@]}" -scheme KnitShots -destination "$destination" \
-			"${only[@]}" -resultBundlePath "$results" -collect-test-diagnostics never test-without-building |
-			"${xcode_pretty[@]}" || status=$?
-		xcrun xcresulttool export attachments --path "$results" --output-path "$out/$mode" >/dev/null
+	# KNIT_SHOT_LANGUAGES adds Android's pseudolocales, en-XA (long text) and ar-XB (right to left), to read each store
+	# screen's layout in (ADR 2026-12.48ge); `en` is the store's own.
+	for language in ${KNIT_SHOT_LANGUAGES:-en}; do
+		for mode in ${KNIT_SHOT_MODES:-light dark}; do
+			xcrun simctl ui "$simulator" appearance "$mode"
+			results=.build-xcode/shots-$mode-$language.xcresult
+			# xcodebuild hands a TEST_RUNNER_ variable to the test runner without its prefix. A shot whose screen never
+			# appeared fails its test, and the rest are still worth keeping, so the run goes on to export them.
+			TEST_RUNNER_KNIT_SHOT_MODE=$mode TEST_RUNNER_KNIT_SHOT_LANGUAGE=$language xcodebuild "${xcode_build[@]}" \
+				-scheme KnitShots -destination "$destination" "${only[@]}" -resultBundlePath "$results" \
+				-collect-test-diagnostics never test-without-building | "${xcode_pretty[@]}" || status=$?
+			xcrun xcresulttool export attachments --path "$results" --output-path "$out/$mode-$language" >/dev/null
+		done
 	done
 	xcrun simctl ui "$simulator" appearance light
 	# The export names each file by a UUID; manifest.json maps it back to the attachment's name, which XCTest suffixes.
@@ -602,7 +647,7 @@ out = pathlib.Path(sys.argv[1])
 for manifest in out.glob("*/manifest.json"):
 	for test in json.loads(manifest.read_text()):
 		for attachment in test["attachments"]:
-			name = re.match(r"(?:light|dark)_[a-z-]+", attachment["suggestedHumanReadableName"])
+			name = re.match(r"(?:light|dark)_(?:[a-z]{2}-[A-Z]{2}_)?[a-z-]+", attachment["suggestedHumanReadableName"])
 			if name:
 				shutil.copy(manifest.parent / attachment["exportedFileName"], out / f"{name[0]}.png")
 PY
@@ -1019,12 +1064,12 @@ run() {
 }
 
 case "${1:-fast}" in
-fast) run format lint build test scripts ;;
-all) run format lint adr build test scripts coverage tsan asan analyze lintorama ;;
-format | lint | build | test | scripts | coverage | tsan | asan | analyze | periphery | adr | lintorama | spool | xcode | uitest | \
+fast) run format lint strings build test scripts ;;
+all) run format lint strings adr build test scripts coverage tsan asan analyze lintorama ;;
+format | lint | strings | build | test | scripts | coverage | tsan | asan | analyze | periphery | adr | lintorama | spool | xcode | uitest | \
 	device | devicetest | release | archive | upload | shots | trailer | clips) run "$@" ;;
 *)
-	echo "usage: $0 [fast|all|format|lint|build|test|scripts|coverage|tsan|asan|analyze|periphery|adr|lintorama|spool|xcode|uitest|device|devicetest|release|archive|upload|shots|trailer|clips]" >&2
+	echo "usage: $0 [fast|all|format|lint|strings|build|test|scripts|coverage|tsan|asan|analyze|periphery|adr|lintorama|spool|xcode|uitest|device|devicetest|release|archive|upload|shots|trailer|clips]" >&2
 	exit 2
 	;;
 esac

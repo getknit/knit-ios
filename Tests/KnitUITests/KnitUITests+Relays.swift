@@ -18,7 +18,7 @@ extension KnitUITests {
         let app = launch("-demoRelays")
         try app.appear(AccessibilityID.chatListSettings).tap()
         // A toggle's element spans its row, and a tap on the middle lands on its words: the switch sits at the end.
-        try app.reveal(AccessibilityID.settingsInternetRelays).coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        try app.reveal(AccessibilityID.settingsInternetRelays).coordinate(withNormalizedOffset: CGVector(dx: mirrored(0.95), dy: 0.5)).tap()
         settle(try app.appear(AccessibilityID.relaysConsent))
         audit(app, screen: AccessibilityID.relaysConsent)
         try app.appear(AccessibilityID.relaysConsentAccept).tap()

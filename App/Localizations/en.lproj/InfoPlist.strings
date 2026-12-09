@@ -1,0 +1,14 @@
+/* The system's Bluetooth permission prompt */
+"NSBluetoothAlwaysUsageDescription" = "Knit uses Bluetooth to find people nearby and pass messages from phone to phone, so you can chat without internet or cell service.";
+
+/* The system's camera permission prompt */
+"NSCameraUsageDescription" = "Knit uses the camera to scan the code on someone's phone, so you can add them as a contact or check that no one is intercepting your direct messages with them.";
+
+/* The system's microphone permission prompt */
+"NSMicrophoneUsageDescription" = "Knit uses the microphone to record voice messages. It listens only while you're recording one.";
+
+/* The system's location permission prompt */
+"NSLocationWhenInUseUsageDescription" = "Knit reads your location only when you choose to send it in a chat, and never in the background.";
+
+/* The system's prompt to let Knit add to Photos */
+"NSPhotoLibraryAddUsageDescription" = "Knit saves a photo from a chat to your library when you tap Save. It can't see your photos.";

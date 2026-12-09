@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>chat.remaining</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%lld ‏‮characters‬‏ ‏‮left‬‏</string>
+			<key>one</key>
+			<string>%lld ‏‮character‬‏ ‏‮left‬‏</string>
+			<key>two</key>
+			<string>%lld ‏‮characters‬‏ ‏‮left‬‏</string>
+			<key>few</key>
+			<string>%lld ‏‮characters‬‏ ‏‮left‬‏</string>
+			<key>many</key>
+			<string>%lld ‏‮characters‬‏ ‏‮left‬‏</string>
+			<key>other</key>
+			<string>%lld ‏‮characters‬‏ ‏‮left‬‏</string>
+		</dict>
+	</dict>
+	<key>status.linked</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>‏‮Connected‬‏ ‏‮to‬‏ %lld ‏‮nearby‬‏ ‏‮devices‬‏</string>
+			<key>one</key>
+			<string>‏‮Connected‬‏ ‏‮to‬‏ %lld ‏‮nearby‬‏ ‏‮device‬‏</string>
+			<key>two</key>
+			<string>‏‮Connected‬‏ ‏‮to‬‏ %lld ‏‮nearby‬‏ ‏‮devices‬‏</string>
+			<key>few</key>
+			<string>‏‮Connected‬‏ ‏‮to‬‏ %lld ‏‮nearby‬‏ ‏‮devices‬‏</string>
+			<key>many</key>
+			<string>‏‮Connected‬‏ ‏‮to‬‏ %lld ‏‮nearby‬‏ ‏‮devices‬‏</string>
+			<key>other</key>
+			<string>‏‮Connected‬‏ ‏‮to‬‏ %lld ‏‮nearby‬‏ ‏‮devices‬‏</string>
+		</dict>
+	</dict>
+	<key>chat-list.request-count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%lld ‏‮requests‬‏ ‏‮waiting‬‏</string>
+			<key>one</key>
+			<string>%lld ‏‮request‬‏ ‏‮waiting‬‏</string>
+			<key>two</key>
+			<string>%lld ‏‮requests‬‏ ‏‮waiting‬‏</string>
+			<key>few</key>
+			<string>%lld ‏‮requests‬‏ ‏‮waiting‬‏</string>
+			<key>many</key>
+			<string>%lld ‏‮requests‬‏ ‏‮waiting‬‏</string>
+			<key>other</key>
+			<string>%lld ‏‮requests‬‏ ‏‮waiting‬‏</string>
+		</dict>
+	</dict>
+	<key>chat-list.unread</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%lld ‏‮unread‬‏ ‏‮messages‬‏</string>
+			<key>one</key>
+			<string>%lld ‏‮unread‬‏ ‏‮message‬‏</string>
+			<key>two</key>
+			<string>%lld ‏‮unread‬‏ ‏‮messages‬‏</string>
+			<key>few</key>
+			<string>%lld ‏‮unread‬‏ ‏‮messages‬‏</string>
+			<key>many</key>
+			<string>%lld ‏‮unread‬‏ ‏‮messages‬‏</string>
+			<key>other</key>
+			<string>%lld ‏‮unread‬‏ ‏‮messages‬‏</string>
+		</dict>
+	</dict>
+	<key>groups.members</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%lld ‏‮members‬‏</string>
+			<key>one</key>
+			<string>%lld ‏‮member‬‏</string>
+			<key>two</key>
+			<string>%lld ‏‮members‬‏</string>
+			<key>few</key>
+			<string>%lld ‏‮members‬‏</string>
+			<key>many</key>
+			<string>%lld ‏‮members‬‏</string>
+			<key>other</key>
+			<string>%lld ‏‮members‬‏</string>
+		</dict>
+	</dict>
+	<key>mentions.offered</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%lld ‏‮people‬‏ ‏‮to‬‏ ‏‮mention‬‏</string>
+			<key>one</key>
+			<string>%lld ‏‮person‬‏ ‏‮to‬‏ ‏‮mention‬‏</string>
+			<key>two</key>
+			<string>%lld ‏‮people‬‏ ‏‮to‬‏ ‏‮mention‬‏</string>
+			<key>few</key>
+			<string>%lld ‏‮people‬‏ ‏‮to‬‏ ‏‮mention‬‏</string>
+			<key>many</key>
+			<string>%lld ‏‮people‬‏ ‏‮to‬‏ ‏‮mention‬‏</string>
+			<key>other</key>
+			<string>%lld ‏‮people‬‏ ‏‮to‬‏ ‏‮mention‬‏</string>
+		</dict>
+	</dict>
+	<key>notifications.request-body</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%lld ‏‮people‬‏ ‏‮want‬‏ ‏‮to‬‏ ‏‮message‬‏ ‏‮you‬‏</string>
+			<key>one</key>
+			<string>%lld ‏‮person‬‏ ‏‮wants‬‏ ‏‮to‬‏ ‏‮message‬‏ ‏‮you‬‏</string>
+			<key>two</key>
+			<string>%lld ‏‮people‬‏ ‏‮want‬‏ ‏‮to‬‏ ‏‮message‬‏ ‏‮you‬‏</string>
+			<key>few</key>
+			<string>%lld ‏‮people‬‏ ‏‮want‬‏ ‏‮to‬‏ ‏‮message‬‏ ‏‮you‬‏</string>
+			<key>many</key>
+			<string>%lld ‏‮people‬‏ ‏‮want‬‏ ‏‮to‬‏ ‏‮message‬‏ ‏‮you‬‏</string>
+			<key>other</key>
+			<string>%lld ‏‮people‬‏ ‏‮want‬‏ ‏‮to‬‏ ‏‮message‬‏ ‏‮you‬‏</string>
+		</dict>
+	</dict>
+	<key>reactions.chip.people</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%lld ‏‮people‬‏</string>
+			<key>one</key>
+			<string>%lld ‏‮person‬‏</string>
+			<key>two</key>
+			<string>%lld ‏‮people‬‏</string>
+			<key>few</key>
+			<string>%lld ‏‮people‬‏</string>
+			<key>many</key>
+			<string>%lld ‏‮people‬‏</string>
+			<key>other</key>
+			<string>%lld ‏‮people‬‏</string>
+		</dict>
+	</dict>
+	<key>reactions.chip.you-and</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>‏‮You‬‏ ‏‮and‬‏ %lld ‏‮others‬‏</string>
+			<key>one</key>
+			<string>‏‮You‬‏ ‏‮and‬‏ %lld ‏‮other‬‏</string>
+			<key>two</key>
+			<string>‏‮You‬‏ ‏‮and‬‏ %lld ‏‮others‬‏</string>
+			<key>few</key>
+			<string>‏‮You‬‏ ‏‮and‬‏ %lld ‏‮others‬‏</string>
+			<key>many</key>
+			<string>‏‮You‬‏ ‏‮and‬‏ %lld ‏‮others‬‏</string>
+			<key>other</key>
+			<string>‏‮You‬‏ ‏‮and‬‏ %lld ‏‮others‬‏</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

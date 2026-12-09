@@ -17,7 +17,7 @@ extension KnitUITests {
     /// offers the sample, and it waits on the chat list behind them, whatever the user says to Bluetooth.
     func testTheSampleChatsComeAfterTheTerms() throws {
         let app = launch("-demoOnboarding", "-demoScene", "fresh")
-        let sample = app.buttons["Try sample chats"]
+        let sample = app.buttons[word("sample.open")]
         try app.appear(AccessibilityID.onboardingWelcome)
         XCTAssertFalse(sample.exists, "the welcome page skips the terms")
         try app.reveal(AccessibilityID.onboardingNext).tap()

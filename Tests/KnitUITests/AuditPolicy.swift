@@ -55,9 +55,14 @@ enum AuditPolicy {
 
     /// Whether `issue`, found in `app`, is one of the reports above. `bars` are the navigation bars' frames, `window`
     /// the screen's.
-    static func exempt(_ issue: XCUIAccessibilityAuditIssue, in app: XCUIApplication, bars: [CGRect], window: CGRect) -> Bool {
+    /// `mirroredText` is the right-to-left walk's: ar-XB draws English backwards through a direction override, so the
+    /// audit reads "stahC" off the screen where the label says "Chats", and calls it text no element names. Real
+    /// right-to-left text has no such gap, so there the report says nothing about Knit (ADR 2026-12.48ge).
+    static func exempt(
+        _ issue: XCUIAccessibilityAuditIssue, in app: XCUIApplication, bars: [CGRect], window: CGRect, mirroredText: Bool = false
+    ) -> Bool {
         guard let element = issue.element else {
-            return issue.auditType == .elementDetection && textBehindAlert(in: app)
+            return issue.auditType == .elementDetection && (mirroredText || textBehindAlert(in: app))
         }
         if glass(bars, window: window).contains(where: { $0.intersects(element.frame) }) {
             return true
@@ -124,9 +129,13 @@ enum AuditPolicy {
     ]
 
     /// Whether `label` names a piece of the system's own chrome: a scroll indicator, the keyboard's suggestion bar, or a
-    /// sheet's grabber. Each draws itself faint on purpose, and no view of Knit's picks its colors.
+    /// sheet's grabber. Each draws itself faint on purpose, and no view of Knit's picks its colors. The system names them
+    /// in Knit's language, so the right-to-left walk (ar-XB) meets them in Arabic: a scroll bar, typing predictions, the
+    /// sheet's grabber.
     private static func isChrome(_ label: String) -> Bool {
-        ["Vertical scroll bar", "Horizontal scroll bar", "Typing Predictions", "Sheet Grabber"].contains { label.hasPrefix($0) }
+        let english = ["Vertical scroll bar", "Horizontal scroll bar", "Typing Predictions", "Sheet Grabber"]
+        let arabic = ["شريط تمرير", "تنبؤات الكتابة", "ملتقط الورقة"]
+        return (english + arabic).contains { label.hasPrefix($0) }
     }
 
     /// The glass over the screen's top: each bar's width, from the window's top edge down to the bar's bottom.

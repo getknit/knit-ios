@@ -18,6 +18,7 @@ extension Copy {
         public static func offered(_ count: Int) -> String {
             Copy.count(
                 count,
+                key: "mentions.offered",
                 one: NSLocalizedString(
                     "mentions.offered.one",
                     bundle: .main,

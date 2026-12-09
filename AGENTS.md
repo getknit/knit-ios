@@ -37,6 +37,8 @@ for the target map and the seams.
   session under knit-next's rules; never edit that repo.
 - **When writing text a person reads** (UI strings, Info.plist, notifications, README, docs, ADRs): obey
   `.agents/rules/copy.md`, which says when to RUN `product-language-editor` and `humanizer`.
+- **When adding or changing a string, or touching `scripts/strings.py`, `App/Localizations/`, `App/Pseudo/` or
+  Weblate:** READ `.agents/context/translations.md`.
 - **When adding to `CHANGELOG.md`'s `## Unreleased`:** obey `.agents/rules/changelog.md`.
 - **When writing or running tests:** READ `.agents/context/testing.md`.
 - **Before using a Bluetooth adapter or a phone:** obey `.agents/rules/devices.md`.

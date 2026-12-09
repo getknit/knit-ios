@@ -75,7 +75,7 @@ extension KnitUITests {
 
         // A tap is too short to keep, and says how to record.
         try app.appear(AccessibilityID.chatVoiceRecord).tap()
-        try app.staticTexts["Hold the mic button to record"].appear("the too-short hint")
+        try app.staticTexts[word("voice.too-short")].appear("the too-short hint")
         app.terminate()
     }
 
@@ -91,7 +91,7 @@ extension KnitUITests {
         XCTAssertFalse(note.label.contains("Voice message, 0:"), "a request's note was read: \(note.label)")
         audit(app, screen: "a request's voice note")
 
-        try app.buttons["Accept"].appear("the request's Accept").tap()
+        try app.buttons[word("chat.accept")].appear("the request's Accept").tap()
         wait(for: try app.reveal(AccessibilityID.chatVoice("voice-request")), until: "label CONTAINS 'Voice message, 0:05'")
         XCTAssertFalse(app.element(AccessibilityID.chatAttachmentHeldBack).exists, "the note still waits after Accept")
         app.terminate()
