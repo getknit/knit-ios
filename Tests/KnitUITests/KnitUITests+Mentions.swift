@@ -37,6 +37,9 @@ extension KnitUITests {
         input.typeText(XCUIKeyboardKey.delete.rawValue)
         XCTAssertEqual((input.value as? String) ?? "", "", "a backspace left part of the name")
         input.typeText("@pri")
+        // Still, as before the first pick: a row tapped as the picker rises reads where it last stood, and the tap misses.
+        // The right-to-left walk's Arabic keyboard moved it far enough to show (ADR 2026-12.48ge).
+        settle(try app.element(AccessibilityID.chatMentions).appear("the people to mention, again"))
         try app.appear(prefix: AccessibilityID.chatMention(""), "Priya's row, again").tap()
         input.typeText("see you at 6")
         try app.appear(AccessibilityID.chatSend).tap()
