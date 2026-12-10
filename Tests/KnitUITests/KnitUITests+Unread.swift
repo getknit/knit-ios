@@ -19,7 +19,8 @@ extension KnitUITests {
     func walkUnread(_ arguments: String...) throws {
         let app = launch(arguments)
         let room = try app.reveal(AccessibilityID.chatRow("nearby"))
-        XCTAssert(room.label.contains("1 unread message"), "the room's row reads \(room.label)")
+        // What a label says is English here; a walk in another language checks the layout, not the words.
+        XCTAssert(!checksWords || room.label.contains("1 unread message"), "the room's row reads \(room.label)")
         room.tap()
         try app.appear(AccessibilityID.chatThread)
         app.back()
@@ -28,7 +29,7 @@ extension KnitUITests {
 
         let long = launch(["-demoScene", "long-room"] + arguments)
         let busy = try long.reveal(AccessibilityID.chatRow("nearby"))
-        XCTAssert(busy.label.contains("unread messages"), "the long room's row reads \(busy.label)")
+        XCTAssert(!checksWords || busy.label.contains("unread messages"), "the long room's row reads \(busy.label)")
         audit(long, screen: "the chat list with a count in the hundreds")
         long.terminate()
     }

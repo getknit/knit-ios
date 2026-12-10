@@ -368,7 +368,7 @@ extension KnitUITests {
                 }
             }
             try app.performAccessibilityAudit(for: AuditPolicy.checks) { issue in
-                if AuditPolicy.exempt(issue, in: app, bars: bars, window: window, mirroredText: self.rightToLeft) {
+                if AuditPolicy.exempt(issue, in: app, bars: bars, window: window, pseudoText: !self.checksWords) {
                     return true
                 }
                 let element =

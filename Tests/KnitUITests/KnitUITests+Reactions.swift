@@ -36,11 +36,13 @@ extension KnitUITests {
         let chip = app.element(AccessibilityID.chatReaction("room-1", Self.thumbs))
         try choose(Self.thumbs, on: post, in: app, step: "first")
         try chip.appear("the 👍 chip")
-        wait(for: post, until: "value CONTAINS 'Reactions'")
+        // The bubble's value adds "Reactions: …", in the walk's language: the words before the list.
+        let reactions = word("reactions.summary").components(separatedBy: "%@")[0]
+        wait(for: post, until: "value CONTAINS '\(reactions)'")
         settle(chip)
         chip.tap()
         XCTAssert(chip.waitForNonExistence(timeout: Walking.appears), "a tap on our chip left it")
-        wait(for: post, until: "NOT (value CONTAINS 'Reactions')")
+        wait(for: post, until: "NOT (value CONTAINS '\(reactions)')")
         try choose(Self.thumbs, on: post, in: app, step: "second")
         try chip.appear("the 👍 chip, again")
         try choose(Self.thumbs, on: post, in: app, step: "third")

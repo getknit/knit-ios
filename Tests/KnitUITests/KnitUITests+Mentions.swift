@@ -9,6 +9,9 @@ import XCTest
 // The edge-cases scene seeds the other Sam's room post mentioning Sam, and ours in the group mentioning Priya, so every
 // walk of the room and the group audits a lit name too.
 extension KnitUITests {
+    /// How long the mention picker takes to arrive and come to rest above the keyboard, as an audit waits for a screen.
+    private static let pickerArrives: TimeInterval = 1
+
     /// An "@" in the composer offers the people to mention, a pick puts their name in the field as one chip, which
     /// backspace takes whole, and Send carries it.
     func testAnAtOffersPeopleAndAPickedNameEditsWhole() throws {
@@ -37,9 +40,13 @@ extension KnitUITests {
         input.typeText(XCUIKeyboardKey.delete.rawValue)
         XCTAssertEqual((input.value as? String) ?? "", "", "a backspace left part of the name")
         input.typeText("@pri")
-        // Still, as before the first pick: a row tapped as the picker rises reads where it last stood, and the tap misses.
-        // The right-to-left walk's Arabic keyboard moved it far enough to show (ADR 2026-12.48ge).
-        settle(try app.element(AccessibilityID.chatMentions).appear("the people to mention, again"))
+        // Arrived and still, as before the first pick, whose audit waits as long: a row tapped as the picker rises reads
+        // where it last stood, and the tap misses. The picker's own frame can read still while its rows have yet to move,
+        // so a settle alone is not enough. The right-to-left walk's Arabic keyboard moved it far enough to show (ADR
+        // 2026-12.48ge).
+        let again = try app.element(AccessibilityID.chatMentions).appear("the people to mention, again")
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the picker to arrive")], timeout: Self.pickerArrives)
+        settle(again)
         try app.appear(prefix: AccessibilityID.chatMention(""), "Priya's row, again").tap()
         input.typeText("see you at 6")
         try app.appear(AccessibilityID.chatSend).tap()

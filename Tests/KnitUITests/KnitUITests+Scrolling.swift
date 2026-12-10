@@ -43,6 +43,9 @@ extension KnitUITests {
         let way = app.element(AccessibilityID.chatScrollToNewest)
         XCTAssertFalse(way.exists, "a thread that opens on its newest post offered the way back to it")
 
+        // A tap while the room is still sliding in does nothing (2 in 6 left to right, 5 in 6 right to left, none of 12
+        // once it is in), so it waits for the push to end.
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the room to finish arriving")], timeout: Self.pushed)
         // The room has no lock, so the bar's trailing end holds nothing for a tap to land on: iOS scrolls to the top.
         // Right to left, that end is the bar's left, and its right holds the way back.
         let bar = app.navigationBars.firstMatch.frame
@@ -76,6 +79,9 @@ extension KnitUITests {
 // MARK: Opening a long room
 
 extension KnitUITests {
+    /// How long a pushed thread takes to finish arriving, after which a tap on its bar is the bar's.
+    private static let pushed: TimeInterval = 1.5
+
     /// How many times the long room is opened: the first open drew it right where a later one stopped short.
     private static let roomOpenings = 3
 

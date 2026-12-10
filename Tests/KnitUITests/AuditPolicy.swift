@@ -55,14 +55,15 @@ enum AuditPolicy {
 
     /// Whether `issue`, found in `app`, is one of the reports above. `bars` are the navigation bars' frames, `window`
     /// the screen's.
-    /// `mirroredText` is the right-to-left walk's: ar-XB draws English backwards through a direction override, so the
-    /// audit reads "stahC" off the screen where the label says "Chats", and calls it text no element names. Real
-    /// right-to-left text has no such gap, so there the report says nothing about Knit (ADR 2026-12.48ge).
+    /// `pseudoText` is a pseudolocale walk's: ar-XB draws English backwards through a direction override, so the audit
+    /// reads "stahC" off the screen where the label says "Chats", and en-XA's accents read as other letters. Either way
+    /// it calls the text one no element names. A real language's text has no such gap, so there the report says nothing
+    /// about Knit (ADR 2026-12.48ge).
     static func exempt(
-        _ issue: XCUIAccessibilityAuditIssue, in app: XCUIApplication, bars: [CGRect], window: CGRect, mirroredText: Bool = false
+        _ issue: XCUIAccessibilityAuditIssue, in app: XCUIApplication, bars: [CGRect], window: CGRect, pseudoText: Bool = false
     ) -> Bool {
         guard let element = issue.element else {
-            return issue.auditType == .elementDetection && (mirroredText || textBehindAlert(in: app))
+            return issue.auditType == .elementDetection && (pseudoText || textBehindAlert(in: app))
         }
         if glass(bars, window: window).contains(where: { $0.intersects(element.frame) }) {
             return true

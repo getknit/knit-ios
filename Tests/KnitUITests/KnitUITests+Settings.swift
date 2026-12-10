@@ -205,8 +205,12 @@ extension KnitUITests {
 
     /// The element `identifier` names, while its value says the filter hides something of it, or while it does not.
     private func hiding(_ identifier: String, in app: XCUIApplication, hidden: Bool) -> XCUIElement {
-        let format = hidden ? "identifier == %@ AND value CONTAINS 'hidden'" : "identifier == %@ AND NOT (value CONTAINS 'hidden')"
-        return app.descendants(matching: .any).matching(NSPredicate(format: format, identifier)).firstMatch
+        // What the filter hides, as the bubble's value says it in the walk's language.
+        let hides = ["moderation.message.hidden.line", "moderation.photo.hidden.value", "linkPreviews.hidden.value"].map(word)
+        let says = NSCompoundPredicate(orPredicateWithSubpredicates: hides.map { NSPredicate(format: "value CONTAINS %@", $0) })
+        let named = NSPredicate(format: "identifier == %@", identifier)
+        let state = hidden ? says : NSCompoundPredicate(notPredicateWithSubpredicate: says)
+        return app.descendants(matching: .any).matching(NSCompoundPredicate(andPredicateWithSubpredicates: [named, state])).firstMatch
     }
 }
 
