@@ -156,7 +156,6 @@
     private struct NamePage: View {
         @Bindable var model: OnboardingModel
         @FocusState private var focused: Bool
-        @Environment(\.dynamicTypeSize) private var typeSize
 
         private var button: PageButton {
             PageButton(
@@ -167,6 +166,11 @@
         }
 
         var body: some View {
+            ScrollViewReader { proxy in form(proxy) }
+        }
+
+        // The button ends the form, scrolled to as the keyboard rises: pinned, it hid a long note's end (#78).
+        private func form(_ proxy: ScrollViewProxy) -> some View {
             Form {
                 Section {
                     TextField(model.alias, text: $model.name)
@@ -194,24 +198,23 @@
                         SectionNote(Copy.Onboarding.nameBody(alias: model.alias))
                     }
                 }
-                InlinePageButton(button: button, inline: typeSize.isAccessibilitySize)
+                InlinePageButton(button: button, inline: true)
             }
             .onAppear { focused = true }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                withAnimation { proxy.scrollTo(InlinePageButton.row, anchor: .bottom) }
+            }
             // The page stays where it was, so VoiceOver hears why, as Android's polite live region says it.
             .onChange(of: model.nameRefused) { _, refused in
                 if refused { AccessibilityNotification.Announcement(Copy.Moderation.nameRefused).post() }
             }
             .accessibilityIdentifier(AccessibilityID.onboardingNamePage)
-            .safeAreaInset(edge: .bottom) {
-                if !typeSize.isAccessibilitySize {
-                    button
-                }
-            }
         }
     }
 
-    /// A form page's button as its last section, at the accessibility sizes, where pinned it would cover most of the page.
+    /// A form page's button as its last section: on the name page, and at sizes where pinned it would cover the page.
     private struct InlinePageButton: View {
+        static let row = "page-button"
         let button: PageButton
         let inline: Bool
 
@@ -221,6 +224,7 @@
                     button
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
+                        .id(Self.row)
                 }
             }
         }
@@ -316,10 +320,7 @@
     /// A permission, what it does, and its button or its outcome.
     private struct PermissionRow: View {
         enum State {
-            case ask
-            case waiting
-            case allowed
-            case refused
+            case ask, waiting, allowed, refused
 
             init(_ grant: BluetoothGrant) {
                 switch grant {

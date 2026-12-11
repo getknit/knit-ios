@@ -39,6 +39,8 @@ document:
 - Your phone no longer tells someone who added you by your link or code that you're connected, or sends them
   your profile, just because it delivered their Nearby posts or group messages. Their request still waits in
   Message requests for you.
+- During setup, the note under the name field now shows in full above the keyboard at larger text sizes. Its
+  last lines used to hide behind the Skip for now button.
 
 ## 1.2.0 — 2026-12-02
 
