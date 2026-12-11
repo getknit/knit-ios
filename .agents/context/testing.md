@@ -9,6 +9,8 @@ ladder, not the first.
    under `swift test`, TSan and ASan. Use `@Test` and `#expect`/`#require`; XCTest is disabled
    (`--disable-xctest`) so each target writes one xUnit report. Locks are `KnitSync`'s `Lock`, which TSan
    can see (ADR 2026-09.ahrr), so a TSan report is a real race: fix it, never rerun the gate until it passes.
+   The TSan gate lets in as many tests at a time as there are cores: a test's `.timeLimit` runs from when it is
+   let in, and with every test let in at once, fast Mesh-actor tests timed out queued behind heavy ones.
 2. **Golden and known-answer vectors.** knit-next's `vectors/` (the 78 codec fixtures, keyed vectors:
    identities, signed frames, a sealed DM, the safety number, the link records and an advert, and `custody-v1.json`,
    the custody rule's 27 steps, which `CustodyVectorTests` replays through both stores), its node id,
@@ -122,10 +124,12 @@ ladder, not the first.
 - **Why the script runs `llvm-cov` itself:** Swift Build runs each test target as its own binary, and
   `swift test --show-codecov-path` exports coverage for only some of them. The script passes every test
   binary to `llvm-cov export`.
-- **The coverage run takes one test at a time.** Its counters are plain, and parallel tests lost increments, so
-  a branch whose count is derived from two others could read 0 on one runner and not another. LLVM's atomic
-  counters (`-instrprof-atomic-counter-update-all`) would fix that at the root, but under Swift Build
-  `-Xswiftc` reaches host tools alone. A test that covers a line only through a dictionary's order is the other
+- **The coverage run takes one test at a time, with atomic counters.** Plain counters lost increments, so a
+  branch whose count is derived from two others could read 0 on one runner and not another. One test at a time
+  was not enough: one test can run two engines at once, and `clearOversizePhotos` read 0 after its `guard` on
+  GitHub (2026-11-22, 2026-12-11). `check.sh coverage` sets `KNIT_ATOMIC_COVERAGE=1`, and `Package.swift` then
+  passes `-Xllvm -instrprof-atomic-counter-update-all` to every first-party target, since under Swift Build
+  `swift test -Xswiftc` reaches host tools alone. A test that covers a line only through a dictionary's order is the other
   way coverage differs between machines: the order follows the process and its heap, so make the test hold one
   path.
 - **A target under its floor names what it misses:** the gate lists the target's files with misses, and the

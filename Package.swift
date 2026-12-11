@@ -14,13 +14,21 @@ import PackageDescription
 /// new toolchain's warnings. CI never sets it.
 let warningsAsErrors = Context.environment["KNIT_WARNINGS_AS_ERRORS"] != "0"
 
+/// `KNIT_ATOMIC_COVERAGE=1`, which `scripts/check.sh coverage` sets: the coverage counters are updated atomically. Plain
+/// counters lose increments when two engines in one test run a function at once, and a count derived from them (the code
+/// after a `guard`) can read 0 though it ran, failing a 100% floor on one runner and not another. Swift Build hands
+/// `swift test -Xswiftc` to host tools alone, so the flag rides here.
+let atomicCoverage: [SwiftSetting] =
+    Context.environment["KNIT_ATOMIC_COVERAGE"] == "1"
+    ? [.unsafeFlags(["-Xllvm", "-instrprof-atomic-counter-update-all"])] : []
+
 /// Every first-party target, test targets included.
 let strict: [SwiftSetting] =
     [
         .enableUpcomingFeature("ExistentialAny"),
         .enableUpcomingFeature("InternalImportsByDefault"),
         .enableUpcomingFeature("MemberImportVisibility"),
-    ] + (warningsAsErrors ? [.treatAllWarnings(as: .error)] : [])
+    ] + (warningsAsErrors ? [.treatAllWarnings(as: .error)] : []) + atomicCoverage
 
 /// Platform-free targets also opt into strict memory safety, so an unsafe construct there has to say so.
 /// The radio adapters stay out: every libdbus and `InputStream` call would need `unsafe`.

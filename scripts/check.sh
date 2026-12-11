@@ -104,16 +104,19 @@ gate_coverage() {
 	# One test at a time: the coverage counters are plain, and two tests running the same function lose increments. A
 	# branch's count is often derived (a guard's fall-through is the entry count less the else count), so a lost
 	# increment turned a branch run 5 times in 20,938 calls into 0 and failed a 100% floor on one runner but not
-	# another (2026-11-16, AckSync.swept). LLVM's atomic counters would fix it at the root, but Swift Build gives
-	# `-Xswiftc` to host tools alone.
-	SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=1 swift test -j "$compilers" "${jobs[@]:2}" --disable-xctest \
+	# another (2026-11-16, AckSync.swept). One test can still run two engines at once, and did (2026-11-22, 2026-12-11,
+	# MeshEngine.clearOversizePhotos), so KNIT_ATOMIC_COVERAGE also makes the counters atomic (Package.swift).
+	KNIT_ATOMIC_COVERAGE=1 SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=1 swift test -j "$compilers" "${jobs[@]:2}" --disable-xctest \
 		--only-use-versions-from-resolved-file --enable-code-coverage --scratch-path .build-cov
 	python3 scripts/coverage-gate.py --scratch-path .build-cov --threads "$cores"
 }
 
 gate_tsan() {
 	step "swift test --sanitize=thread"
-	swift test "${jobs[@]}" --disable-xctest --only-use-versions-from-resolved-file --sanitize=thread --scratch-path .build-tsan
+	# As many tests at once as there are cores. Unbounded, every test starts at once and its time limit runs from then,
+	# so under TSan's slowdown a test of milliseconds waited ~500 s behind the heavy ones and failed its one minute, no
+	# report raised (CI on 2026-11-27, 11-29 and 12-11). A test's limit runs from when it is let in.
+	SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=$(available_cores) swift test "${jobs[@]}" --disable-xctest --only-use-versions-from-resolved-file --sanitize=thread --scratch-path .build-tsan
 }
 
 gate_asan() {
